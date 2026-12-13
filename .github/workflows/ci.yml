@@ -20,9 +20,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # rulecheck diffs against the base branch (DB-01)
+      # This repository uses git's SHA-256 object format, which
+      # actions/checkout does not support ("mismatched algorithms: client
+      # sha1; server sha256"). Check out with plain git instead.
+      # Full history is fetched: rulecheck diffs against the base branch (DB-01).
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic ${auth}"
+          refs=("+refs/heads/*:refs/remotes/origin/*")
+          if [ -n "$PR_NUMBER" ]; then refs+=("+refs/pull/${PR_NUMBER}/head:refs/remotes/pull/head"); fi
+          git fetch --no-tags --prune origin "${refs[@]}"
+          git checkout -q --detach "$SHA"
+          git log --oneline -1
 
       - uses: actions/setup-go@v5
         with:
