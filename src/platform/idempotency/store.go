@@ -12,7 +12,7 @@ import (
 
 // Store persists idempotency key responses.
 type Store struct {
-	db *gorm.DB
+	db  *gorm.DB
 	ttl time.Duration
 }
 

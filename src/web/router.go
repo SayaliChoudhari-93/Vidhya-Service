@@ -10,6 +10,7 @@ import (
 	"vidhya-service/src/model"
 	"vidhya-service/src/platform/metrics"
 	"vidhya-service/src/requestid"
+	"vidhya-service/src/util"
 )
 
 // staff is the set of roles that can manage a school's academic/RBAC data.
@@ -47,7 +48,20 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	router.Use(BodyLimitMiddleware(cfg.Server.MaxBodyBytes))
 	router.Use(NewRateLimiter(cfg.Server.RateLimitPerMinute, time.Minute).Middleware(cfg.Server.TrustProxyHeaders))
 
+	// gorilla/mux does not run router.Use middleware when no route matches
+	// (404) or only the method differs (405) - which includes every browser
+	// CORS preflight (OPTIONS). Give those paths the same protective stack.
+	fallback := func(status int, code, msg string) http.Handler {
+		return Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			util.WriteJSON(w, status, map[string]interface{}{"error": map[string]string{"code": code, "message": msg}})
+		}), RecoverMiddleware, requestid.Middleware, SecurityHeaders(cfg.IsProduction()), CORSMiddleware(cfg.Server.AllowedOrigins))
+	}
+	router.NotFoundHandler = fallback(http.StatusNotFound, "NOT_FOUND", "resource not found")
+	router.MethodNotAllowedHandler = fallback(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed")
+
 	api := router.PathPrefix(cfg.Server.URLPrefix).Subrouter()
+	api.NotFoundHandler = router.NotFoundHandler
+	api.MethodNotAllowedHandler = router.MethodNotAllowedHandler
 
 	// Stricter limiter for credential-guessing surfaces.
 	authLimiter := NewRateLimiter(cfg.Security.AuthRateLimitPerMinute, time.Minute).Middleware(cfg.Server.TrustProxyHeaders)

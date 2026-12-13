@@ -302,3 +302,19 @@ func (e *testEnv) count(m interface{}, where ...interface{}) int64 {
 	require.NoError(e.t, q.Count(&n).Error)
 	return n
 }
+
+func jsonUnmarshal(b []byte, v interface{}) error { return json.Unmarshal(b, v) }
+
+func okHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+}
+
+func httpHandlerFunc(f func()) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { f(); w.WriteHeader(http.StatusOK) })
+}
+
+func (e *testEnv) serve(h http.Handler, method, path string) resp {
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+	return resp{ResponseRecorder: w, t: e.t}
+}

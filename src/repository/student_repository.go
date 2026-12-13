@@ -93,6 +93,15 @@ func (r *StudentRepository) ExistsByAdmissionNumber(ctx context.Context, schoolI
 	return count > 0, nil
 }
 
+// ClassInSchool reports whether classID is a class of schoolID. It is the
+// service-level tenant guard for every path that assigns a class
+// (single create, CSV bulk import, onboarding).
+func (r *StudentRepository) ClassInSchool(ctx context.Context, classID, schoolID string) (bool, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&model.Class{}).Where("id = ? AND school_id = ?", classID, schoolID).Count(&n).Error
+	return n > 0, err
+}
+
 // ExistsByClassRollNumber reports whether another student already holds
 // this roll number within the same class - two students in one class
 // cannot share a roll number. excludeUserID is skipped when checking (used

@@ -30,15 +30,15 @@ func (r Role) IsValid() bool {
 // teacher, student, or parent. Role-specific data (e.g. which class a
 // student is in) lives in the Student/Teacher tables, joined by UserID.
 type User struct {
-	ID           string     `json:"id" gorm:"column:id;primaryKey"`
-	SchoolID     *string    `json:"schoolId,omitempty" gorm:"column:school_id"` // null for platform ADMIN
-	Role         Role       `json:"role" gorm:"column:role"`
-	FirstName    string     `json:"firstName" gorm:"column:first_name"`
-	LastName     string     `json:"lastName" gorm:"column:last_name"`
-	Email        string     `json:"email" gorm:"column:email"`
-	Phone        string     `json:"phone,omitempty" gorm:"column:phone"`
-	PasswordHash string     `json:"-" gorm:"column:password_hash"`
-	IsActive     bool       `json:"isActive" gorm:"column:is_active"`
+	ID           string  `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID     *string `json:"schoolId,omitempty" gorm:"column:school_id"` // null for platform ADMIN
+	Role         Role    `json:"role" gorm:"column:role"`
+	FirstName    string  `json:"firstName" gorm:"column:first_name"`
+	LastName     string  `json:"lastName" gorm:"column:last_name"`
+	Email        string  `json:"email" gorm:"column:email"`
+	Phone        string  `json:"phone,omitempty" gorm:"column:phone"`
+	PasswordHash string  `json:"-" gorm:"column:password_hash"`
+	IsActive     bool    `json:"isActive" gorm:"column:is_active"`
 
 	// Two-factor sign-in (TOTP). MFASecret is AES-GCM encrypted at rest and
 	// never serialised. MFAPendingSecret holds a secret during enrolment
@@ -56,9 +56,9 @@ type User struct {
 	// invalidates all outstanding tokens for the user.
 	TokenVersion int `json:"-" gorm:"column:token_version"`
 
-	CreatedAt    time.Time  `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt    time.Time  `json:"updatedAt" gorm:"column:updated_at"`
-	DeletedAt    *time.Time `json:"-" gorm:"column:deleted_at"`
+	CreatedAt time.Time  `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt time.Time  `json:"updatedAt" gorm:"column:updated_at"`
+	DeletedAt *time.Time `json:"-" gorm:"column:deleted_at"`
 }
 
 // TableName pins the GORM table name explicitly.

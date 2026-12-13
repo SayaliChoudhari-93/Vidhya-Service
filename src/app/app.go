@@ -52,22 +52,22 @@ type App struct {
 	NotifyOutbox     *notify.Outbox
 	MailDispatcher   *notify.Dispatcher
 
-	AuthService        *auth.Service
-	SchoolService      *school.Service
-	AcademicService    *academic.Service
-	StudentService     *student.Service
-	TeacherService     *teacher.Service
-	AttendanceService  *attendance.Service
-	ExamService        *exam.Service
-	ParentService      *parent.Service
-	PrincipalService   *principal.Service
-	CalendarService    *calendar.Service
-	OperationsService  *operations.Service
-	FeesService        *fees.Service
-	ComplianceService  *compliance.Service
-	AnalyticsService   *analytics.Service
-	GradingService     *grading.Service
-	OnboardingService  *onboarding.Service
+	AuthService       *auth.Service
+	SchoolService     *school.Service
+	AcademicService   *academic.Service
+	StudentService    *student.Service
+	TeacherService    *teacher.Service
+	AttendanceService *attendance.Service
+	ExamService       *exam.Service
+	ParentService     *parent.Service
+	PrincipalService  *principal.Service
+	CalendarService   *calendar.Service
+	OperationsService *operations.Service
+	FeesService       *fees.Service
+	ComplianceService *compliance.Service
+	AnalyticsService  *analytics.Service
+	GradingService    *grading.Service
+	OnboardingService *onboarding.Service
 
 	shutdowns []func() error
 }

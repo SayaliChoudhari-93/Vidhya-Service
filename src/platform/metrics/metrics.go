@@ -12,12 +12,12 @@ import (
 // without requiring Prometheus in phase 1. Compatible with future Prometheus
 // migration.
 type Collector struct {
-	requestsTotal   atomic.Int64
-	requestErrors   atomic.Int64
-	loginTotal      atomic.Int64
-	loginLatencyNs  atomic.Int64
-	bulkAttendance  atomic.Int64
-	marksheetTotal  atomic.Int64
+	requestsTotal  atomic.Int64
+	requestErrors  atomic.Int64
+	loginTotal     atomic.Int64
+	loginLatencyNs atomic.Int64
+	bulkAttendance atomic.Int64
+	marksheetTotal atomic.Int64
 }
 
 var global = &Collector{}
@@ -55,12 +55,12 @@ func (w *statusWriter) WriteHeader(code int) {
 // Snapshot returns current metric values for the JSON /metrics endpoint.
 func (c *Collector) Snapshot() map[string]interface{} {
 	return map[string]interface{}{
-		"requestsTotal":      c.requestsTotal.Load(),
-		"requestErrors":      c.requestErrors.Load(),
-		"loginTotal":         c.loginTotal.Load(),
-		"lastLoginLatencyMs": c.loginLatencyNs.Load() / int64(time.Millisecond),
+		"requestsTotal":       c.requestsTotal.Load(),
+		"requestErrors":       c.requestErrors.Load(),
+		"loginTotal":          c.loginTotal.Load(),
+		"lastLoginLatencyMs":  c.loginLatencyNs.Load() / int64(time.Millisecond),
 		"bulkAttendanceTotal": c.bulkAttendance.Load(),
-		"marksheetTotal":     c.marksheetTotal.Load(),
+		"marksheetTotal":      c.marksheetTotal.Load(),
 	}
 }
 
