@@ -25,11 +25,13 @@ func main() {
 	}
 	defer a.Cleanup()
 
+	a.StartBackground(ctx)
 	router := web.NewRouter(a)
 
 	server := &http.Server{
 		Addr:              a.Config.Server.Address,
 		Handler:           router,
+		MaxHeaderBytes:    32 << 10,
 		ReadHeaderTimeout: a.Config.Server.ReadHeaderTimeout,
 		ReadTimeout:       a.Config.Server.ReadTimeout,
 		WriteTimeout:      a.Config.Server.WriteTimeout,

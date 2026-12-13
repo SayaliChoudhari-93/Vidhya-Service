@@ -6,6 +6,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/util"
 )
@@ -19,6 +20,10 @@ func handleCreateFeeItem(a *app.App) http.HandlerFunc {
 		}
 		var req fees.CreateFeeItemRequest
 		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refPtr(repository.ResAcademicYear, req.AcademicYearID)); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -59,6 +64,11 @@ func handleAssignStudentFee(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResStudent, req.StudentUserID),
+			refOf(repository.ResFeeItem, req.FeeItemID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		sf, err := a.FeesService.AssignStudentFee(r.Context(), schoolID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -70,12 +80,8 @@ func handleAssignStudentFee(a *app.App) http.HandlerFunc {
 
 func handleListStudentFees(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

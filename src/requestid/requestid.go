@@ -34,11 +34,26 @@ func FromContext(ctx context.Context) string {
 func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(Header)
-		if id == "" {
+		if !isSafeID(id) {
+			// Untrusted input ends up in logs: accept only short, plain IDs
+			// (prevents log injection / forging).
 			id = uuid.NewString()
 		}
 		w.Header().Set(Header, id)
 		ctx := NewContext(r.Context(), id)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func isSafeID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		ok := c == '-' || c == '_' || c == '.' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		if !ok {
+			return false
+		}
+	}
+	return true
 }

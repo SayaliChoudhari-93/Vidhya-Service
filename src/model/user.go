@@ -39,6 +39,23 @@ type User struct {
 	Phone        string     `json:"phone,omitempty" gorm:"column:phone"`
 	PasswordHash string     `json:"-" gorm:"column:password_hash"`
 	IsActive     bool       `json:"isActive" gorm:"column:is_active"`
+
+	// Two-factor sign-in (TOTP). MFASecret is AES-GCM encrypted at rest and
+	// never serialised. MFAPendingSecret holds a secret during enrolment
+	// until the user proves possession with a valid code.
+	MFAEnabled       bool   `json:"mfaEnabled" gorm:"column:mfa_enabled"`
+	MFASecret        string `json:"-" gorm:"column:mfa_secret"`
+	MFAPendingSecret string `json:"-" gorm:"column:mfa_pending_secret"`
+
+	// Brute-force protection: consecutive failed logins and lock expiry.
+	FailedLoginCount int        `json:"-" gorm:"column:failed_login_count"`
+	LockedUntil      *time.Time `json:"-" gorm:"column:locked_until"`
+
+	// TokenVersion is embedded in every access token; bumping it (password
+	// change, deactivation, role change, "log out everywhere") instantly
+	// invalidates all outstanding tokens for the user.
+	TokenVersion int `json:"-" gorm:"column:token_version"`
+
 	CreatedAt    time.Time  `json:"createdAt" gorm:"column:created_at"`
 	UpdatedAt    time.Time  `json:"updatedAt" gorm:"column:updated_at"`
 	DeletedAt    *time.Time `json:"-" gorm:"column:deleted_at"`

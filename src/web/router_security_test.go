@@ -1,0 +1,252 @@
+package web
+
+import (
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/gorilla/mux"
+	"github.com/stretchr/testify/require"
+
+	"vidhya-service/src/model"
+)
+
+// publicRoutes is the complete allow-list of unauthenticated endpoints.
+// Adding to it requires security review (see docs/engineering/RULES.md).
+var publicRoutes = map[string]bool{
+	"GET /health":                          true,
+	"GET /version":                         true,
+	"POST /v1/auth/login":                  true,
+	"POST /v1/auth/mfa/verify":             true,
+	"POST /v1/auth/refresh":                true,
+	"POST /v1/auth/password-reset/request": true,
+	"POST /v1/auth/password-reset/confirm": true,
+}
+
+type routeInfo struct{ Method, Path string }
+
+func (r routeInfo) key() string { return r.Method + " " + r.Path }
+
+func listRoutes(t *testing.T, h http.Handler) []routeInfo {
+	t.Helper()
+	var out []routeInfo
+	router := h.(*mux.Router)
+	require.NoError(t, router.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
+		tpl, err := route.GetPathTemplate()
+		if err != nil {
+			return nil
+		}
+		methods, err := route.GetMethods()
+		if err != nil {
+			return nil
+		}
+		for _, m := range methods {
+			out = append(out, routeInfo{Method: m, Path: strings.TrimPrefix(tpl, prefix)})
+		}
+		return nil
+	}))
+	sort.Slice(out, func(i, j int) bool { return out[i].key() < out[j].key() })
+	return out
+}
+
+var pathVar = regexp.MustCompile(`\{([a-z_]+)\}`)
+
+func fillPath(path, schoolID string) string {
+	return pathVar.ReplaceAllStringFunc(path, func(v string) string {
+		if v == "{school_id}" {
+			return schoolID
+		}
+		return "00000000-0000-0000-0000-000000000000"
+	})
+}
+
+// TestEveryProtectedRouteRequiresAuthentication is the safety net that
+// makes "security of an API can not be compromised" testable: any new route
+// that forgets authentication fails CI.
+func TestEveryProtectedRouteRequiresAuthentication(t *testing.T) {
+	e := newTestEnv(t, nil)
+	routes := listRoutes(t, e.h)
+	require.Greater(t, len(routes), 90)
+	for _, r := range routes {
+		if publicRoutes[r.key()] {
+			continue
+		}
+		path := fillPath(r.Path, "11111111-1111-1111-1111-111111111111")
+		for name, tok := range map[string]string{"none": "", "garbage": "not.a.jwt", "alg-none": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0."} {
+			res := e.req(r.Method, path, tok, nil)
+			require.Equal(t, http.StatusUnauthorized, res.Code, "%s with %s token must be 401, got %d", r.key(), name, res.Code)
+		}
+	}
+	for k := range publicRoutes {
+		found := false
+		for _, r := range routes {
+			found = found || r.key() == k
+		}
+		require.True(t, found, "public route %s no longer exists; update the allow-list", k)
+	}
+}
+
+func rolesString(roles []model.Role) string {
+	s := make([]string, len(roles))
+	for i, r := range roles {
+		s[i] = string(r)
+	}
+	sort.Strings(s)
+	return strings.Join(s, ",")
+}
+
+// observedRBAC calls every protected route as each role and records which
+// roles get past RequireRoles (anything other than the RBAC 403).
+func observedRBAC(t *testing.T) map[string]string {
+	e := newTestEnv(t, nil)
+	w := e.seedSchool("RBAC")
+	users := map[model.Role]string{
+		model.RoleAdmin: e.adminID, model.RolePrincipal: w.Principal, model.RoleTeacher: w.Teacher1,
+		model.RoleStudent: w.Student1, model.RoleParent: w.Parent1,
+	}
+	out := map[string]string{}
+	for _, r := range listRoutes(t, e.h) {
+		if publicRoutes[r.key()] {
+			continue
+		}
+		var allowed []model.Role
+		for role, uid := range users {
+			res := e.req(r.Method, fillPath(r.Path, w.SchoolID), e.tokenFor(uid), nil)
+			deniedByRBAC := res.Code == http.StatusForbidden && strings.Contains(res.Body.String(), "is not permitted")
+			if !deniedByRBAC {
+				allowed = append(allowed, role)
+			}
+		}
+		out[r.key()] = rolesString(allowed)
+	}
+	return out
+}
+
+// expectedRBAC is the APPROVED role policy for every protected endpoint.
+// It is the single, reviewable source of truth for "who can call what":
+// any change to a route's roles fails TestRBACPolicyMatrix until this table
+// is updated in the same pull request (and so gets reviewed).
+// Regenerate after an intentional change with:
+//
+//	GEN=1 go test ./src/web -run TestGenRBACMatrix -v
+var expectedRBAC = map[string]string{
+	"DELETE /v1/schools/{school_id}":                                                "ADMIN",
+	"DELETE /v1/schools/{school_id}/attendance/{attendance_id}":                     "ADMIN,PRINCIPAL,TEACHER",
+	"DELETE /v1/schools/{school_id}/classes/{class_id}":                             "ADMIN,PRINCIPAL",
+	"DELETE /v1/schools/{school_id}/classes/{class_id}/subjects/{class_subject_id}": "ADMIN,PRINCIPAL",
+	"DELETE /v1/schools/{school_id}/exams/{exam_id}":                                "ADMIN,PRINCIPAL,TEACHER",
+	"DELETE /v1/schools/{school_id}/grading-bands/{band_id}":                        "ADMIN,PRINCIPAL",
+	"DELETE /v1/schools/{school_id}/students/{student_id}":                          "ADMIN,PRINCIPAL",
+	"DELETE /v1/schools/{school_id}/subjects/{subject_id}":                          "ADMIN,PRINCIPAL",
+	"DELETE /v1/schools/{school_id}/teachers/{teacher_id}":                          "ADMIN,PRINCIPAL",
+	"GET /metrics":                               "ADMIN",
+	"GET /v1/auth/me":                            "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/auth/mfa/status":                    "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools":                            "ADMIN",
+	"GET /v1/schools/{school_id}":                "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/academic-years": "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/academic-years/{year_id}/terms":              "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/analytics/dashboard":                         "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/announcements":                               "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/audit-logs":                                  "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/classes":                                     "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/classes/{class_id}":                          "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/classes/{class_id}/attendance":               "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/classes/{class_id}/exams":                    "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/classes/{class_id}/homework":                 "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/classes/{class_id}/subjects":                 "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/classes/{class_id}/timetable":                "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/exams/{exam_id}":                             "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/exams/{exam_id}/results":                     "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/fee-items":                                   "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/grading-bands":                               "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/holidays":                                    "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/leave-requests":                              "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/notifications":                               "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/parents/{parent_id}/children":                "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/promotions":                                  "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/retention-policy":                            "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/students":                                    "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}":                       "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/attendance":            "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/attendance/export.csv": "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/attendance/summary":    "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/consents":              "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/export":                "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/students/{student_id}/fees":                  "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/marks/export.csv":      "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/marksheet":             "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/marksheet/pdf":         "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/marksheet/report":      "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/subjects":                                    "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/teacher-attendance":                          "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/teachers":                                    "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/teachers/{teacher_id}":                       "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/users":                                       "ADMIN,PRINCIPAL",
+	"POST /v1/auth/logout":                                                    "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"POST /v1/auth/mfa/disable":                                               "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"POST /v1/auth/mfa/enable":                                                "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"POST /v1/auth/mfa/setup":                                                 "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"POST /v1/auth/password/change":                                           "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"POST /v1/onboarding/schools":                                             "ADMIN",
+	"POST /v1/schools":                                                        "ADMIN",
+	"POST /v1/schools/{school_id}/academic-years":                             "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/academic-years/{year_id}/terms":             "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/announcements":                              "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/attendance":                                 "ADMIN,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/attendance/bulk":                            "ADMIN,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/classes":                                    "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/classes/{class_id}/subjects":                "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/consents":                                   "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/exams":                                      "ADMIN,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/exams/{exam_id}/results":                    "ADMIN,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/exams/{exam_id}/results/bulk":               "ADMIN,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/fee-items":                                  "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/grading-bands":                              "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/holidays":                                   "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/homework":                                   "ADMIN,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/leave-requests":                             "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"POST /v1/schools/{school_id}/leave-requests/{leave_id}/review":           "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/parents":                                    "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/parents/{parent_id}/children/{student_id}":  "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/principals":                                 "ADMIN",
+	"POST /v1/schools/{school_id}/promotions":                                 "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/student-fees":                               "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/student-fees/{student_fee_id}/payments":     "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/students":                                   "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/students/bulk-import":                       "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/subjects":                                   "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/teacher-attendance":                         "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/teachers":                                   "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/timetable":                                  "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/users/{user_id}/activate":                   "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/users/{user_id}/deactivate":                 "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/users/{user_id}/invite":                     "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/users/{user_id}/mfa/reset":                  "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/users/{user_id}/unlock":                     "ADMIN,PRINCIPAL",
+	"PUT /v1/schools/{school_id}":                                             "ADMIN,PRINCIPAL",
+	"PUT /v1/schools/{school_id}/classes/{class_id}":                          "ADMIN,PRINCIPAL",
+	"PUT /v1/schools/{school_id}/grading-bands/{band_id}":                     "ADMIN,PRINCIPAL",
+	"PUT /v1/schools/{school_id}/retention-policy":                            "ADMIN,PRINCIPAL",
+	"PUT /v1/schools/{school_id}/students/{student_id}":                       "ADMIN,PRINCIPAL",
+	"PUT /v1/schools/{school_id}/subjects/{subject_id}":                       "ADMIN,PRINCIPAL",
+}
+
+func TestRBACPolicyMatrix(t *testing.T) {
+	observed := observedRBAC(t)
+	for route, roles := range observed {
+		want, ok := expectedRBAC[route]
+		require.True(t, ok, "new route %s (allowed: %s) is missing from expectedRBAC - add it after security review", route, roles)
+		require.Equal(t, want, roles, "RBAC for %s changed", route)
+	}
+	for route := range expectedRBAC {
+		_, ok := observed[route]
+		require.True(t, ok, "route %s in expectedRBAC no longer exists", route)
+	}
+	// ADMIN must be able to do everything for a school.
+	for route, roles := range observed {
+		require.Contains(t, roles, "ADMIN", "ADMIN must be allowed on %s", route)
+	}
+}

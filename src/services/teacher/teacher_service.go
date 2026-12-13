@@ -18,7 +18,8 @@ import (
 )
 
 // CreateRequest is the payload for POST /teachers. firstName, lastName,
-// email, phone, password, and employeeNumber are all required: phone is
+// email, phone and employeeNumber are required; password is optional - when
+// omitted the teacher receives an invitation email to set their own: phone is
 // needed (together with name) to detect accidental duplicate onboarding,
 // and employeeNumber is the school's own unique staff identifier.
 type CreateRequest struct {
@@ -58,6 +59,12 @@ func NewService(teacherRepo *repository.TeacherRepository, userRepo *repository.
 // pre-checks (required fields, duplicate detection) run before the login is
 // created, so a rejected request never leaves behind an orphaned user row.
 func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest) (*TeacherView, error) {
+	return s.CreateWithSchoolName(ctx, schoolID, "", req)
+}
+
+// CreateWithSchoolName is Create with the school's display name, used in
+// the invitation email when no password is supplied.
+func (s *Service) CreateWithSchoolName(ctx context.Context, schoolID, schoolName string, req CreateRequest) (*TeacherView, error) {
 	if util.IsStrEmpty(req.EmployeeNumber) {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "employeeNumber is required")
 	}
@@ -71,13 +78,14 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 	}
 
 	user, err := s.authSvc.CreateUser(ctx, auth.CreateUserRequest{
-		SchoolID:  &schoolID,
-		Role:      model.RoleTeacher,
-		FirstName: req.FirstName,
-		LastName:  req.LastName,
-		Email:     req.Email,
-		Phone:     req.Phone,
-		Password:  req.Password,
+		SchoolID:   &schoolID,
+		SchoolName: schoolName,
+		Role:       model.RoleTeacher,
+		FirstName:  req.FirstName,
+		LastName:   req.LastName,
+		Email:      req.Email,
+		Phone:      req.Phone,
+		Password:   req.Password,
 	})
 	if err != nil {
 		return nil, err

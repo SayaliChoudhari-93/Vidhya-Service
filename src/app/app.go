@@ -27,6 +27,7 @@ import (
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/services/grading"
+	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/principal"
@@ -43,10 +44,13 @@ type App struct {
 
 	JWTIssuer *util.JWTIssuer
 
-	ParentRepo        *repository.ParentRepository
-	AuditRecorder     *audit.Recorder
-	IdempotencyStore  *idempotency.Store
-	NotifyOutbox      *notify.Outbox
+	ParentRepo       *repository.ParentRepository
+	UserRepo         *repository.UserRepository
+	Tenant           *repository.TenantRepository
+	AuditRecorder    *audit.Recorder
+	IdempotencyStore *idempotency.Store
+	NotifyOutbox     *notify.Outbox
+	MailDispatcher   *notify.Dispatcher
 
 	AuthService        *auth.Service
 	SchoolService      *school.Service
@@ -63,6 +67,7 @@ type App struct {
 	ComplianceService  *compliance.Service
 	AnalyticsService   *analytics.Service
 	GradingService     *grading.Service
+	OnboardingService  *onboarding.Service
 
 	shutdowns []func() error
 }
@@ -79,14 +84,16 @@ func InitApp(ctx context.Context) (*App, error) {
 	logger.Log.Info("", "Configuration loaded: server=%s db=%s@%s:%d/%s",
 		cfg.Server.Address, cfg.Database.User, cfg.Database.Host, cfg.Database.Port, cfg.Database.DBName)
 
-	a := &App{Config: cfg}
-
 	gormDB, err := db.Open(cfg.Database)
 	if err != nil {
 		return nil, fmt.Errorf("app.InitApp: open database: %w", err)
 	}
-	a.DB = gormDB
 	logger.Log.Info("", "Connected to Postgres at %s:%d/%s", cfg.Database.Host, cfg.Database.Port, cfg.Database.DBName)
+
+	a, err := New(ctx, cfg, gormDB)
+	if err != nil {
+		return nil, err
+	}
 	a.shutdowns = append(a.shutdowns, func() error {
 		sqlDB, err := gormDB.DB()
 		if err != nil {
@@ -111,6 +118,21 @@ func InitApp(ctx context.Context) (*App, error) {
 		a.shutdowns = append(a.shutdowns, kafkaProducer.Close)
 	}
 
+	if cfg.Seed.Enabled {
+		if err := a.seedAdmin(ctx); err != nil {
+			logger.Log.Warn("", "Failed to seed default admin user: %s", err)
+		}
+	}
+
+	logger.Log.Info("", "Application initialized successfully (env=%s)", cfg.Env)
+	return a, nil
+}
+
+// New constructs every repository and service on top of an open database
+// handle. Tests call it directly with an in-memory database.
+func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, error) {
+	a := &App{Config: cfg, DB: gormDB}
+
 	// Repositories
 	userRepo := repository.NewUserRepository(gormDB)
 	tokenRepo := repository.NewTokenRepository(gormDB)
@@ -124,16 +146,28 @@ func InitApp(ctx context.Context) (*App, error) {
 	examRepo := repository.NewExamRepository(gormDB)
 
 	a.ParentRepo = parentRepo
+	a.UserRepo = userRepo
+	a.Tenant = repository.NewTenantRepository(gormDB)
 	a.AuditRecorder = audit.NewRecorder(gormDB)
 	a.IdempotencyStore = idempotency.NewStore(gormDB, cfg.Server.IdempotencyTTL)
 	a.NotifyOutbox = notify.NewOutbox(gormDB)
 
 	// Services
 	a.JWTIssuer = util.NewJWTIssuer(cfg.JWT.Secret, cfg.JWT.Issuer, cfg.JWT.AccessTokenDuration)
-	a.AuthService = auth.NewService(
-		userRepo, tokenRepo, a.JWTIssuer, a.NotifyOutbox,
-		cfg.JWT.RefreshTokenDuration, cfg.Server.MFAEnabled,
-	)
+	authSvc, err := auth.NewService(userRepo, tokenRepo, a.JWTIssuer, a.NotifyOutbox, auth.Options{
+		RefreshDuration:  cfg.JWT.RefreshTokenDuration,
+		MFAKey:           cfg.Security.MFAEncryptionKey,
+		MFARequiredRoles: cfg.Security.MFARequiredRoles,
+		MaxFailedLogins:  cfg.Security.MaxFailedLogins,
+		LockoutDuration:  cfg.Security.LockoutDuration,
+		InviteTTL:        cfg.Security.InviteTokenTTL,
+		PublicAppURL:     cfg.Security.PublicAppURL,
+		TOTPIssuer:       "Vidhya",
+	})
+	if err != nil {
+		return nil, fmt.Errorf("app.New: %w", err)
+	}
+	a.AuthService = authSvc
 	a.SchoolService = school.NewService(schoolRepo)
 	a.AcademicService = academic.NewService(academicRepo)
 	a.StudentService = student.NewService(studentRepo, userRepo, a.AuthService)
@@ -144,19 +178,21 @@ func InitApp(ctx context.Context) (*App, error) {
 	a.ParentService = parent.NewService(parentRepo, userRepo, a.AuthService)
 	a.PrincipalService = principal.NewService(a.SchoolService, a.AuthService)
 	a.CalendarService = calendar.NewService(pilotRepo)
-	a.OperationsService = operations.NewService(pilotRepo, studentRepo, a.StudentService)
+	a.OperationsService = operations.NewService(pilotRepo, studentRepo, a.StudentService, a.NotifyOutbox)
 	a.FeesService = fees.NewService(pilotRepo)
 	a.ComplianceService = compliance.NewService(pilotRepo, attendanceRepo, examRepo, studentRepo)
 	a.AnalyticsService = analytics.NewService(pilotRepo)
+	a.OnboardingService = onboarding.NewService(gormDB, a.AuthService)
+	a.MailDispatcher = notify.NewDispatcher(gormDB, notify.NewSender(cfg.Mail), cfg.Mail.DispatchInterval, cfg.Mail.MaxAttempts)
 
-	if cfg.Seed.Enabled {
-		if err := a.seedAdmin(ctx); err != nil {
-			logger.Log.Warn("", "Failed to seed default admin user: %s", err)
-		}
-	}
-
-	logger.Log.Info("", "Application initialized successfully")
 	return a, nil
+}
+
+// StartBackground launches background workers (email dispatcher). They stop
+// when ctx is cancelled.
+func (a *App) StartBackground(ctx context.Context) {
+	go a.MailDispatcher.Run(ctx)
+	logger.Log.Info("", "Mail dispatcher started (driver=%s)", a.Config.Mail.Driver)
 }
 
 // Cleanup releases every resource opened during InitApp (DB, Redis, Kafka).

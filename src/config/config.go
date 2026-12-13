@@ -16,6 +16,10 @@ import (
 
 // Configuration is the singleton application configuration object.
 type Configuration struct {
+	// Env is the deployment environment: "local", "dev", "staging" or
+	// "production". Anything other than "local"/"test" is treated as a real
+	// environment and triggers strict secret validation (see validate()).
+	Env      string
 	Server   ServerConfig
 	Database DatabaseConfig
 	JWT      JWTConfig
@@ -23,20 +27,74 @@ type Configuration struct {
 	Kafka    KafkaConfig
 	Log      LogConfig
 	Seed     SeedConfig
+	Security SecurityConfig
+	Mail     MailConfig
+}
+
+// SecurityConfig groups authentication-hardening knobs.
+type SecurityConfig struct {
+	// MFAEncryptionKey encrypts TOTP secrets at rest (AES-256-GCM). Must be
+	// at least 32 characters in real environments.
+	MFAEncryptionKey string
+	// MFARequiredRoles forces these roles to enrol in two-factor sign-in
+	// before they can use any API other than /auth/me and /auth/mfa/*.
+	MFARequiredRoles []string
+	// MaxFailedLogins locks an account after this many consecutive bad
+	// passwords; LockoutDuration is how long the lock lasts.
+	MaxFailedLogins int
+	LockoutDuration time.Duration
+	// AuthRateLimitPerMinute caps login/reset/MFA attempts per client IP.
+	AuthRateLimitPerMinute int
+	// MetricsToken, when set, allows scraping /metrics with
+	// "Authorization: Bearer <token>" instead of an ADMIN JWT.
+	MetricsToken string
+	// InviteTokenTTL is how long a "set your password" link stays valid.
+	InviteTokenTTL time.Duration
+	// PublicAppURL is the frontend base URL used in email links.
+	PublicAppURL string
+}
+
+// MailConfig configures outbound email delivery (see platform/notify).
+type MailConfig struct {
+	// Driver is "log" (default: write emails to the log, for local dev) or
+	// "smtp" (deliver through SMTPHost).
+	Driver       string
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	From         string
+	// DispatchInterval is how often the outbox dispatcher polls for mail.
+	DispatchInterval time.Duration
+	MaxAttempts      int
+}
+
+// IsProduction reports whether strict production rules apply.
+func (c *Configuration) IsProduction() bool {
+	switch strings.ToLower(c.Env) {
+	case "local", "test", "":
+		return false
+	default:
+		return true
+	}
 }
 
 // ServerConfig controls the HTTP server.
 type ServerConfig struct {
-	Address           string        // e.g. ":8080"
-	URLPrefix         string        // e.g. "/vidhyaservice"
+	Address           string // e.g. ":8080"
+	URLPrefix         string // e.g. "/vidhyaservice"
 	ReadHeaderTimeout time.Duration
 	ReadTimeout       time.Duration
 	WriteTimeout      time.Duration
 	IdleTimeout       time.Duration
 	AllowedOrigins    []string // for CORS, so the UI dev team can call the API from localhost
 	MaxBodyBytes      int64
-	MFAEnabled        bool
 	IdempotencyTTL    time.Duration
+	// TrustProxyHeaders makes the service read the client IP from the
+	// right-most X-Forwarded-For entry (set true only behind the ALB).
+	TrustProxyHeaders bool
+	// RateLimitPerMinute caps requests per client IP per route (0 = off).
+	RateLimitPerMinute int
 }
 
 // DatabaseConfig configures the Postgres connection (works for local Postgres
@@ -96,17 +154,19 @@ type SeedConfig struct {
 // local-development defaults so the service can run with a minimal .env.
 func Read() (*Configuration, error) {
 	cfg := &Configuration{
+		Env: getEnv("APP_ENV", "local"),
 		Server: ServerConfig{
-			Address:           getEnv("APP_SERVER_ADDRESS", ":8080"),
-			URLPrefix:         getEnv("APP_SERVER_URL_PREFIX", "/vidhyaservice"),
-			ReadHeaderTimeout: getEnvDuration("APP_SERVER_READ_HEADER_TIMEOUT", 5*time.Second),
-			ReadTimeout:       getEnvDuration("APP_SERVER_READ_TIMEOUT", 10*time.Second),
-			WriteTimeout:      getEnvDuration("APP_SERVER_WRITE_TIMEOUT", 15*time.Second),
-			IdleTimeout:       getEnvDuration("APP_SERVER_IDLE_TIMEOUT", 60*time.Second),
-			AllowedOrigins:    getEnvList("APP_SERVER_ALLOWED_ORIGINS", []string{"*"}),
-			MaxBodyBytes:      int64(getEnvInt("APP_SERVER_MAX_BODY_BYTES", 1<<20)),
-			MFAEnabled:        getEnvBool("APP_MFA_ENABLED", false),
-			IdempotencyTTL:    getEnvDuration("APP_IDEMPOTENCY_TTL", 24*time.Hour),
+			Address:            getEnv("APP_SERVER_ADDRESS", ":8080"),
+			URLPrefix:          getEnv("APP_SERVER_URL_PREFIX", "/vidhyaservice"),
+			ReadHeaderTimeout:  getEnvDuration("APP_SERVER_READ_HEADER_TIMEOUT", 5*time.Second),
+			ReadTimeout:        getEnvDuration("APP_SERVER_READ_TIMEOUT", 10*time.Second),
+			WriteTimeout:       getEnvDuration("APP_SERVER_WRITE_TIMEOUT", 15*time.Second),
+			IdleTimeout:        getEnvDuration("APP_SERVER_IDLE_TIMEOUT", 60*time.Second),
+			AllowedOrigins:     getEnvList("APP_SERVER_ALLOWED_ORIGINS", []string{"http://localhost:3000", "http://localhost:5173"}),
+			MaxBodyBytes:       int64(getEnvInt("APP_SERVER_MAX_BODY_BYTES", 1<<20)),
+			TrustProxyHeaders:  getEnvBool("APP_TRUST_PROXY_HEADERS", false),
+			RateLimitPerMinute: getEnvInt("APP_RATE_LIMIT_PER_MINUTE", 300),
+			IdempotencyTTL:     getEnvDuration("APP_IDEMPOTENCY_TTL", 24*time.Hour),
 		},
 		Database: DatabaseConfig{
 			Host:               getEnv("DB_HOST", "localhost"),
@@ -141,9 +201,33 @@ func Read() (*Configuration, error) {
 		Seed: SeedConfig{
 			Enabled:       getEnvBool("SEED_ADMIN_ENABLED", true),
 			AdminEmail:    getEnv("SEED_ADMIN_EMAIL", "admin@vidhya.local"),
-			AdminPassword: getEnv("SEED_ADMIN_PASSWORD", "Admin@123"),
+			AdminPassword: getEnv("SEED_ADMIN_PASSWORD", defaultSeedPassword),
 			AdminPhone:    getEnv("SEED_ADMIN_PHONE", "+10000000000"),
 		},
+		Security: SecurityConfig{
+			MFAEncryptionKey:       getEnv("MFA_ENCRYPTION_KEY", ""),
+			MFARequiredRoles:       getEnvList("APP_MFA_REQUIRED_ROLES", nil),
+			MaxFailedLogins:        getEnvInt("AUTH_MAX_FAILED_LOGINS", 5),
+			LockoutDuration:        getEnvDuration("AUTH_LOCKOUT_DURATION", 15*time.Minute),
+			AuthRateLimitPerMinute: getEnvInt("AUTH_RATE_LIMIT_PER_MINUTE", 20),
+			MetricsToken:           getEnv("METRICS_TOKEN", ""),
+			InviteTokenTTL:         getEnvDuration("AUTH_INVITE_TOKEN_TTL", 72*time.Hour),
+			PublicAppURL:           strings.TrimRight(getEnv("APP_PUBLIC_URL", "http://localhost:3000"), "/"),
+		},
+		Mail: MailConfig{
+			Driver:           strings.ToLower(getEnv("MAIL_DRIVER", "log")),
+			SMTPHost:         getEnv("SMTP_HOST", ""),
+			SMTPPort:         getEnvInt("SMTP_PORT", 587),
+			SMTPUsername:     getEnv("SMTP_USERNAME", ""),
+			SMTPPassword:     getEnv("SMTP_PASSWORD", ""),
+			From:             getEnv("MAIL_FROM", "Vidhya <no-reply@vidhya.local>"),
+			DispatchInterval: getEnvDuration("MAIL_DISPATCH_INTERVAL", 10*time.Second),
+			MaxAttempts:      getEnvInt("MAIL_MAX_ATTEMPTS", 5),
+		},
+	}
+	if cfg.Security.MFAEncryptionKey == "" && !cfg.IsProduction() {
+		// Local/test convenience only; validate() refuses this in real envs.
+		cfg.Security.MFAEncryptionKey = "local-dev-mfa-key-change-me-0123456789"
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -153,12 +237,60 @@ func Read() (*Configuration, error) {
 	return cfg, nil
 }
 
+// defaultJWTSecret is the placeholder shipped in .env.example. It must never
+// be accepted outside local development.
+const defaultJWTSecret = "please-change-this-secret-in-every-environment"
+
+// defaultSeedPassword is the local-only seed admin password (meets policy).
+const defaultSeedPassword = "Vidhya@Local1"
+
 func (c *Configuration) validate() error {
 	if c.Database.Host == "" {
 		return fmt.Errorf("DB_HOST is required")
 	}
 	if c.JWT.Secret == "" {
 		return fmt.Errorf("JWT_SECRET is required")
+	}
+	if c.Security.MaxFailedLogins <= 0 {
+		return fmt.Errorf("AUTH_MAX_FAILED_LOGINS must be positive")
+	}
+	if c.Mail.Driver != "log" && c.Mail.Driver != "smtp" {
+		return fmt.Errorf("MAIL_DRIVER must be 'log' or 'smtp'")
+	}
+	if !c.IsProduction() {
+		return nil
+	}
+
+	// ---- strict checks for every real (non-local) environment ----
+	var problems []string
+	if c.JWT.Secret == defaultJWTSecret || len(c.JWT.Secret) < 32 {
+		problems = append(problems, "JWT_SECRET must be a random value of at least 32 characters")
+	}
+	if len(c.Security.MFAEncryptionKey) < 32 {
+		problems = append(problems, "MFA_ENCRYPTION_KEY must be at least 32 characters")
+	}
+	if c.Security.MFAEncryptionKey == c.JWT.Secret {
+		problems = append(problems, "MFA_ENCRYPTION_KEY must differ from JWT_SECRET")
+	}
+	for _, o := range c.Server.AllowedOrigins {
+		if o == "*" {
+			problems = append(problems, "APP_SERVER_ALLOWED_ORIGINS must list explicit origins (no '*')")
+		}
+	}
+	if c.Database.SSLMode == "disable" {
+		problems = append(problems, "DB_SSLMODE must not be 'disable'")
+	}
+	if c.Seed.Enabled && c.Seed.AdminPassword == defaultSeedPassword {
+		problems = append(problems, "SEED_ADMIN_PASSWORD must be changed from the default (or set SEED_ADMIN_ENABLED=false)")
+	}
+	if c.Mail.Driver != "smtp" || c.Mail.SMTPHost == "" {
+		problems = append(problems, "MAIL_DRIVER=smtp and SMTP_HOST are required so users receive invites and resets")
+	}
+	if c.JWT.AccessTokenDuration > 2*time.Hour {
+		problems = append(problems, "JWT_ACCESS_TOKEN_DURATION must be 2h or less")
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("insecure configuration for APP_ENV=%s: %s", c.Env, strings.Join(problems, "; "))
 	}
 	return nil
 }

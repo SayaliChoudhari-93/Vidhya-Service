@@ -3,8 +3,6 @@ package web
 import (
 	"net/http"
 
-	"github.com/gorilla/mux"
-
 	"vidhya-service/src/app"
 	"vidhya-service/src/services/school"
 	"vidhya-service/src/util"
@@ -40,7 +38,11 @@ func handleListSchools(a *app.App) http.HandlerFunc {
 
 func handleGetSchool(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := mux.Vars(r)["school_id"]
+		id, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		s, err := a.SchoolService.Get(r.Context(), id)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -52,7 +54,11 @@ func handleGetSchool(a *app.App) http.HandlerFunc {
 
 func handleUpdateSchool(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := mux.Vars(r)["school_id"]
+		id, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		var req school.UpdateRequest
 		if err := util.DecodeJSON(r, &req); err != nil {
 			util.WriteError(w, r, err)
@@ -69,7 +75,11 @@ func handleUpdateSchool(a *app.App) http.HandlerFunc {
 
 func handleDeleteSchool(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := mux.Vars(r)["school_id"]
+		id, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		if err := a.SchoolService.Delete(r.Context(), id); err != nil {
 			util.WriteError(w, r, err)
 			return

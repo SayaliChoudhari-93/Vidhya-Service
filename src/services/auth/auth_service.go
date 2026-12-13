@@ -1,13 +1,16 @@
-// Package auth implements local login (email + password) and JWT issuance.
-// There is no external identity provider in Vidhya - every user (admin,
-// principal, teacher, student, parent) has a row in the users table with a
-// bcrypt password hash.
+// Package auth implements local login (email + password), optional TOTP
+// two-factor sign-in, JWT issuance, refresh-token rotation, password
+// reset/change, account lockout and user invitations. There is no external
+// identity provider in Vidhya - every user (admin, principal, teacher,
+// student, parent) has a row in the users table with a bcrypt password hash.
 package auth
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,6 +23,9 @@ import (
 	"vidhya-service/src/util"
 )
 
+// passwordResetTTL bounds a self-service reset link.
+const passwordResetTTL = time.Hour
+
 // LoginRequest is the login API payload.
 type LoginRequest struct {
 	Email          string `json:"email"`
@@ -28,13 +34,18 @@ type LoginRequest struct {
 	DeviceLabel    string `json:"deviceLabel,omitempty"`
 }
 
-// LoginResponse is the login API response: a bearer token plus enough user
-// context for the frontend to render the right dashboard immediately.
+// LoginResponse is the login API response. When MFARequired is true no
+// access token is returned: the client must POST MFAToken plus the 6-digit
+// code to /auth/mfa/verify. When MFASetupRequired is true the access token
+// only works for /auth/me and /auth/mfa/* until the user enrols.
 type LoginResponse struct {
-	AccessToken  string    `json:"accessToken"`
-	RefreshToken string    `json:"refreshToken,omitempty"`
-	ExpiresAt    time.Time `json:"expiresAt"`
-	User         UserView  `json:"user"`
+	AccessToken      string    `json:"accessToken,omitempty"`
+	RefreshToken     string    `json:"refreshToken,omitempty"`
+	ExpiresAt        time.Time `json:"expiresAt"`
+	MFARequired      bool      `json:"mfaRequired,omitempty"`
+	MFAToken         string    `json:"mfaToken,omitempty"`
+	MFASetupRequired bool      `json:"mfaSetupRequired,omitempty"`
+	User             *UserView `json:"user,omitempty"`
 }
 
 // RefreshRequest is the refresh token payload.
@@ -47,7 +58,8 @@ type PasswordResetRequestRequest struct {
 	Email string `json:"email"`
 }
 
-// PasswordResetConfirmRequest confirms a password reset.
+// PasswordResetConfirmRequest confirms a password reset (also used to
+// accept an invitation and set the first password).
 type PasswordResetConfirmRequest struct {
 	Token       string `json:"token"`
 	NewPassword string `json:"newPassword"`
@@ -59,30 +71,71 @@ type ChangePasswordRequest struct {
 	NewPassword     string `json:"newPassword"`
 }
 
-// MFAStatusResponse is the MFA status stub response.
+// MFAVerifyRequest completes a two-factor login.
+type MFAVerifyRequest struct {
+	MFAToken       string `json:"mfaToken"`
+	Code           string `json:"code"`
+	RememberDevice bool   `json:"rememberDevice"`
+	DeviceLabel    string `json:"deviceLabel,omitempty"`
+}
+
+// MFACodeRequest carries a TOTP code (enable).
+type MFACodeRequest struct {
+	Code string `json:"code"`
+}
+
+// MFADisableRequest requires both the password and a current code.
+type MFADisableRequest struct {
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+// MFASetupResponse returns the secret to load into an authenticator app.
+type MFASetupResponse struct {
+	Secret          string `json:"secret"`
+	ProvisioningURI string `json:"provisioningUri"`
+}
+
+// MFAStatusResponse reports the caller's two-factor state.
 type MFAStatusResponse struct {
-	Enabled bool   `json:"enabled"`
-	Message string `json:"message"`
+	Enabled  bool   `json:"enabled"`
+	Required bool   `json:"required"`
+	Message  string `json:"message"`
 }
 
 // UserView is the safe-to-return subset of a user's profile.
 type UserView struct {
-	ID        string     `json:"id"`
-	SchoolID  string     `json:"schoolId,omitempty"`
-	Role      model.Role `json:"role"`
-	FirstName string     `json:"firstName"`
-	LastName  string     `json:"lastName"`
-	Email     string     `json:"email"`
+	ID         string     `json:"id"`
+	SchoolID   string     `json:"schoolId,omitempty"`
+	Role       model.Role `json:"role"`
+	FirstName  string     `json:"firstName"`
+	LastName   string     `json:"lastName"`
+	Email      string     `json:"email"`
+	MFAEnabled bool       `json:"mfaEnabled"`
 }
 
-// Service implements login and (self-service) password change.
+// Options configures security policy for the auth Service.
+type Options struct {
+	RefreshDuration  time.Duration
+	MFAKey           string   // AES key for TOTP secrets at rest
+	MFARequiredRoles []string // roles that must enrol in two-factor sign-in
+	MaxFailedLogins  int
+	LockoutDuration  time.Duration
+	InviteTTL        time.Duration
+	PublicAppURL     string // used to build reset/invite links
+	TOTPIssuer       string // label shown in authenticator apps
+}
+
+// Service implements authentication.
 type Service struct {
-	userRepo         *repository.UserRepository
-	tokenRepo        *repository.TokenRepository
-	issuer           *util.JWTIssuer
-	outbox           *notify.Outbox
-	refreshDuration  time.Duration
-	mfaEnabled       bool
+	userRepo  *repository.UserRepository
+	tokenRepo *repository.TokenRepository
+	issuer    *util.JWTIssuer
+	outbox    *notify.Outbox
+	box       *util.SecretBox
+	opts      Options
+	mfaRoles  map[model.Role]bool
+	now       func() time.Time
 }
 
 // NewService creates an auth Service.
@@ -91,73 +144,173 @@ func NewService(
 	tokenRepo *repository.TokenRepository,
 	issuer *util.JWTIssuer,
 	outbox *notify.Outbox,
-	refreshDuration time.Duration,
-	mfaEnabled bool,
-) *Service {
-	return &Service{
-		userRepo:        userRepo,
-		tokenRepo:       tokenRepo,
-		issuer:          issuer,
-		outbox:          outbox,
-		refreshDuration: refreshDuration,
-		mfaEnabled:      mfaEnabled,
+	opts Options,
+) (*Service, error) {
+	if opts.MaxFailedLogins <= 0 {
+		opts.MaxFailedLogins = 5
 	}
+	if opts.LockoutDuration <= 0 {
+		opts.LockoutDuration = 15 * time.Minute
+	}
+	if opts.InviteTTL <= 0 {
+		opts.InviteTTL = 72 * time.Hour
+	}
+	if opts.RefreshDuration <= 0 {
+		opts.RefreshDuration = 7 * 24 * time.Hour
+	}
+	if opts.TOTPIssuer == "" {
+		opts.TOTPIssuer = "Vidhya"
+	}
+	box, err := util.NewSecretBox(opts.MFAKey)
+	if err != nil {
+		return nil, fmt.Errorf("auth.NewService: %w", err)
+	}
+	roles := map[model.Role]bool{}
+	for _, r := range opts.MFARequiredRoles {
+		roles[model.Role(strings.ToUpper(strings.TrimSpace(r)))] = true
+	}
+	return &Service{
+		userRepo: userRepo, tokenRepo: tokenRepo, issuer: issuer, outbox: outbox,
+		box: box, opts: opts, mfaRoles: roles, now: time.Now,
+	}, nil
 }
 
-// Login validates credentials and, on success, issues an access token.
+// WithDB returns a copy of the service whose repositories use db (normally
+// a transaction). Used by the school onboarding workflow.
+func (s *Service) WithDB(db *gorm.DB) *Service {
+	cp := *s
+	cp.userRepo = repository.NewUserRepository(db)
+	cp.tokenRepo = repository.NewTokenRepository(db)
+	if s.outbox != nil {
+		cp.outbox = s.outbox.WithDB(db)
+	}
+	return &cp
+}
+
+// MFARequiredFor reports whether the role must use two-factor sign-in.
+func (s *Service) MFARequiredFor(role model.Role) bool { return s.mfaRoles[role] }
+
+var errInvalidCredentials = apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid email or password")
+
+// Login validates credentials. Defences: constant-ish time for unknown
+// emails, per-account lockout after repeated failures, generic error
+// messages, and a second factor when the user has enrolled.
 func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResponse, error) {
 	if util.IsStrEmpty(req.Email) || util.IsStrEmpty(req.Password) {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "email and password are required")
 	}
 
-	user, err := s.userRepo.GetByEmail(ctx, req.Email)
+	user, err := s.userRepo.GetByEmail(ctx, strings.TrimSpace(req.Email))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid email or password")
+			util.BurnPasswordCompare(req.Password)
+			return nil, errInvalidCredentials
 		}
 		return nil, fmt.Errorf("auth.Login: lookup user: %w", err)
 	}
 
-	if !user.IsActive {
-		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "this account has been deactivated")
+	if s.isLocked(user) {
+		util.BurnPasswordCompare(req.Password)
+		return nil, errInvalidCredentials
 	}
 
 	if !util.ComparePassword(user.PasswordHash, req.Password) {
-		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid email or password")
+		s.registerFailure(ctx, user)
+		return nil, errInvalidCredentials
 	}
 
-	schoolID := ""
-	if user.SchoolID != nil {
-		schoolID = *user.SchoolID
+	// Only reveal deactivation after a correct password.
+	if !user.IsActive {
+		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "this account has been deactivated")
+	}
+	s.clearFailures(ctx, user)
+
+	if user.MFAEnabled {
+		tok, exp, err := s.issuer.GenerateMFAChallengeToken(subjectOf(user, false))
+		if err != nil {
+			return nil, fmt.Errorf("auth.Login: mfa token: %w", err)
+		}
+		return &LoginResponse{MFARequired: true, MFAToken: tok, ExpiresAt: exp}, nil
 	}
 
-	token, expiresAt, err := s.issuer.GenerateAccessToken(user.ID, schoolID, user.Email, user.Role)
+	return s.issueSession(ctx, user, req.RememberDevice, req.DeviceLabel)
+}
+
+// VerifyMFA completes a login for a user with two-factor sign-in enabled.
+func (s *Service) VerifyMFA(ctx context.Context, req MFAVerifyRequest) (*LoginResponse, error) {
+	if util.IsStrEmpty(req.MFAToken) || util.IsStrEmpty(req.Code) {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "mfaToken and code are required")
+	}
+	claims, err := s.issuer.ParseMFAChallengeToken(req.MFAToken)
 	if err != nil {
-		return nil, fmt.Errorf("auth.Login: generate token: %w", err)
+		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid or expired MFA session; sign in again")
 	}
+	user, err := s.userRepo.GetByID(ctx, claims.UserID)
+	if err != nil {
+		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid or expired MFA session; sign in again")
+	}
+	if !user.IsActive || user.TokenVersion != claims.Version || !user.MFAEnabled || s.isLocked(user) {
+		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid or expired MFA session; sign in again")
+	}
+	secret, err := s.box.Open(user.MFASecret)
+	if err != nil {
+		return nil, fmt.Errorf("auth.VerifyMFA: decrypt secret: %w", err)
+	}
+	if !util.VerifyTOTP(secret, req.Code, s.now()) {
+		s.registerFailure(ctx, user)
+		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid verification code")
+	}
+	s.clearFailures(ctx, user)
+	return s.issueSession(ctx, user, req.RememberDevice, req.DeviceLabel)
+}
 
+func (s *Service) issueSession(ctx context.Context, user *model.User, remember bool, deviceLabel string) (*LoginResponse, error) {
+	setupRequired := s.mfaRoles[user.Role] && !user.MFAEnabled
+	token, expiresAt, err := s.issuer.GenerateAccessToken(subjectOf(user, setupRequired))
+	if err != nil {
+		return nil, fmt.Errorf("auth.issueSession: generate token: %w", err)
+	}
+	view := toView(user)
 	resp := &LoginResponse{
-		AccessToken: token,
-		ExpiresAt:   expiresAt,
-		User: UserView{
-			ID:        user.ID,
-			SchoolID:  schoolID,
-			Role:      user.Role,
-			FirstName: user.FirstName,
-			LastName:  user.LastName,
-			Email:     user.Email,
-		},
+		AccessToken:      token,
+		ExpiresAt:        expiresAt,
+		MFASetupRequired: setupRequired,
+		User:             &view,
 	}
-
-	if req.RememberDevice {
-		refreshToken, err := s.issueRefreshToken(ctx, user.ID, req.DeviceLabel)
+	// No long-lived refresh tokens until mandatory MFA is set up.
+	if remember && !setupRequired {
+		refreshToken, err := s.issueRefreshToken(ctx, user.ID, deviceLabel)
 		if err != nil {
 			return nil, err
 		}
 		resp.RefreshToken = refreshToken
 	}
-
 	return resp, nil
+}
+
+func (s *Service) isLocked(u *model.User) bool {
+	return u.LockedUntil != nil && u.LockedUntil.After(s.now())
+}
+
+func (s *Service) registerFailure(ctx context.Context, u *model.User) {
+	count, err := s.userRepo.RegisterFailedLogin(ctx, u.ID)
+	if err != nil || count < s.opts.MaxFailedLogins {
+		return
+	}
+	until := s.now().Add(s.opts.LockoutDuration)
+	_ = s.userRepo.UpdateColumns(ctx, u.ID, map[string]interface{}{
+		"locked_until": until, "failed_login_count": 0,
+	})
+	s.notify(ctx, u, notify.AccountLockedEmail(u.FirstName, s.opts.LockoutDuration.String()))
+}
+
+func (s *Service) clearFailures(ctx context.Context, u *model.User) {
+	if u.FailedLoginCount == 0 && u.LockedUntil == nil {
+		return
+	}
+	_ = s.userRepo.UpdateColumns(ctx, u.ID, map[string]interface{}{
+		"failed_login_count": 0, "locked_until": nil,
+	})
 }
 
 func (s *Service) issueRefreshToken(ctx context.Context, userID, deviceLabel string) (string, error) {
@@ -165,12 +318,15 @@ func (s *Service) issueRefreshToken(ctx context.Context, userID, deviceLabel str
 	if err != nil {
 		return "", fmt.Errorf("auth.issueRefreshToken: %w", err)
 	}
+	if len(deviceLabel) > 100 {
+		deviceLabel = deviceLabel[:100]
+	}
 	row := &model.RefreshToken{
 		ID:          uuid.NewString(),
 		UserID:      userID,
 		TokenHash:   util.HashToken(raw),
 		DeviceLabel: deviceLabel,
-		ExpiresAt:   time.Now().Add(s.refreshDuration),
+		ExpiresAt:   s.now().Add(s.opts.RefreshDuration),
 	}
 	if err := s.tokenRepo.CreateRefreshToken(ctx, row); err != nil {
 		return "", fmt.Errorf("auth.issueRefreshToken: store: %w", err)
@@ -178,120 +334,134 @@ func (s *Service) issueRefreshToken(ctx context.Context, userID, deviceLabel str
 	return raw, nil
 }
 
-// Refresh exchanges a valid refresh token for a new access token.
+// Refresh exchanges a valid refresh token for a new access token AND a new
+// refresh token (rotation). The presented token is consumed atomically, so
+// a stolen token can be used at most once and concurrent replays fail.
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (*LoginResponse, error) {
+	invalid := apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid refresh token")
 	if util.IsStrEmpty(refreshToken) {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "refreshToken is required")
 	}
 	row, err := s.tokenRepo.GetRefreshTokenByHash(ctx, util.HashToken(refreshToken))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid refresh token")
+			return nil, invalid
 		}
 		return nil, fmt.Errorf("auth.Refresh: %w", err)
 	}
-	if time.Now().After(row.ExpiresAt) {
-		_ = s.tokenRepo.DeleteRefreshToken(ctx, row.ID)
+	consumed, err := s.tokenRepo.ConsumeRefreshToken(ctx, row.ID)
+	if err != nil {
+		return nil, fmt.Errorf("auth.Refresh: %w", err)
+	}
+	if !consumed {
+		return nil, invalid
+	}
+	if s.now().After(row.ExpiresAt) {
 		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "refresh token expired")
 	}
 
 	user, err := s.userRepo.GetByID(ctx, row.UserID)
 	if err != nil {
-		return nil, fmt.Errorf("auth.Refresh: user: %w", err)
+		return nil, invalid
 	}
 	if !user.IsActive {
 		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "this account has been deactivated")
 	}
-
-	schoolID := ""
-	if user.SchoolID != nil {
-		schoolID = *user.SchoolID
-	}
-	token, expiresAt, err := s.issuer.GenerateAccessToken(user.ID, schoolID, user.Email, user.Role)
-	if err != nil {
-		return nil, fmt.Errorf("auth.Refresh: generate token: %w", err)
-	}
-
-	return &LoginResponse{
-		AccessToken:  token,
-		RefreshToken: refreshToken,
-		ExpiresAt:    expiresAt,
-		User: UserView{
-			ID: user.ID, SchoolID: schoolID, Role: user.Role,
-			FirstName: user.FirstName, LastName: user.LastName, Email: user.Email,
-		},
-	}, nil
+	return s.issueSession(ctx, user, true, row.DeviceLabel)
 }
 
-// RequestPasswordReset queues a password reset notification.
+// Logout revokes every session of the user (all devices).
+func (s *Service) Logout(ctx context.Context, userID string) error {
+	return s.userRepo.RevokeSessions(ctx, userID)
+}
+
+// RequestPasswordReset emails a one-time reset link. It always succeeds
+// from the caller's perspective so it cannot be used to discover accounts.
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
 	if !util.IsValidEmail(email) {
 		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "a valid email is required")
 	}
-	user, err := s.userRepo.GetByEmail(ctx, email)
+	user, err := s.userRepo.GetByEmail(ctx, strings.TrimSpace(email))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			// Do not reveal whether the email exists.
 			return nil
 		}
 		return fmt.Errorf("auth.RequestPasswordReset: %w", err)
 	}
-	raw, err := util.RandomToken(32)
+	if !user.IsActive {
+		return nil
+	}
+	raw, err := s.newResetToken(ctx, user.ID, passwordResetTTL)
 	if err != nil {
-		return fmt.Errorf("auth.RequestPasswordReset: token: %w", err)
+		return err
 	}
-	row := &model.PasswordResetToken{
-		ID:        uuid.NewString(),
-		UserID:    user.ID,
-		TokenHash: util.HashToken(raw),
-		ExpiresAt: time.Now().Add(1 * time.Hour),
-	}
-	if err := s.tokenRepo.CreatePasswordResetToken(ctx, row); err != nil {
-		return fmt.Errorf("auth.RequestPasswordReset: store: %w", err)
-	}
-	if s.outbox != nil {
-		schoolID := user.SchoolID
-		_ = s.outbox.Enqueue(ctx, schoolID, "EMAIL", user.Email,
-			"Password reset", "Use this token to reset your password: "+raw, "")
-	}
+	s.notify(ctx, user, notify.PasswordResetEmail(user.FirstName, s.link("/reset-password", raw)))
 	return nil
 }
 
-// ResetPassword validates a reset token and sets a new password.
+// newResetToken replaces any outstanding reset/invite token for the user.
+func (s *Service) newResetToken(ctx context.Context, userID string, ttl time.Duration) (string, error) {
+	if err := s.tokenRepo.DeletePasswordResetTokensForUser(ctx, userID); err != nil {
+		return "", err
+	}
+	raw, err := util.RandomToken(32)
+	if err != nil {
+		return "", fmt.Errorf("auth.newResetToken: %w", err)
+	}
+	row := &model.PasswordResetToken{
+		ID:        uuid.NewString(),
+		UserID:    userID,
+		TokenHash: util.HashToken(raw),
+		ExpiresAt: s.now().Add(ttl),
+	}
+	if err := s.tokenRepo.CreatePasswordResetToken(ctx, row); err != nil {
+		return "", fmt.Errorf("auth.newResetToken: store: %w", err)
+	}
+	return raw, nil
+}
+
+func (s *Service) link(path, token string) string {
+	return s.opts.PublicAppURL + path + "?token=" + url.QueryEscape(token)
+}
+
+// ResetPassword validates a reset/invite token and sets a new password.
 func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
+	invalid := apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid or expired reset token")
 	if util.IsStrEmpty(token) || util.IsStrEmpty(newPassword) {
 		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "token and newPassword are required")
 	}
 	row, err := s.tokenRepo.GetPasswordResetTokenByHash(ctx, util.HashToken(token))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid or expired reset token")
+			return invalid
 		}
 		return fmt.Errorf("auth.ResetPassword: %w", err)
 	}
-	if row.UsedAt != nil || time.Now().After(row.ExpiresAt) {
-		return apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid or expired reset token")
+	if row.UsedAt != nil || s.now().After(row.ExpiresAt) {
+		return invalid
 	}
 	user, err := s.userRepo.GetByID(ctx, row.UserID)
+	if err != nil || !user.IsActive {
+		return invalid
+	}
+	if reason := util.ValidatePasswordPolicy(newPassword, user.Email); reason != "" {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, reason)
+	}
+	consumed, err := s.tokenRepo.ConsumePasswordResetToken(ctx, row.ID)
 	if err != nil {
-		return fmt.Errorf("auth.ResetPassword: user: %w", err)
+		return fmt.Errorf("auth.ResetPassword: %w", err)
 	}
-	hash, err := util.HashPassword(newPassword)
-	if err != nil {
-		return fmt.Errorf("auth.ResetPassword: hash: %w", err)
+	if !consumed {
+		return invalid
 	}
-	user.PasswordHash = hash
-	if err := s.userRepo.Update(ctx, user); err != nil {
-		return fmt.Errorf("auth.ResetPassword: update: %w", err)
+	if err := s.setPassword(ctx, user, newPassword); err != nil {
+		return err
 	}
-	if err := s.tokenRepo.MarkPasswordResetUsed(ctx, row.ID); err != nil {
-		return fmt.Errorf("auth.ResetPassword: mark used: %w", err)
-	}
-	_ = s.tokenRepo.DeleteRefreshTokensForUser(ctx, user.ID)
 	return nil
 }
 
-// ChangePassword updates the password for the authenticated user.
+// ChangePassword updates the password for the authenticated user and signs
+// out every other session.
 func (s *Service) ChangePassword(ctx context.Context, userID string, req ChangePasswordRequest) error {
 	if util.IsStrEmpty(req.CurrentPassword) || util.IsStrEmpty(req.NewPassword) {
 		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "currentPassword and newPassword are required")
@@ -301,26 +471,173 @@ func (s *Service) ChangePassword(ctx context.Context, userID string, req ChangeP
 		return fmt.Errorf("auth.ChangePassword: %w", err)
 	}
 	if !util.ComparePassword(user.PasswordHash, req.CurrentPassword) {
+		s.registerFailure(ctx, user)
 		return apperrors.WithMessage(apperrors.ErrUnauthorized, "current password is incorrect")
 	}
-	hash, err := util.HashPassword(req.NewPassword)
+	if req.CurrentPassword == req.NewPassword {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "new password must differ from the current password")
+	}
+	if reason := util.ValidatePasswordPolicy(req.NewPassword, user.Email); reason != "" {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, reason)
+	}
+	return s.setPassword(ctx, user, req.NewPassword)
+}
+
+func (s *Service) setPassword(ctx context.Context, user *model.User, plain string) error {
+	hash, err := util.HashPassword(plain)
 	if err != nil {
-		return fmt.Errorf("auth.ChangePassword: hash: %w", err)
+		return fmt.Errorf("auth.setPassword: hash: %w", err)
 	}
-	user.PasswordHash = hash
-	if err := s.userRepo.Update(ctx, user); err != nil {
-		return fmt.Errorf("auth.ChangePassword: update: %w", err)
+	if err := s.userRepo.UpdateColumns(ctx, user.ID, map[string]interface{}{
+		"password_hash": hash, "failed_login_count": 0, "locked_until": nil,
+	}); err != nil {
+		return fmt.Errorf("auth.setPassword: %w", err)
 	}
-	_ = s.tokenRepo.DeleteRefreshTokensForUser(ctx, user.ID)
+	if err := s.userRepo.RevokeSessions(ctx, user.ID); err != nil {
+		return fmt.Errorf("auth.setPassword: revoke: %w", err)
+	}
+	s.notify(ctx, user, notify.PasswordChangedEmail(user.FirstName))
 	return nil
 }
 
-// MFAStatus returns whether MFA is enabled (stub for pilot).
-func (s *Service) MFAStatus() *MFAStatusResponse {
-	if s.mfaEnabled {
-		return &MFAStatusResponse{Enabled: true, Message: "MFA is enabled"}
+// ------------------------------------------------------------------ MFA ---
+
+// MFAStatus returns whether two-factor sign-in is enabled for the caller.
+func (s *Service) MFAStatus(ctx context.Context, userID string) (*MFAStatusResponse, error) {
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, apperrors.ErrNotFound
 	}
-	return &MFAStatusResponse{Enabled: false, Message: "MFA not configured"}
+	resp := &MFAStatusResponse{Enabled: user.MFAEnabled, Required: s.mfaRoles[user.Role]}
+	switch {
+	case user.MFAEnabled:
+		resp.Message = "two-factor sign-in is enabled"
+	case resp.Required:
+		resp.Message = "two-factor sign-in is required for your role; call /auth/mfa/setup"
+	default:
+		resp.Message = "two-factor sign-in is not enabled"
+	}
+	return resp, nil
+}
+
+// SetupMFA generates a new TOTP secret and stores it as pending until the
+// user proves possession via EnableMFA.
+func (s *Service) SetupMFA(ctx context.Context, userID string) (*MFASetupResponse, error) {
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, apperrors.ErrNotFound
+	}
+	if user.MFAEnabled {
+		return nil, apperrors.WithMessage(apperrors.ErrConflict, "two-factor sign-in is already enabled")
+	}
+	secret, err := util.NewTOTPSecret()
+	if err != nil {
+		return nil, err
+	}
+	sealed, err := s.box.Seal(secret)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.userRepo.UpdateColumns(ctx, user.ID, map[string]interface{}{"mfa_pending_secret": sealed}); err != nil {
+		return nil, err
+	}
+	return &MFASetupResponse{
+		Secret:          secret,
+		ProvisioningURI: util.TOTPProvisioningURI(secret, user.Email, s.opts.TOTPIssuer),
+	}, nil
+}
+
+// EnableMFA confirms enrolment with a code from the authenticator app. All
+// existing sessions are revoked and a fresh full session is returned.
+func (s *Service) EnableMFA(ctx context.Context, userID, code string) (*LoginResponse, error) {
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, apperrors.ErrNotFound
+	}
+	if user.MFAEnabled {
+		return nil, apperrors.WithMessage(apperrors.ErrConflict, "two-factor sign-in is already enabled")
+	}
+	if user.MFAPendingSecret == "" {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "call /auth/mfa/setup first")
+	}
+	secret, err := s.box.Open(user.MFAPendingSecret)
+	if err != nil {
+		return nil, fmt.Errorf("auth.EnableMFA: %w", err)
+	}
+	if !util.VerifyTOTP(secret, code, s.now()) {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "invalid verification code")
+	}
+	if err := s.userRepo.UpdateColumns(ctx, user.ID, map[string]interface{}{
+		"mfa_enabled": true, "mfa_secret": user.MFAPendingSecret, "mfa_pending_secret": "",
+	}); err != nil {
+		return nil, err
+	}
+	if err := s.userRepo.RevokeSessions(ctx, user.ID); err != nil {
+		return nil, err
+	}
+	s.notify(ctx, user, notify.MFAChangedEmail(user.FirstName, true))
+	fresh, err := s.userRepo.GetByID(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	return s.issueSession(ctx, fresh, false, "")
+}
+
+// DisableMFA turns two-factor sign-in off (requires password + code). Not
+// allowed for roles where MFA is mandatory.
+func (s *Service) DisableMFA(ctx context.Context, userID string, req MFADisableRequest) error {
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return apperrors.ErrNotFound
+	}
+	if !user.MFAEnabled {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "two-factor sign-in is not enabled")
+	}
+	if s.mfaRoles[user.Role] {
+		return apperrors.WithMessage(apperrors.ErrForbidden, "two-factor sign-in is mandatory for your role")
+	}
+	if !util.ComparePassword(user.PasswordHash, req.Password) {
+		s.registerFailure(ctx, user)
+		return apperrors.WithMessage(apperrors.ErrUnauthorized, "password is incorrect")
+	}
+	secret, err := s.box.Open(user.MFASecret)
+	if err != nil {
+		return fmt.Errorf("auth.DisableMFA: %w", err)
+	}
+	if !util.VerifyTOTP(secret, req.Code, s.now()) {
+		return apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid verification code")
+	}
+	return s.clearMFA(ctx, user)
+}
+
+// ResetMFA is the administrator recovery path for a user who lost their
+// phone: it clears the second factor and signs the user out everywhere.
+func (s *Service) ResetMFA(ctx context.Context, userID string) error {
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return apperrors.ErrNotFound
+	}
+	return s.clearMFA(ctx, user)
+}
+
+func (s *Service) clearMFA(ctx context.Context, user *model.User) error {
+	if err := s.userRepo.UpdateColumns(ctx, user.ID, map[string]interface{}{
+		"mfa_enabled": false, "mfa_secret": "", "mfa_pending_secret": "",
+	}); err != nil {
+		return err
+	}
+	if err := s.userRepo.RevokeSessions(ctx, user.ID); err != nil {
+		return err
+	}
+	s.notify(ctx, user, notify.MFAChangedEmail(user.FirstName, false))
+	return nil
+}
+
+// Unlock clears a brute-force lockout (administrator action).
+func (s *Service) Unlock(ctx context.Context, userID string) error {
+	return s.userRepo.UpdateColumns(ctx, userID, map[string]interface{}{
+		"failed_login_count": 0, "locked_until": nil,
+	})
 }
 
 // Me returns the profile for the currently authenticated user.
@@ -332,43 +649,51 @@ func (s *Service) Me(ctx context.Context, userID string) (*UserView, error) {
 		}
 		return nil, fmt.Errorf("auth.Me: %w", err)
 	}
-	schoolID := ""
-	if user.SchoolID != nil {
-		schoolID = *user.SchoolID
-	}
-	return &UserView{
-		ID: user.ID, SchoolID: schoolID, Role: user.Role,
-		FirstName: user.FirstName, LastName: user.LastName, Email: user.Email,
-	}, nil
+	v := toView(user)
+	return &v, nil
 }
+
+// ------------------------------------------------------- user creation ---
 
 // CreateUserRequest is used internally by other services (school, student,
-// teacher onboarding) to create a login for a new principal/teacher/etc.
+// teacher, parent onboarding) to create a login.
+//
+// If Password is empty the account is created without a usable password and
+// an invitation email with a one-time "set your password" link is queued
+// (recommended: administrators should never know users' passwords).
 type CreateUserRequest struct {
-	SchoolID  *string
-	Role      model.Role
-	FirstName string
-	LastName  string
-	Email     string
-	Phone     string
-	Password  string
+	SchoolID   *string
+	SchoolName string // used in the invitation email
+	Role       model.Role
+	FirstName  string
+	LastName   string
+	Email      string
+	Phone      string
+	Password   string
 }
 
-// CreateUser creates a new login for any role. Used by the school service
-// (principal), and by the student/teacher services (to create the
-// underlying login before writing the role-specific enrollment row).
+// CreateUser creates a new login for any role.
 func (s *Service) CreateUser(ctx context.Context, req CreateUserRequest) (*model.User, error) {
+	req.Email = strings.TrimSpace(req.Email)
 	if util.IsStrEmpty(req.FirstName) || util.IsStrEmpty(req.LastName) {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "firstName and lastName are required")
 	}
-	if !util.IsValidEmail(req.Email) {
+	if len(req.FirstName) > 150 || len(req.LastName) > 150 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "names must be at most 150 characters")
+	}
+	if !util.IsValidEmail(req.Email) || len(req.Email) > 255 {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "a valid email is required")
 	}
 	if !req.Role.IsValid() {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "role is invalid")
 	}
-	if util.IsStrEmpty(req.Password) {
-		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "password is required")
+	if req.Role != model.RoleAdmin && (req.SchoolID == nil || *req.SchoolID == "") {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "schoolId is required for non-admin users")
+	}
+	if req.Password != "" {
+		if reason := util.ValidatePasswordPolicy(req.Password, req.Email); reason != "" {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, reason)
+		}
 	}
 	if !util.IsValidPhone(req.Phone) {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "a valid phone number is required")
@@ -392,25 +717,83 @@ func (s *Service) CreateUser(ctx context.Context, req CreateUserRequest) (*model
 			"a user with the same first name, last name, and phone number already exists")
 	}
 
-	hash, err := util.HashPassword(req.Password)
-	if err != nil {
-		return nil, fmt.Errorf("auth.CreateUser: hash password: %w", err)
+	hash := util.UnusablePasswordHash
+	if req.Password != "" {
+		hash, err = util.HashPassword(req.Password)
+		if err != nil {
+			return nil, fmt.Errorf("auth.CreateUser: hash password: %w", err)
+		}
 	}
 
 	user := &model.User{
 		ID:           uuid.NewString(),
 		SchoolID:     req.SchoolID,
 		Role:         req.Role,
-		FirstName:    req.FirstName,
-		LastName:     req.LastName,
+		FirstName:    strings.TrimSpace(req.FirstName),
+		LastName:     strings.TrimSpace(req.LastName),
 		Email:        req.Email,
 		Phone:        phone,
 		PasswordHash: hash,
 		IsActive:     true,
 	}
-
 	if err := s.userRepo.Create(ctx, user); err != nil {
 		return nil, fmt.Errorf("auth.CreateUser: %w", err)
 	}
+
+	if req.Password == "" {
+		if err := s.SendInvite(ctx, user, req.SchoolName); err != nil {
+			return nil, err
+		}
+	}
 	return user, nil
+}
+
+// SendInvite (re)issues a "set your password" link for a user.
+func (s *Service) SendInvite(ctx context.Context, user *model.User, schoolName string) error {
+	raw, err := s.newResetToken(ctx, user.ID, s.opts.InviteTTL)
+	if err != nil {
+		return err
+	}
+	if schoolName == "" {
+		schoolName = "your school"
+	}
+	msg := notify.InviteEmail(user.FirstName, schoolName, string(user.Role),
+		s.link("/accept-invite", raw), s.opts.InviteTTL.String())
+	if s.outbox == nil {
+		return nil
+	}
+	if err := s.outbox.EnqueueEmail(ctx, user.SchoolID, user.Email, msg); err != nil {
+		return fmt.Errorf("auth.SendInvite: %w", err)
+	}
+	return nil
+}
+
+// notify queues a best-effort security email; failures never block auth.
+func (s *Service) notify(ctx context.Context, u *model.User, msg notify.Message) {
+	if s.outbox == nil {
+		return
+	}
+	_ = s.outbox.EnqueueEmail(ctx, u.SchoolID, u.Email, msg)
+}
+
+func subjectOf(u *model.User, setupRequired bool) util.TokenSubject {
+	schoolID := ""
+	if u.SchoolID != nil {
+		schoolID = *u.SchoolID
+	}
+	return util.TokenSubject{
+		UserID: u.ID, SchoolID: schoolID, Email: u.Email, Role: u.Role,
+		Version: u.TokenVersion, MFASetupRequired: setupRequired,
+	}
+}
+
+func toView(u *model.User) UserView {
+	schoolID := ""
+	if u.SchoolID != nil {
+		schoolID = *u.SchoolID
+	}
+	return UserView{
+		ID: u.ID, SchoolID: schoolID, Role: u.Role, FirstName: u.FirstName,
+		LastName: u.LastName, Email: u.Email, MFAEnabled: u.MFAEnabled,
+	}
 }

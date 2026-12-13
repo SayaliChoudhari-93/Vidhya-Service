@@ -2,7 +2,11 @@ package web
 
 import (
 	"context"
+	"net/http"
 
+	"github.com/gorilla/mux"
+
+	"vidhya-service/src/app"
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
@@ -37,4 +41,22 @@ func CanAccessStudent(ctx context.Context, parentRepo *repository.ParentReposito
 	default:
 		return apperrors.ErrForbidden
 	}
+}
+
+// studentScope is the standard preamble for /students/{student_id}/...
+// routes: tenant check, student-belongs-to-school check, then the
+// self/parent/staff row-level check.
+func studentScope(r *http.Request, a *app.App) (schoolID, studentID string, err error) {
+	schoolID, err = resolveSchoolID(r)
+	if err != nil {
+		return "", "", err
+	}
+	studentID = mux.Vars(r)["student_id"]
+	if err = own(r.Context(), a, schoolID, refOf(repository.ResStudent, studentID)); err != nil {
+		return "", "", err
+	}
+	if err = CanAccessStudent(r.Context(), a.ParentRepo, ClaimsFromContext(r.Context()), studentID); err != nil {
+		return "", "", err
+	}
+	return schoolID, studentID, nil
 }

@@ -236,9 +236,19 @@ type NotificationOutbox struct {
 	Body        string     `json:"body,omitempty" gorm:"column:body"`
 	PayloadJSON string     `json:"payloadJson,omitempty" gorm:"column:payload_json"`
 	Status      string     `json:"status" gorm:"column:status"`
+	Attempts    int        `json:"attempts" gorm:"column:attempts"`
+	LastError   string     `json:"lastError,omitempty" gorm:"column:last_error"`
+	NextAttempt *time.Time `json:"nextAttemptAt,omitempty" gorm:"column:next_attempt_at"`
 	CreatedAt   time.Time  `json:"createdAt" gorm:"column:created_at"`
 	SentAt      *time.Time `json:"sentAt,omitempty" gorm:"column:sent_at"`
 }
+
+// Outbox statuses.
+const (
+	OutboxPending = "PENDING"
+	OutboxSent    = "SENT"
+	OutboxFailed  = "FAILED"
+)
 
 func (NotificationOutbox) TableName() string { return "notification_outbox" }
 

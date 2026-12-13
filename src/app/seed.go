@@ -33,7 +33,8 @@ func (a *App) seedAdmin(ctx context.Context) error {
 		return fmt.Errorf("app.seedAdmin: %w", err)
 	}
 
-	logger.Log.Info("", "Seeded default admin user: email=%s password=%s (change this immediately outside local dev!)",
-		a.Config.Seed.AdminEmail, a.Config.Seed.AdminPassword)
+	// Never log the password itself.
+	logger.Log.Info("", "Seeded default admin user: email=%s (password from SEED_ADMIN_PASSWORD; change it after first login)",
+		a.Config.Seed.AdminEmail)
 	return nil
 }

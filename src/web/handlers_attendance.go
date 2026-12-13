@@ -7,6 +7,9 @@ import (
 
 	"vidhya-service/src/app"
 	"vidhya-service/src/apperrors"
+	"vidhya-service/src/model"
+	"vidhya-service/src/platform/metrics"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/attendance"
 	"vidhya-service/src/util"
 )
@@ -23,6 +26,15 @@ func handleMarkAttendance(a *app.App) http.HandlerFunc {
 		claims := ClaimsFromContext(r.Context())
 		var req attendance.MarkRequest
 		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResStudent, req.StudentID),
+			refOf(repository.ResClass, req.ClassID), refPtr(repository.ResSubject, req.SubjectID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := requireTeachesClass(r.Context(), a, req.ClassID); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -50,6 +62,23 @@ func handleMarkAttendanceBulk(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if len(req.Entries) > 500 {
+			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrInvalidPayload, "at most 500 entries per request"))
+			return
+		}
+		refs := []ref{refOf(repository.ResClass, req.ClassID), refPtr(repository.ResSubject, req.SubjectID)}
+		for _, e := range req.Entries {
+			refs = append(refs, refOf(repository.ResStudent, e.StudentID))
+		}
+		if err := own(r.Context(), a, schoolID, refs...); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := requireTeachesClass(r.Context(), a, req.ClassID); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		metrics.Global().IncBulkAttendance()
 		records, err := a.AttendanceService.MarkBulk(r.Context(), schoolID, claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -63,12 +92,8 @@ func handleMarkAttendanceBulk(a *app.App) http.HandlerFunc {
 // /v1/schools/{school_id}/students/{student_id}/attendance?from=&to=
 func handleGetStudentAttendance(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -87,12 +112,8 @@ func handleGetStudentAttendance(a *app.App) http.HandlerFunc {
 // /v1/schools/{school_id}/students/{student_id}/attendance/summary?from=&to=
 func handleGetStudentAttendanceSummary(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -111,7 +132,17 @@ func handleGetStudentAttendanceSummary(a *app.App) http.HandlerFunc {
 // /v1/schools/{school_id}/classes/{class_id}/attendance?date=YYYY-MM-DD
 func handleGetClassAttendance(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		classID := mux.Vars(r)["class_id"]
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, classID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := requireTeachesClass(r.Context(), a, classID); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -120,7 +151,7 @@ func handleGetClassAttendance(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrInvalidPayload, "date query parameter is required (YYYY-MM-DD)"))
 			return
 		}
-		rows, err := a.AttendanceService.ListForClassOnDate(r.Context(), mux.Vars(r)["class_id"], date)
+		rows, err := a.AttendanceService.ListForClassOnDate(r.Context(), classID, date)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -131,11 +162,28 @@ func handleGetClassAttendance(a *app.App) http.HandlerFunc {
 
 func handleDeleteAttendance(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
-		if err := a.AttendanceService.Delete(r.Context(), mux.Vars(r)["attendance_id"]); err != nil {
+		attendanceID := mux.Vars(r)["attendance_id"]
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResAttendance, attendanceID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if claims := ClaimsFromContext(r.Context()); claims.Role == model.RoleTeacher {
+			classID, err := a.Tenant.ClassOfAttendance(r.Context(), attendanceID)
+			if err != nil {
+				util.WriteError(w, r, err)
+				return
+			}
+			if err := requireTeachesClass(r.Context(), a, classID); err != nil {
+				util.WriteError(w, r, err)
+				return
+			}
+		}
+		if err := a.AttendanceService.Delete(r.Context(), attendanceID); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

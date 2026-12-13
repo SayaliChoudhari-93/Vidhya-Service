@@ -12,11 +12,28 @@ import (
 func handleLogin(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req auth.LoginRequest
-		if err := readBodyLimit(a, w, r, &req); err != nil {
+		if err := util.DecodeJSON(r, &req); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
 		resp, err := a.AuthService.Login(r.Context(), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, resp)
+	}
+}
+
+// handleMFAVerify completes a login that returned mfaRequired=true.
+func handleMFAVerify(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req auth.MFAVerifyRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		resp, err := a.AuthService.VerifyMFA(r.Context(), req)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -52,10 +69,11 @@ func handlePasswordResetRequest(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		util.WriteOK(w, map[string]string{"message": "if the email exists, a reset link has been queued"})
+		util.WriteOK(w, map[string]string{"message": "if the email exists, a reset link has been sent"})
 	}
 }
 
+// handlePasswordResetConfirm sets a new password from a reset OR invite token.
 func handlePasswordResetConfirm(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req auth.PasswordResetConfirmRequest
@@ -67,7 +85,7 @@ func handlePasswordResetConfirm(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		util.WriteOK(w, map[string]string{"message": "password updated"})
+		util.WriteOK(w, map[string]string{"message": "password updated; please sign in"})
 	}
 }
 
@@ -91,9 +109,68 @@ func handleChangePassword(a *app.App) http.HandlerFunc {
 	}
 }
 
+// handleLogout revokes every session of the caller (all devices).
+func handleLogout(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims := ClaimsFromContext(r.Context())
+		if err := a.AuthService.Logout(r.Context(), claims.UserID); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteNoContent(w)
+	}
+}
+
 func handleMFAStatus(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		util.WriteOK(w, a.AuthService.MFAStatus())
+		resp, err := a.AuthService.MFAStatus(r.Context(), ClaimsFromContext(r.Context()).UserID)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, resp)
+	}
+}
+
+func handleMFASetup(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		resp, err := a.AuthService.SetupMFA(r.Context(), ClaimsFromContext(r.Context()).UserID)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, resp)
+	}
+}
+
+func handleMFAEnable(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req auth.MFACodeRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		resp, err := a.AuthService.EnableMFA(r.Context(), ClaimsFromContext(r.Context()).UserID, req.Code)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, resp)
+	}
+}
+
+func handleMFADisable(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req auth.MFADisableRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := a.AuthService.DisableMFA(r.Context(), ClaimsFromContext(r.Context()).UserID, req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteNoContent(w)
 	}
 }
 
