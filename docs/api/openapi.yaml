@@ -1,0 +1,68 @@
+openapi: 3.0.3
+info:
+  title: Vidhya Service API
+  version: 1.0.0-pilot
+  description: Pilot-readiness endpoints for school ERP operations.
+servers:
+  - url: http://localhost:8080/vidhyaservice
+paths:
+  /v1/auth/login:
+    post:
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+                rememberDevice: { type: boolean }
+                deviceLabel: { type: string }
+      responses:
+        '200':
+          description: Access token (and optional refresh token)
+  /v1/auth/refresh:
+    post:
+      summary: Exchange refresh token for new access token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+  /v1/auth/password-reset/request:
+    post:
+      summary: Request password reset email
+  /v1/auth/password-reset/confirm:
+    post:
+      summary: Confirm password reset with token
+  /v1/auth/password/change:
+    post:
+      summary: Change password (authenticated)
+      security: [{ bearerAuth: [] }]
+  /v1/auth/mfa/status:
+    get:
+      summary: MFA configuration status (stub)
+      security: [{ bearerAuth: [] }]
+  /v1/schools/{school_id}/analytics/dashboard:
+    get:
+      summary: School dashboard statistics
+      security: [{ bearerAuth: [] }]
+  /v1/schools/{school_id}/students/{student_id}/marksheet/pdf:
+    get:
+      summary: Minimal PDF marksheet
+      security: [{ bearerAuth: [] }]
+  /metrics:
+    get:
+      summary: In-process HTTP metrics JSON
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

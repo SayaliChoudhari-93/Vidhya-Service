@@ -1,0 +1,409 @@
+package repository
+
+import (
+	"context"
+	"fmt"
+
+	"gorm.io/gorm"
+
+	"vidhya-service/src/model"
+)
+
+// PilotRepository persists pilot-phase academic and operations tables.
+type PilotRepository struct {
+	db *gorm.DB
+}
+
+// NewPilotRepository creates a PilotRepository.
+func NewPilotRepository(db *gorm.DB) *PilotRepository {
+	return &PilotRepository{db: db}
+}
+
+// --- academic years ---
+
+func (r *PilotRepository) CreateAcademicYear(ctx context.Context, y *model.AcademicYear) error {
+	if err := r.db.WithContext(ctx).Create(y).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreateAcademicYear: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListAcademicYears(ctx context.Context, schoolID string) ([]model.AcademicYear, error) {
+	var rows []model.AcademicYear
+	err := r.db.WithContext(ctx).Where("school_id = ?", schoolID).Order("start_date DESC").Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListAcademicYears: %w", err)
+	}
+	return rows, nil
+}
+
+func (r *PilotRepository) GetAcademicYear(ctx context.Context, id string) (*model.AcademicYear, error) {
+	var y model.AcademicYear
+	if err := r.db.WithContext(ctx).First(&y, "id = ?", id).Error; err != nil {
+		return nil, fmt.Errorf("PilotRepository.GetAcademicYear: %w", err)
+	}
+	return &y, nil
+}
+
+func (r *PilotRepository) ClearCurrentYear(ctx context.Context, schoolID string) error {
+	if err := r.db.WithContext(ctx).Model(&model.AcademicYear{}).
+		Where("school_id = ?", schoolID).Update("is_current", false).Error; err != nil {
+		return fmt.Errorf("PilotRepository.ClearCurrentYear: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) SetCurrentYear(ctx context.Context, id string) error {
+	if err := r.db.WithContext(ctx).Model(&model.AcademicYear{}).
+		Where("id = ?", id).Update("is_current", true).Error; err != nil {
+		return fmt.Errorf("PilotRepository.SetCurrentYear: %w", err)
+	}
+	return nil
+}
+
+// --- terms ---
+
+func (r *PilotRepository) CreateTerm(ctx context.Context, t *model.Term) error {
+	if err := r.db.WithContext(ctx).Create(t).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreateTerm: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListTerms(ctx context.Context, academicYearID string) ([]model.Term, error) {
+	var rows []model.Term
+	err := r.db.WithContext(ctx).Where("academic_year_id = ?", academicYearID).Order("start_date").Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListTerms: %w", err)
+	}
+	return rows, nil
+}
+
+// --- holidays ---
+
+func (r *PilotRepository) CreateHoliday(ctx context.Context, h *model.Holiday) error {
+	if err := r.db.WithContext(ctx).Create(h).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreateHoliday: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListHolidays(ctx context.Context, schoolID string) ([]model.Holiday, error) {
+	var rows []model.Holiday
+	err := r.db.WithContext(ctx).Where("school_id = ?", schoolID).Order("date").Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListHolidays: %w", err)
+	}
+	return rows, nil
+}
+
+// --- timetable ---
+
+func (r *PilotRepository) UpsertTimetableSlot(ctx context.Context, slot *model.TimetableSlot) error {
+	if err := r.db.WithContext(ctx).Save(slot).Error; err != nil {
+		return fmt.Errorf("PilotRepository.UpsertTimetableSlot: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListTimetableByClass(ctx context.Context, classID string) ([]model.TimetableSlot, error) {
+	var rows []model.TimetableSlot
+	err := r.db.WithContext(ctx).Where("class_id = ?", classID).
+		Order("day_of_week, period_number").Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListTimetableByClass: %w", err)
+	}
+	return rows, nil
+}
+
+func (r *PilotRepository) DeleteTimetableSlot(ctx context.Context, id string) error {
+	if err := r.db.WithContext(ctx).Delete(&model.TimetableSlot{}, "id = ?", id).Error; err != nil {
+		return fmt.Errorf("PilotRepository.DeleteTimetableSlot: %w", err)
+	}
+	return nil
+}
+
+// --- homework ---
+
+func (r *PilotRepository) CreateHomework(ctx context.Context, h *model.Homework) error {
+	if err := r.db.WithContext(ctx).Create(h).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreateHomework: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListHomeworkByClass(ctx context.Context, classID string, limit, offset int) ([]model.Homework, error) {
+	var rows []model.Homework
+	err := r.db.WithContext(ctx).Where("class_id = ?", classID).
+		Order("due_date DESC").Limit(limit).Offset(offset).Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListHomeworkByClass: %w", err)
+	}
+	return rows, nil
+}
+
+// --- leave ---
+
+func (r *PilotRepository) CreateLeaveRequest(ctx context.Context, lr *model.LeaveRequest) error {
+	if err := r.db.WithContext(ctx).Create(lr).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreateLeaveRequest: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListLeaveRequests(ctx context.Context, schoolID string, status *model.LeaveStatus, limit, offset int) ([]model.LeaveRequest, error) {
+	var rows []model.LeaveRequest
+	q := r.db.WithContext(ctx).Where("school_id = ?", schoolID)
+	if status != nil {
+		q = q.Where("status = ?", *status)
+	}
+	err := q.Order("created_at DESC").Limit(limit).Offset(offset).Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListLeaveRequests: %w", err)
+	}
+	return rows, nil
+}
+
+func (r *PilotRepository) UpdateLeaveStatus(ctx context.Context, id string, status model.LeaveStatus, reviewedBy string) error {
+	updates := map[string]interface{}{"status": status, "reviewed_by": reviewedBy}
+	if err := r.db.WithContext(ctx).Model(&model.LeaveRequest{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+		return fmt.Errorf("PilotRepository.UpdateLeaveStatus: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) GetLeaveRequest(ctx context.Context, id string) (*model.LeaveRequest, error) {
+	var lr model.LeaveRequest
+	if err := r.db.WithContext(ctx).First(&lr, "id = ?", id).Error; err != nil {
+		return nil, fmt.Errorf("PilotRepository.GetLeaveRequest: %w", err)
+	}
+	return &lr, nil
+}
+
+// --- announcements ---
+
+func (r *PilotRepository) CreateAnnouncement(ctx context.Context, a *model.Announcement) error {
+	if err := r.db.WithContext(ctx).Create(a).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreateAnnouncement: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListAnnouncements(ctx context.Context, schoolID string, classID *string, limit, offset int) ([]model.Announcement, error) {
+	var rows []model.Announcement
+	q := r.db.WithContext(ctx).Where("school_id = ?", schoolID)
+	if classID != nil {
+		q = q.Where("class_id = ? OR class_id IS NULL", *classID)
+	}
+	err := q.Order("published_at DESC").Limit(limit).Offset(offset).Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListAnnouncements: %w", err)
+	}
+	return rows, nil
+}
+
+// --- teacher attendance ---
+
+func (r *PilotRepository) UpsertTeacherAttendance(ctx context.Context, ta *model.TeacherAttendance) error {
+	if err := r.db.WithContext(ctx).Save(ta).Error; err != nil {
+		return fmt.Errorf("PilotRepository.UpsertTeacherAttendance: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListTeacherAttendance(ctx context.Context, schoolID string, from, to string) ([]model.TeacherAttendance, error) {
+	var rows []model.TeacherAttendance
+	err := r.db.WithContext(ctx).Where("school_id = ? AND date >= ? AND date <= ?", schoolID, from, to).
+		Order("date, teacher_user_id").Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListTeacherAttendance: %w", err)
+	}
+	return rows, nil
+}
+
+// --- grading bands ---
+
+func (r *PilotRepository) CreateGradingBand(ctx context.Context, b *model.GradingBand) error {
+	if err := r.db.WithContext(ctx).Create(b).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreateGradingBand: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListGradingBands(ctx context.Context, schoolID string) ([]model.GradingBand, error) {
+	var rows []model.GradingBand
+	err := r.db.WithContext(ctx).Where("school_id = ?", schoolID).Order("sort_order").Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListGradingBands: %w", err)
+	}
+	return rows, nil
+}
+
+func (r *PilotRepository) GetGradingBand(ctx context.Context, id string) (*model.GradingBand, error) {
+	var b model.GradingBand
+	if err := r.db.WithContext(ctx).First(&b, "id = ?", id).Error; err != nil {
+		return nil, fmt.Errorf("PilotRepository.GetGradingBand: %w", err)
+	}
+	return &b, nil
+}
+
+func (r *PilotRepository) UpdateGradingBand(ctx context.Context, b *model.GradingBand) error {
+	if err := r.db.WithContext(ctx).Model(&model.GradingBand{}).Where("id = ?", b.ID).Updates(b).Error; err != nil {
+		return fmt.Errorf("PilotRepository.UpdateGradingBand: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) DeleteGradingBand(ctx context.Context, id string) error {
+	if err := r.db.WithContext(ctx).Delete(&model.GradingBand{}, "id = ?", id).Error; err != nil {
+		return fmt.Errorf("PilotRepository.DeleteGradingBand: %w", err)
+	}
+	return nil
+}
+
+// --- promotions ---
+
+func (r *PilotRepository) CreatePromotion(ctx context.Context, p *model.ClassPromotion) error {
+	if err := r.db.WithContext(ctx).Create(p).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreatePromotion: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListPromotions(ctx context.Context, schoolID string, limit, offset int) ([]model.ClassPromotion, error) {
+	var rows []model.ClassPromotion
+	err := r.db.WithContext(ctx).Where("school_id = ?", schoolID).
+		Order("promoted_at DESC").Limit(limit).Offset(offset).Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListPromotions: %w", err)
+	}
+	return rows, nil
+}
+
+// --- fees ---
+
+func (r *PilotRepository) CreateFeeItem(ctx context.Context, f *model.FeeItem) error {
+	if err := r.db.WithContext(ctx).Create(f).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreateFeeItem: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListFeeItems(ctx context.Context, schoolID string) ([]model.FeeItem, error) {
+	var rows []model.FeeItem
+	err := r.db.WithContext(ctx).Where("school_id = ?", schoolID).Order("name").Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListFeeItems: %w", err)
+	}
+	return rows, nil
+}
+
+func (r *PilotRepository) CreateStudentFee(ctx context.Context, sf *model.StudentFee) error {
+	if err := r.db.WithContext(ctx).Create(sf).Error; err != nil {
+		return fmt.Errorf("PilotRepository.CreateStudentFee: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) GetStudentFee(ctx context.Context, id string) (*model.StudentFee, error) {
+	var sf model.StudentFee
+	if err := r.db.WithContext(ctx).First(&sf, "id = ?", id).Error; err != nil {
+		return nil, fmt.Errorf("PilotRepository.GetStudentFee: %w", err)
+	}
+	return &sf, nil
+}
+
+func (r *PilotRepository) UpdateStudentFee(ctx context.Context, sf *model.StudentFee) error {
+	if err := r.db.WithContext(ctx).Model(&model.StudentFee{}).Where("id = ?", sf.ID).Updates(sf).Error; err != nil {
+		return fmt.Errorf("PilotRepository.UpdateStudentFee: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) ListStudentFees(ctx context.Context, studentUserID string) ([]model.StudentFee, error) {
+	var rows []model.StudentFee
+	err := r.db.WithContext(ctx).Where("student_user_id = ?", studentUserID).Order("created_at DESC").Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListStudentFees: %w", err)
+	}
+	return rows, nil
+}
+
+// --- consent ---
+
+func (r *PilotRepository) UpsertConsent(ctx context.Context, c *model.ConsentRecord) error {
+	if err := r.db.WithContext(ctx).Save(c).Error; err != nil {
+		return fmt.Errorf("PilotRepository.UpsertConsent: %w", err)
+	}
+	return nil
+}
+
+func (r *PilotRepository) GetConsent(ctx context.Context, studentUserID, consentType string) (*model.ConsentRecord, error) {
+	var c model.ConsentRecord
+	err := r.db.WithContext(ctx).First(&c, "student_user_id = ? AND consent_type = ?", studentUserID, consentType).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.GetConsent: %w", err)
+	}
+	return &c, nil
+}
+
+func (r *PilotRepository) ListConsents(ctx context.Context, studentUserID string) ([]model.ConsentRecord, error) {
+	var rows []model.ConsentRecord
+	err := r.db.WithContext(ctx).Where("student_user_id = ?", studentUserID).Order("consent_type").Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListConsents: %w", err)
+	}
+	return rows, nil
+}
+
+func (r *PilotRepository) DeleteConsent(ctx context.Context, id string) error {
+	if err := r.db.WithContext(ctx).Delete(&model.ConsentRecord{}, "id = ?", id).Error; err != nil {
+		return fmt.Errorf("PilotRepository.DeleteConsent: %w", err)
+	}
+	return nil
+}
+
+// --- retention policy ---
+
+func (r *PilotRepository) GetRetentionPolicy(ctx context.Context, schoolID string) (*model.DataRetentionPolicy, error) {
+	var p model.DataRetentionPolicy
+	err := r.db.WithContext(ctx).First(&p, "school_id = ?", schoolID).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.GetRetentionPolicy: %w", err)
+	}
+	return &p, nil
+}
+
+func (r *PilotRepository) UpsertRetentionPolicy(ctx context.Context, p *model.DataRetentionPolicy) error {
+	if err := r.db.WithContext(ctx).Save(p).Error; err != nil {
+		return fmt.Errorf("PilotRepository.UpsertRetentionPolicy: %w", err)
+	}
+	return nil
+}
+
+// --- analytics counts ---
+
+func (r *PilotRepository) CountStudents(ctx context.Context, schoolID string) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&model.Student{}).Where("school_id = ?", schoolID).Count(&count).Error
+	return count, err
+}
+
+func (r *PilotRepository) CountTeachers(ctx context.Context, schoolID string) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&model.Teacher{}).Where("school_id = ?", schoolID).Count(&count).Error
+	return count, err
+}
+
+func (r *PilotRepository) CountClasses(ctx context.Context, schoolID string) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Table("classes").Where("school_id = ?", schoolID).Count(&count).Error
+	return count, err
+}
+
+func (r *PilotRepository) CountPendingLeave(ctx context.Context, schoolID string) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&model.LeaveRequest{}).
+		Where("school_id = ? AND status = ?", schoolID, model.LeavePending).Count(&count).Error
+	return count, err
+}

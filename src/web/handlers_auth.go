@@ -1,0 +1,114 @@
+package web
+
+import (
+	"net/http"
+
+	"vidhya-service/src/app"
+	"vidhya-service/src/apperrors"
+	"vidhya-service/src/services/auth"
+	"vidhya-service/src/util"
+)
+
+func handleLogin(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req auth.LoginRequest
+		if err := readBodyLimit(a, w, r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		resp, err := a.AuthService.Login(r.Context(), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, resp)
+	}
+}
+
+func handleRefresh(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req auth.RefreshRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		resp, err := a.AuthService.Refresh(r.Context(), req.RefreshToken)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, resp)
+	}
+}
+
+func handlePasswordResetRequest(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req auth.PasswordResetRequestRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := a.AuthService.RequestPasswordReset(r.Context(), req.Email); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, map[string]string{"message": "if the email exists, a reset link has been queued"})
+	}
+}
+
+func handlePasswordResetConfirm(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req auth.PasswordResetConfirmRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := a.AuthService.ResetPassword(r.Context(), req.Token, req.NewPassword); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, map[string]string{"message": "password updated"})
+	}
+}
+
+func handleChangePassword(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims := ClaimsFromContext(r.Context())
+		if claims == nil {
+			util.WriteError(w, r, apperrors.ErrUnauthorized)
+			return
+		}
+		var req auth.ChangePasswordRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := a.AuthService.ChangePassword(r.Context(), claims.UserID, req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteNoContent(w)
+	}
+}
+
+func handleMFAStatus(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		util.WriteOK(w, a.AuthService.MFAStatus())
+	}
+}
+
+func handleMe(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims := ClaimsFromContext(r.Context())
+		if claims == nil {
+			util.WriteError(w, r, apperrors.ErrUnauthorized)
+			return
+		}
+		me, err := a.AuthService.Me(r.Context(), claims.UserID)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, me)
+	}
+}
