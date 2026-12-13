@@ -30,7 +30,7 @@ http://localhost:8080/vidhyaservice
 | Field | Value |
 |-------|-------|
 | Email | `admin@vidhya.local` |
-| Password | `Admin@123` |
+| Password | `Vidhya@Local1` |
 
 ## Suggested test order
 

@@ -1,0 +1,59 @@
+# Code Review Checklist
+
+Every change to `main` goes through a pull request. Two layers review it:
+
+1. **Automated gate** (`.github/workflows/ci.yml`, required check): build,
+   `gofmt`, `go vet`, the full test suite (including the RBAC matrix and
+   tenant-isolation tests), `govulncheck`, and `tools/rulecheck`, which
+   scans the code against [`RULES.md`](RULES.md). Any failure blocks the merge.
+2. **Rule-based review** (`.github/workflows/ai-review.yml`, optional): if
+   the repository has the `ANTHROPIC_API_KEY` secret, Claude reviews the
+   diff against `RULES.md` and this checklist and comments on the PR.
+3. **Human review** with this checklist. The reviewer ticks every
+   applicable box in the PR template.
+
+A PR that touches `src/web/router.go`, `src/web/middleware*.go`,
+`src/web/scope.go`, `src/util/jwt.go`, `src/services/auth/`,
+`src/config/` or `sql/changelogs/` needs a second reviewer who owns
+security (see `.github/CODEOWNERS`).
+
+---
+
+## Checklist
+
+### Access control
+- [ ] New/changed routes are registered with `route()`/`bulkRoute()` and the narrowest role list that works (SEC-01, SEC-02).
+- [ ] `expectedRBAC` was updated on purpose, and the new roles make sense for a school (RBAC-02).
+- [ ] Handler calls `resolveSchoolID(r)` and proves every path/body ID belongs to the school with `own(...)` or a school-scoped service call (TEN-01, TEN-02).
+- [ ] Students see only themselves, parents only linked children, teachers only classes they teach (RBAC-04).
+- [ ] Nothing lets a principal act on another school, on an admin/principal, or on themselves via admin endpoints (RBAC-05).
+
+### Data and secrets
+- [ ] No secrets, keys or real personal data in code, tests, fixtures or logs (SEC-04, LOG-01).
+- [ ] Responses use view structs; no new field exposes hashes, secrets or another user's PII (DATA-01).
+- [ ] Error messages are generic to the caller; details go to logs with the request id (SEC-08).
+- [ ] Admin/sensitive actions are audited (DATA-04).
+
+### Database
+- [ ] Queries are parameterised and filter by `school_id` (SQL-01, TEN-03).
+- [ ] Schema changes are a **new** changelog file; indexes added for new lookup columns (DB-01).
+- [ ] Multi-step writes are in one transaction (DB-02).
+- [ ] Lists are paginated; bulk endpoints are capped (API-01).
+
+### Behaviour
+- [ ] Tests: happy path, wrong role, cross-school, and the bug's regression test (TEST-01, TEST-02).
+- [ ] OpenAPI + Postman updated for API changes (API-02).
+- [ ] New config has a safe default and, if security-relevant, a production check in `config.validate()` (SEC-09).
+- [ ] Emails go through the outbox (NOTIF-01).
+- [ ] Backwards compatible for existing mobile/web clients, or versioned.
+
+---
+
+## Blocking vs non-blocking
+
+**Blocking** (must be fixed before merge): any violation of a rule in
+`RULES.md`, missing tests for new endpoints, any cross-tenant data access,
+any credential/PII leak, any weakened auth or validation.
+
+**Non-blocking** (comment, can follow up): naming, small refactors,
+performance improvements without correctness impact.

@@ -1,0 +1,76 @@
+package notify
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Message is a rendered plain-text email.
+type Message struct {
+	Subject string
+	Body    string
+}
+
+const signature = "\n\n-- \nVidhya School ERP\nThis is an automated message; please do not reply."
+
+// InviteEmail welcomes a newly onboarded user and asks them to set a
+// password via a one-time link. No password is ever emailed.
+func InviteEmail(firstName, schoolName, role, link, validFor string) Message {
+	return Message{
+		Subject: fmt.Sprintf("Welcome to %s on Vidhya", schoolName),
+		Body: fmt.Sprintf("Hello %s,\n\nAn account has been created for you at %s with the role %s.\n\n"+
+			"Set your password using this one-time link (valid for %s):\n%s\n\n"+
+			"If you were not expecting this email, you can ignore it.%s",
+			firstName, schoolName, strings.ToLower(role), validFor, link, signature),
+	}
+}
+
+// PasswordResetEmail carries a one-time password reset link.
+func PasswordResetEmail(firstName, link string) Message {
+	return Message{
+		Subject: "Reset your Vidhya password",
+		Body: fmt.Sprintf("Hello %s,\n\nWe received a request to reset your password. Use this one-time link "+
+			"(valid for 1 hour):\n%s\n\nIf you did not request this, ignore this email - your password will not change.%s",
+			firstName, link, signature),
+	}
+}
+
+// PasswordChangedEmail is a security notice sent after any password change.
+func PasswordChangedEmail(firstName string) Message {
+	return Message{
+		Subject: "Your Vidhya password was changed",
+		Body: fmt.Sprintf("Hello %s,\n\nYour password was just changed and all other sessions were signed out.\n"+
+			"If this was not you, contact your school administrator immediately.%s", firstName, signature),
+	}
+}
+
+// AccountLockedEmail tells the user their account was temporarily locked.
+func AccountLockedEmail(firstName, duration string) Message {
+	return Message{
+		Subject: "Your Vidhya account was temporarily locked",
+		Body: fmt.Sprintf("Hello %s,\n\nThere were too many unsuccessful sign-in attempts on your account, so it "+
+			"has been locked for %s.\nIf this was not you, reset your password and contact your school administrator.%s",
+			firstName, duration, signature),
+	}
+}
+
+// MFAChangedEmail notifies the user that two-factor sign-in was turned on/off.
+func MFAChangedEmail(firstName string, enabled bool) Message {
+	state := "disabled"
+	if enabled {
+		state = "enabled"
+	}
+	return Message{
+		Subject: "Two-factor sign-in was " + state,
+		Body: fmt.Sprintf("Hello %s,\n\nTwo-factor sign-in was %s on your Vidhya account.\n"+
+			"If this was not you, contact your school administrator immediately.%s", firstName, state, signature),
+	}
+}
+
+// AnnouncementEmail relays a school announcement.
+func AnnouncementEmail(schoolName, title, body string) Message {
+	return Message{
+		Subject: fmt.Sprintf("[%s] %s", schoolName, title),
+		Body:    body + signature,
+	}
+}

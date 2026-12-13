@@ -6,6 +6,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/teacher"
 	"vidhya-service/src/util"
 )
@@ -50,7 +51,12 @@ func handleListTeachers(a *app.App) http.HandlerFunc {
 
 func handleGetTeacher(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResTeacher, mux.Vars(r)["teacher_id"])); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -65,7 +71,12 @@ func handleGetTeacher(a *app.App) http.HandlerFunc {
 
 func handleDeleteTeacher(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResTeacher, mux.Vars(r)["teacher_id"])); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

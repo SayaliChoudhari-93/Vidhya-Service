@@ -6,7 +6,9 @@ import (
 	"github.com/gorilla/mux"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/util"
 )
@@ -23,6 +25,11 @@ func handleUpsertTimetable(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, req.ClassID),
+			refOf(repository.ResSubject, req.SubjectID), refPtr(repository.ResTeacher, req.TeacherID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		slot, err := a.OperationsService.UpsertTimetableSlot(r.Context(), schoolID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -34,7 +41,16 @@ func handleUpsertTimetable(a *app.App) http.HandlerFunc {
 
 func handleListTimetable(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, mux.Vars(r)["class_id"])); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := requireClassVisible(r.Context(), a, mux.Vars(r)["class_id"]); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -60,6 +76,15 @@ func handleCreateHomework(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, req.ClassID),
+			refOf(repository.ResSubject, req.SubjectID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := requireTeachesClass(r.Context(), a, req.ClassID); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		hw, err := a.OperationsService.CreateHomework(r.Context(), schoolID, claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -71,7 +96,16 @@ func handleCreateHomework(a *app.App) http.HandlerFunc {
 
 func handleListHomework(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, mux.Vars(r)["class_id"])); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := requireClassVisible(r.Context(), a, mux.Vars(r)["class_id"]); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -94,6 +128,10 @@ func handleSubmitLeave(a *app.App) http.HandlerFunc {
 		}
 		var req operations.LeaveRequestPayload
 		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := authorizeLeaveFor(r, a, schoolID, &req); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -163,6 +201,10 @@ func handlePublishAnnouncement(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := own(r.Context(), a, schoolID, refPtr(repository.ResClass, req.ClassID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		ann, err := a.OperationsService.PublishAnnouncement(r.Context(), schoolID, claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -206,6 +248,10 @@ func handleMarkTeacherAttendance(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResTeacher, req.TeacherUserID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		ta, err := a.OperationsService.MarkTeacherAttendance(r.Context(), schoolID, claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -242,6 +288,12 @@ func handleRecordPromotion(a *app.App) http.HandlerFunc {
 		claims := ClaimsFromContext(r.Context())
 		var req operations.PromotionRequest
 		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResStudent, req.StudentUserID),
+			refPtr(repository.ResClass, req.FromClassID), refPtr(repository.ResClass, req.ToClassID),
+			refPtr(repository.ResAcademicYear, req.FromAcademicYearID), refPtr(repository.ResAcademicYear, req.ToAcademicYearID)); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -285,4 +337,30 @@ func handleBulkImportStudents(a *app.App) http.HandlerFunc {
 		}
 		util.WriteCreated(w, result)
 	}
+}
+
+// authorizeLeaveFor enforces who may file leave for whom: students and
+// teachers only for themselves, parents only for a linked child, staff for
+// any user of the school. userType is derived from the target's role.
+func authorizeLeaveFor(r *http.Request, a *app.App, schoolID string, req *operations.LeaveRequestPayload) error {
+	claims := ClaimsFromContext(r.Context())
+	if req.UserID == "" {
+		req.UserID = claims.UserID
+	}
+	switch claims.Role {
+	case model.RoleStudent, model.RoleTeacher:
+		if req.UserID != claims.UserID {
+			return apperrors.WithMessage(apperrors.ErrForbidden, "you may only request leave for yourself")
+		}
+	case model.RoleParent:
+		if err := CanAccessStudent(r.Context(), a.ParentRepo, claims, req.UserID); err != nil {
+			return err
+		}
+	}
+	target, err := a.UserRepo.GetByID(r.Context(), req.UserID)
+	if err != nil || target.SchoolID == nil || *target.SchoolID != schoolID {
+		return apperrors.WithMessage(apperrors.ErrNotFound, "user not found")
+	}
+	req.UserType = string(target.Role)
+	return nil
 }

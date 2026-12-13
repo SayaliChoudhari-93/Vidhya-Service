@@ -70,12 +70,35 @@ func (r *TokenRepository) GetPasswordResetTokenByHash(ctx context.Context, hash 
 	return &t, nil
 }
 
-// MarkPasswordResetUsed sets used_at on a password reset token.
-func (r *TokenRepository) MarkPasswordResetUsed(ctx context.Context, id string) error {
-	now := time.Now()
-	if err := r.db.WithContext(ctx).Model(&model.PasswordResetToken{}).
-		Where("id = ?", id).Update("used_at", now).Error; err != nil {
-		return fmt.Errorf("TokenRepository.MarkPasswordResetUsed: %w", err)
+// ConsumePasswordResetToken atomically marks an unused token as used.
+// It returns false if another request already consumed it (prevents a
+// race where the same link is used twice concurrently).
+func (r *TokenRepository) ConsumePasswordResetToken(ctx context.Context, id string) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&model.PasswordResetToken{}).
+		Where("id = ? AND used_at IS NULL", id).Update("used_at", time.Now())
+	if res.Error != nil {
+		return false, fmt.Errorf("TokenRepository.ConsumePasswordResetToken: %w", res.Error)
+	}
+	return res.RowsAffected == 1, nil
+}
+
+// DeletePasswordResetTokensForUser removes every outstanding reset/invite
+// token for a user so only the most recently issued link works.
+func (r *TokenRepository) DeletePasswordResetTokensForUser(ctx context.Context, userID string) error {
+	if err := r.db.WithContext(ctx).Where("user_id = ? AND used_at IS NULL", userID).
+		Delete(&model.PasswordResetToken{}).Error; err != nil {
+		return fmt.Errorf("TokenRepository.DeletePasswordResetTokensForUser: %w", err)
 	}
 	return nil
+}
+
+// ConsumeRefreshToken atomically deletes a refresh token row and reports
+// whether this call was the one that removed it (refresh-token rotation:
+// each token can be exchanged exactly once).
+func (r *TokenRepository) ConsumeRefreshToken(ctx context.Context, id string) (bool, error) {
+	res := r.db.WithContext(ctx).Delete(&model.RefreshToken{}, "id = ?", id)
+	if res.Error != nil {
+		return false, fmt.Errorf("TokenRepository.ConsumeRefreshToken: %w", res.Error)
+	}
+	return res.RowsAffected == 1, nil
 }

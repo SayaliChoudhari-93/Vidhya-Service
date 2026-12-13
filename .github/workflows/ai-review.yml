@@ -1,0 +1,62 @@
+# Optional rule-based review by Claude on every pull request.
+# Enabled only when the repository secret ANTHROPIC_API_KEY is set.
+# It reads docs/engineering/RULES.md and CODE_REVIEW.md and comments on
+# violations. It never approves or merges; the `ci` workflow and a human
+# reviewer remain the gate.
+name: ai-review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check for API key
+        id: key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: echo "present=$([ -n "$KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      # This repository uses git's SHA-256 object format, which
+      # actions/checkout does not support ("mismatched algorithms: client
+      # sha1; server sha256"). Check out with plain git instead.
+      - name: Checkout (SHA-256 repository)
+        if: steps.key.outputs.present == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic ${auth}"
+          refs=("+refs/heads/*:refs/remotes/origin/*")
+          if [ -n "$PR_NUMBER" ]; then refs+=("+refs/pull/${PR_NUMBER}/head:refs/remotes/pull/head"); fi
+          git fetch --no-tags --prune origin "${refs[@]}"
+          git checkout -q --detach "$SHA"
+          git log --oneline -1
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.key.outputs.present == 'true'
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            You are the security and architecture reviewer for Vidhya, a multi-school ERP holding children's data.
+            Read docs/engineering/RULES.md and docs/engineering/CODE_REVIEW.md first.
+            Review ONLY the changes in this pull request (git diff origin/${{ github.base_ref }}...HEAD).
+            For each violated rule, leave an inline comment naming the rule ID, the risk, and the fix.
+            Pay special attention to: unauthenticated routes, missing resolveSchoolID/own() checks,
+            cross-school data access, role lists, secrets or PII in code/logs, SQL built from strings,
+            edited migrations, and missing tests for new endpoints.
+            Finish with one summary comment: "BLOCKING" with the list of blocking issues, or "No rule violations found".
+            Do not approve, merge, or push.

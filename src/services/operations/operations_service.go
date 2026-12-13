@@ -16,6 +16,7 @@ import (
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/notify"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/student"
 )
@@ -59,6 +60,16 @@ type AnnouncementRequest struct {
 	Title   string  `json:"title"`
 	Body    string  `json:"body"`
 	ClassID *string `json:"classId,omitempty"`
+	// NotifyEmail also emails the announcement to every active member of
+	// the audience (whole school, or the class's students, their parents
+	// and teachers).
+	NotifyEmail bool `json:"notifyEmail,omitempty"`
+}
+
+// AnnouncementResult is the published announcement plus email fan-out count.
+type AnnouncementResult struct {
+	model.Announcement
+	EmailsQueued int `json:"emailsQueued"`
 }
 
 // TeacherAttendanceRequest is the payload for marking teacher attendance.
@@ -86,14 +97,15 @@ type BulkImportResult struct {
 
 // Service implements school operations.
 type Service struct {
-	repo         *repository.PilotRepository
-	studentRepo  *repository.StudentRepository
-	studentSvc   *student.Service
+	repo        *repository.PilotRepository
+	studentRepo *repository.StudentRepository
+	studentSvc  *student.Service
+	outbox      *notify.Outbox
 }
 
 // NewService creates an operations Service.
-func NewService(repo *repository.PilotRepository, studentRepo *repository.StudentRepository, studentSvc *student.Service) *Service {
-	return &Service{repo: repo, studentRepo: studentRepo, studentSvc: studentSvc}
+func NewService(repo *repository.PilotRepository, studentRepo *repository.StudentRepository, studentSvc *student.Service, outbox *notify.Outbox) *Service {
+	return &Service{repo: repo, studentRepo: studentRepo, studentSvc: studentSvc, outbox: outbox}
 }
 
 // UpsertTimetableSlot creates or updates a timetable slot.
@@ -222,9 +234,12 @@ func (s *Service) ReviewLeave(ctx context.Context, schoolID, leaveID, reviewerID
 }
 
 // PublishAnnouncement creates a school or class announcement.
-func (s *Service) PublishAnnouncement(ctx context.Context, schoolID, publishedBy string, req AnnouncementRequest) (*model.Announcement, error) {
+func (s *Service) PublishAnnouncement(ctx context.Context, schoolID, publishedBy string, req AnnouncementRequest) (*AnnouncementResult, error) {
 	if req.Title == "" || req.Body == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "title and body are required")
+	}
+	if len(req.Title) > 200 || len(req.Body) > 10000 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "title max 200 and body max 10000 characters")
 	}
 	a := &model.Announcement{
 		ID:          uuid.NewString(),
@@ -238,7 +253,21 @@ func (s *Service) PublishAnnouncement(ctx context.Context, schoolID, publishedBy
 	if err := s.repo.CreateAnnouncement(ctx, a); err != nil {
 		return nil, fmt.Errorf("operations.PublishAnnouncement: %w", err)
 	}
-	return a, nil
+	res := &AnnouncementResult{Announcement: *a}
+	if req.NotifyEmail && s.outbox != nil {
+		recipients, schoolName, err := s.repo.ListAnnouncementRecipients(ctx, schoolID, req.ClassID)
+		if err != nil {
+			return nil, fmt.Errorf("operations.PublishAnnouncement: recipients: %w", err)
+		}
+		msg := notify.AnnouncementEmail(schoolName, req.Title, req.Body)
+		sid := schoolID
+		for _, to := range recipients {
+			if err := s.outbox.EnqueueEmail(ctx, &sid, to, msg); err == nil {
+				res.EmailsQueued++
+			}
+		}
+	}
+	return res, nil
 }
 
 // ListAnnouncements returns announcements for a school.
@@ -311,7 +340,12 @@ func (s *Service) BulkImportStudents(ctx context.Context, schoolID string, r io.
 	}
 	_ = header
 	result := &BulkImportResult{}
+	const maxRows = 5000
 	for {
+		if result.Imported+result.Failed >= maxRows {
+			result.Errors = append(result.Errors, fmt.Sprintf("stopped after %d rows; split the file", maxRows))
+			break
+		}
 		row, err := reader.Read()
 		if errors.Is(err, io.EOF) {
 			break

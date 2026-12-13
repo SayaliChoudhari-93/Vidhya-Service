@@ -35,15 +35,15 @@ func (Exam) TableName() string { return "exams" }
 // ExamResult records one student's marks for one exam. Grade is derived and
 // stored for fast reads (see services/exam for the grading rule).
 type ExamResult struct {
-	ID             string    `json:"id" gorm:"column:id;primaryKey"`
-	ExamID         string    `json:"examId" gorm:"column:exam_id"`
-	StudentID      string    `json:"studentId" gorm:"column:student_id"`
-	MarksObtained  float64   `json:"marksObtained" gorm:"column:marks_obtained"`
-	Grade          string    `json:"grade,omitempty" gorm:"column:grade"`
-	Remarks        string    `json:"remarks,omitempty" gorm:"column:remarks"`
-	EvaluatedBy    string    `json:"evaluatedBy" gorm:"column:evaluated_by"`
-	CreatedAt      time.Time `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt      time.Time `json:"updatedAt" gorm:"column:updated_at"`
+	ID            string    `json:"id" gorm:"column:id;primaryKey"`
+	ExamID        string    `json:"examId" gorm:"column:exam_id"`
+	StudentID     string    `json:"studentId" gorm:"column:student_id"`
+	MarksObtained float64   `json:"marksObtained" gorm:"column:marks_obtained"`
+	Grade         string    `json:"grade,omitempty" gorm:"column:grade"`
+	Remarks       string    `json:"remarks,omitempty" gorm:"column:remarks"`
+	EvaluatedBy   string    `json:"evaluatedBy" gorm:"column:evaluated_by"`
+	CreatedAt     time.Time `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt     time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the GORM table name explicitly.

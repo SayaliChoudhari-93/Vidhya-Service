@@ -178,11 +178,11 @@ func (Announcement) TableName() string { return "announcements" }
 type TeacherAttendanceStatus string
 
 const (
-	TeacherPresent  TeacherAttendanceStatus = "PRESENT"
-	TeacherAbsent   TeacherAttendanceStatus = "ABSENT"
-	TeacherLate     TeacherAttendanceStatus = "LATE"
-	TeacherHalfDay  TeacherAttendanceStatus = "HALF_DAY"
-	TeacherOnLeave  TeacherAttendanceStatus = "LEAVE"
+	TeacherPresent TeacherAttendanceStatus = "PRESENT"
+	TeacherAbsent  TeacherAttendanceStatus = "ABSENT"
+	TeacherLate    TeacherAttendanceStatus = "LATE"
+	TeacherHalfDay TeacherAttendanceStatus = "HALF_DAY"
+	TeacherOnLeave TeacherAttendanceStatus = "LEAVE"
 )
 
 // TeacherAttendance is daily staff attendance.
@@ -213,15 +213,15 @@ func (GradingBand) TableName() string { return "grading_bands" }
 
 // ClassPromotion records end-of-year class transfers.
 type ClassPromotion struct {
-	ID                  string    `json:"id" gorm:"column:id;primaryKey"`
-	SchoolID            string    `json:"schoolId" gorm:"column:school_id"`
-	StudentUserID       string    `json:"studentUserId" gorm:"column:student_user_id"`
-	FromClassID         *string   `json:"fromClassId,omitempty" gorm:"column:from_class_id"`
-	ToClassID           *string   `json:"toClassId,omitempty" gorm:"column:to_class_id"`
-	FromAcademicYearID  *string   `json:"fromAcademicYearId,omitempty" gorm:"column:from_academic_year_id"`
-	ToAcademicYearID    *string   `json:"toAcademicYearId,omitempty" gorm:"column:to_academic_year_id"`
-	PromotedBy          *string   `json:"promotedBy,omitempty" gorm:"column:promoted_by"`
-	PromotedAt          time.Time `json:"promotedAt" gorm:"column:promoted_at"`
+	ID                 string    `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID           string    `json:"schoolId" gorm:"column:school_id"`
+	StudentUserID      string    `json:"studentUserId" gorm:"column:student_user_id"`
+	FromClassID        *string   `json:"fromClassId,omitempty" gorm:"column:from_class_id"`
+	ToClassID          *string   `json:"toClassId,omitempty" gorm:"column:to_class_id"`
+	FromAcademicYearID *string   `json:"fromAcademicYearId,omitempty" gorm:"column:from_academic_year_id"`
+	ToAcademicYearID   *string   `json:"toAcademicYearId,omitempty" gorm:"column:to_academic_year_id"`
+	PromotedBy         *string   `json:"promotedBy,omitempty" gorm:"column:promoted_by"`
+	PromotedAt         time.Time `json:"promotedAt" gorm:"column:promoted_at"`
 }
 
 func (ClassPromotion) TableName() string { return "class_promotions" }
@@ -236,9 +236,19 @@ type NotificationOutbox struct {
 	Body        string     `json:"body,omitempty" gorm:"column:body"`
 	PayloadJSON string     `json:"payloadJson,omitempty" gorm:"column:payload_json"`
 	Status      string     `json:"status" gorm:"column:status"`
+	Attempts    int        `json:"attempts" gorm:"column:attempts"`
+	LastError   string     `json:"lastError,omitempty" gorm:"column:last_error"`
+	NextAttempt *time.Time `json:"nextAttemptAt,omitempty" gorm:"column:next_attempt_at"`
 	CreatedAt   time.Time  `json:"createdAt" gorm:"column:created_at"`
 	SentAt      *time.Time `json:"sentAt,omitempty" gorm:"column:sent_at"`
 }
+
+// Outbox statuses.
+const (
+	OutboxPending = "PENDING"
+	OutboxSent    = "SENT"
+	OutboxFailed  = "FAILED"
+)
 
 func (NotificationOutbox) TableName() string { return "notification_outbox" }
 
@@ -256,16 +266,16 @@ func (FeeItem) TableName() string { return "fee_items" }
 
 // StudentFee is an assigned fee for a student.
 type StudentFee struct {
-	ID            string    `json:"id" gorm:"column:id;primaryKey"`
-	SchoolID      string    `json:"schoolId" gorm:"column:school_id"`
-	StudentUserID string    `json:"studentUserId" gorm:"column:student_user_id"`
-	FeeItemID     string    `json:"feeItemId" gorm:"column:fee_item_id"`
-	AmountDue     float64   `json:"amountDue" gorm:"column:amount_due"`
-	AmountPaid    float64   `json:"amountPaid" gorm:"column:amount_paid"`
-	Status        string    `json:"status" gorm:"column:status"`
+	ID            string     `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID      string     `json:"schoolId" gorm:"column:school_id"`
+	StudentUserID string     `json:"studentUserId" gorm:"column:student_user_id"`
+	FeeItemID     string     `json:"feeItemId" gorm:"column:fee_item_id"`
+	AmountDue     float64    `json:"amountDue" gorm:"column:amount_due"`
+	AmountPaid    float64    `json:"amountPaid" gorm:"column:amount_paid"`
+	Status        string     `json:"status" gorm:"column:status"`
 	DueDate       *time.Time `json:"dueDate,omitempty" gorm:"column:due_date"`
-	CreatedAt     time.Time `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt     time.Time `json:"updatedAt" gorm:"column:updated_at"`
+	CreatedAt     time.Time  `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt     time.Time  `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 func (StudentFee) TableName() string { return "student_fees" }
@@ -285,11 +295,11 @@ func (ConsentRecord) TableName() string { return "consent_records" }
 
 // DataRetentionPolicy per-school retention windows.
 type DataRetentionPolicy struct {
-	SchoolID          string    `json:"schoolId" gorm:"column:school_id;primaryKey"`
-	AttendanceYears   int       `json:"attendanceYears" gorm:"column:attendance_years"`
-	ExamResultsYears  int       `json:"examResultsYears" gorm:"column:exam_results_years"`
-	AuditLogYears     int       `json:"auditLogYears" gorm:"column:audit_log_years"`
-	UpdatedAt         time.Time `json:"updatedAt" gorm:"column:updated_at"`
+	SchoolID         string    `json:"schoolId" gorm:"column:school_id;primaryKey"`
+	AttendanceYears  int       `json:"attendanceYears" gorm:"column:attendance_years"`
+	ExamResultsYears int       `json:"examResultsYears" gorm:"column:exam_results_years"`
+	AuditLogYears    int       `json:"auditLogYears" gorm:"column:audit_log_years"`
+	UpdatedAt        time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 func (DataRetentionPolicy) TableName() string { return "data_retention_policies" }

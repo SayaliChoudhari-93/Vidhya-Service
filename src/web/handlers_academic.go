@@ -6,6 +6,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/academic"
 	"vidhya-service/src/util"
 )
@@ -21,6 +22,10 @@ func handleCreateClass(a *app.App) http.HandlerFunc {
 		}
 		var req academic.CreateClassRequest
 		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refPtr(repository.ResTeacher, req.ClassTeacherID)); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -57,6 +62,10 @@ func handleGetClass(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := requireClassVisible(r.Context(), a, mux.Vars(r)["class_id"]); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		class, err := a.AcademicService.GetClass(r.Context(), schoolID, mux.Vars(r)["class_id"])
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -75,6 +84,10 @@ func handleUpdateClass(a *app.App) http.HandlerFunc {
 		}
 		var req academic.UpdateClassRequest
 		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refPtr(repository.ResTeacher, req.ClassTeacherID)); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -182,7 +195,8 @@ func handleDeleteSubject(a *app.App) http.HandlerFunc {
 
 func handleAssignSubjectToClass(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -191,7 +205,13 @@ func handleAssignSubjectToClass(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		created, err := a.AcademicService.AssignSubjectToClass(r.Context(), mux.Vars(r)["class_id"], req)
+		classID := mux.Vars(r)["class_id"]
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, classID),
+			refOf(repository.ResSubject, req.SubjectID), refPtr(repository.ResTeacher, req.TeacherID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		created, err := a.AcademicService.AssignSubjectToClass(r.Context(), classID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -202,7 +222,12 @@ func handleAssignSubjectToClass(a *app.App) http.HandlerFunc {
 
 func handleListClassSubjects(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, mux.Vars(r)["class_id"])); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -217,7 +242,13 @@ func handleListClassSubjects(a *app.App) http.HandlerFunc {
 
 func handleRemoveClassSubject(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, mux.Vars(r)["class_id"]),
+			refOf(repository.ResClassSubject, mux.Vars(r)["class_subject_id"])); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

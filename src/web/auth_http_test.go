@@ -1,0 +1,200 @@
+package web
+
+import (
+	"net/http"
+	"regexp"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"vidhya-service/src/model"
+	"vidhya-service/src/util"
+)
+
+func (e *testEnv) login(email, password string) resp {
+	return e.req("POST", "/v1/auth/login", "", map[string]interface{}{"email": email, "password": password, "rememberDevice": true})
+}
+
+var tokenInLink = regexp.MustCompile(`token=([A-Za-z0-9_\-\.%]+)`)
+
+// lastLinkTokenFor returns the token embedded in the newest queued email to recipient.
+func (e *testEnv) lastLinkTokenFor(recipient string) string {
+	e.t.Helper()
+	var rows []model.NotificationOutbox
+	require.NoError(e.t, e.a.DB.Where("recipient = ?", recipient).Order("created_at DESC").Find(&rows).Error)
+	for _, ob := range rows {
+		if m := tokenInLink.FindStringSubmatch(ob.Body); len(m) == 2 {
+			return m[1]
+		}
+	}
+	e.t.Fatalf("no email with a token link for %s", recipient)
+	return ""
+}
+
+func TestHTTPLoginAndSession(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedSchool("AUTH")
+
+	r := e.login("s1@auth.test", testPass)
+	require.Equal(t, 200, r.Code, r.Body.String())
+	var lr struct {
+		AccessToken, RefreshToken string
+		User                      struct{ ID, Role string }
+	}
+	r.json(&lr)
+	require.NotEmpty(t, lr.AccessToken)
+	require.Equal(t, w.Student1, lr.User.ID)
+	require.NotContains(t, r.Body.String(), "password")
+	e.must(200, "GET", "/v1/auth/me", lr.AccessToken, nil)
+
+	t.Run("wrong password and unknown user look identical", func(t *testing.T) {
+		a := e.login("s1@auth.test", "Wrong#Pass2026")
+		b := e.login("nobody@auth.test", "Wrong#Pass2026")
+		require.Equal(t, 401, a.Code)
+		require.Equal(t, a.Code, b.Code)
+		require.Equal(t, a.errCode(), b.errCode())
+		require.Equal(t, a.Body.String(), b.Body.String())
+	})
+
+	t.Run("refresh rotates and old refresh token is dead", func(t *testing.T) {
+		r := e.must(200, "POST", "/v1/auth/refresh", "", map[string]string{"refreshToken": lr.RefreshToken})
+		var nr struct{ AccessToken, RefreshToken string }
+		r.json(&nr)
+		require.NotEqual(t, lr.RefreshToken, nr.RefreshToken)
+		require.Equal(t, 401, e.req("POST", "/v1/auth/refresh", "", map[string]string{"refreshToken": lr.RefreshToken}).Code)
+		lr.AccessToken, lr.RefreshToken = nr.AccessToken, nr.RefreshToken
+	})
+
+	t.Run("garbage, tampered and MFA-challenge tokens are rejected", func(t *testing.T) {
+		require.Equal(t, 401, e.req("GET", "/v1/auth/me", "not-a-jwt", nil).Code)
+		require.Equal(t, 401, e.req("GET", "/v1/auth/me", lr.AccessToken+"x", nil).Code)
+		mfaTok, _, err := e.a.JWTIssuer.GenerateMFAChallengeToken(util.TokenSubject{UserID: w.Student1, SchoolID: w.SchoolID, Role: model.RoleStudent})
+		require.NoError(t, err)
+		require.Equal(t, 401, e.req("GET", "/v1/auth/me", mfaTok, nil).Code)
+	})
+
+	t.Run("deactivation revokes live tokens immediately", func(t *testing.T) {
+		e.must(200, "GET", "/v1/auth/me", lr.AccessToken, nil)
+		e.must(204, "POST", "/v1/schools/"+w.SchoolID+"/users/"+w.Student1+"/deactivate", w.PrincipalTok, nil)
+		require.Equal(t, 401, e.req("GET", "/v1/auth/me", lr.AccessToken, nil).Code)
+		require.Equal(t, 401, e.req("POST", "/v1/auth/refresh", "", map[string]string{"refreshToken": lr.RefreshToken}).Code)
+		require.Equal(t, 403, e.login("s1@auth.test", testPass).Code)
+		e.must(204, "POST", "/v1/schools/"+w.SchoolID+"/users/"+w.Student1+"/activate", w.PrincipalTok, nil)
+		e.must(200, "POST", "/v1/auth/login", "", map[string]string{"email": "s1@auth.test", "password": testPass})
+	})
+
+	t.Run("logout revokes access and refresh tokens", func(t *testing.T) {
+		r := e.login("s2@auth.test", testPass)
+		require.Equal(t, 200, r.Code)
+		var s struct{ AccessToken, RefreshToken string }
+		r.json(&s)
+		require.Contains(t, []int{200, 204}, e.req("POST", "/v1/auth/logout", s.AccessToken, nil).Code)
+		require.Equal(t, 401, e.req("GET", "/v1/auth/me", s.AccessToken, nil).Code)
+		require.Equal(t, 401, e.req("POST", "/v1/auth/refresh", "", map[string]string{"refreshToken": s.RefreshToken}).Code)
+	})
+
+	t.Run("role change is reflected immediately (stale role claim rejected)", func(t *testing.T) {
+		tok := e.tokenFor(w.Teacher2)
+		require.NoError(t, e.a.DB.Model(&model.User{}).Where("id = ?", w.Teacher2).Update("role", model.RoleStudent).Error)
+		require.Equal(t, 401, e.req("GET", "/v1/auth/me", tok, nil).Code)
+		require.NoError(t, e.a.DB.Model(&model.User{}).Where("id = ?", w.Teacher2).Update("role", model.RoleTeacher).Error)
+	})
+}
+
+func TestHTTPLockoutAndUnlock(t *testing.T) {
+	e := newTestEnv(t, map[string]string{"AUTH_MAX_FAILED_LOGINS": "3"})
+	w := e.seedSchool("LOCK")
+	for i := 0; i < 3; i++ {
+		require.Equal(t, 401, e.login("t1@lock.test", "Wrong#Pass2026").Code)
+	}
+	// Correct password is refused while locked, with the same generic error.
+	require.Equal(t, 401, e.login("t1@lock.test", testPass).Code)
+	// An email-verified password reset clears the lock (proves mailbox ownership).
+	tok := e.lastLinkTokenFor("t1@lock.test")
+	e.must(200, "POST", "/v1/auth/password-reset/confirm", "", map[string]string{"token": tok, "newPassword": "Fresh#Pass2026"})
+	require.Equal(t, 200, e.login("t1@lock.test", "Fresh#Pass2026").Code)
+	require.Positive(t, e.count(&model.NotificationOutbox{}, "recipient = ? AND body LIKE ?", "t1@lock.test", "%locked%"))
+
+	// Lock again; the principal unlocks it.
+	for i := 0; i < 3; i++ {
+		require.Equal(t, 401, e.login("t1@lock.test", "Wrong#Pass2026").Code)
+	}
+	require.Equal(t, 401, e.login("t1@lock.test", "Fresh#Pass2026").Code, "locked")
+	require.Equal(t, 403, e.req("POST", "/v1/schools/"+w.SchoolID+"/users/"+w.Teacher1+"/unlock", w.Teacher2Tok, nil).Code)
+	e.must(204, "POST", "/v1/schools/"+w.SchoolID+"/users/"+w.Teacher1+"/unlock", w.PrincipalTok, nil)
+	require.Equal(t, 200, e.login("t1@lock.test", "Fresh#Pass2026").Code)
+}
+
+func TestHTTPInviteAndPasswordReset(t *testing.T) {
+	e := newTestEnv(t, nil)
+	e.seedSchool("INV")
+
+	// Onboarded principal has no usable password until the invite is accepted.
+	require.Equal(t, 401, e.login("principal@inv.test", "!unset").Code)
+	invite := e.lastLinkTokenFor("principal@inv.test")
+	r := e.req("POST", "/v1/auth/password-reset/confirm", "", map[string]string{"token": invite, "newPassword": "weak"})
+	require.Equal(t, 400, r.Code, "weak passwords are refused: %s", r.Body.String())
+	e.must(200, "POST", "/v1/auth/password-reset/confirm", "", map[string]string{"token": invite, "newPassword": "Strong#Pass2026"})
+	require.Equal(t, 401, e.req("POST", "/v1/auth/password-reset/confirm", "", map[string]string{"token": invite, "newPassword": "Other#Pass2026"}).Code,
+		"tokens are single use")
+	e.must(200, "POST", "/v1/auth/login", "", map[string]string{"email": "principal@inv.test", "password": "Strong#Pass2026"})
+
+	// Reset request never reveals whether an account exists.
+	a := e.req("POST", "/v1/auth/password-reset/request", "", map[string]string{"email": "principal@inv.test"})
+	b := e.req("POST", "/v1/auth/password-reset/request", "", map[string]string{"email": "ghost@inv.test"})
+	require.Equal(t, a.Code, b.Code)
+	require.Equal(t, a.Body.String(), b.Body.String())
+	require.Zero(t, e.count(&model.NotificationOutbox{}, "recipient = ?", "ghost@inv.test"))
+}
+
+func TestHTTPTwoFactorSignIn(t *testing.T) {
+	e := newTestEnv(t, map[string]string{"APP_MFA_REQUIRED_ROLES": "ADMIN,PRINCIPAL"})
+	w := e.seedSchool("MFA")
+	e.must(200, "POST", "/v1/auth/password-reset/confirm", "", map[string]string{
+		"token": e.lastLinkTokenFor("principal@mfa.test"), "newPassword": "Strong#Pass2026"})
+
+	// 1. Mandatory MFA: first login gives a restricted enrolment-only token.
+	r := e.must(200, "POST", "/v1/auth/login", "", map[string]string{"email": "principal@mfa.test", "password": "Strong#Pass2026"})
+	var lr struct {
+		AccessToken      string
+		MFASetupRequired bool `json:"mfaSetupRequired"`
+	}
+	r.json(&lr)
+	require.True(t, lr.MFASetupRequired)
+	require.Equal(t, 403, e.req("GET", "/v1/schools/"+w.SchoolID+"/students", lr.AccessToken, nil).Code)
+
+	// 2. Enrol.
+	var setup struct{ Secret, ProvisioningURI string }
+	e.must(200, "POST", "/v1/auth/mfa/setup", lr.AccessToken, nil).json(&setup)
+	require.Contains(t, setup.ProvisioningURI, "otpauth://totp/")
+	require.Equal(t, 400, e.req("POST", "/v1/auth/mfa/enable", lr.AccessToken, map[string]string{"code": "000000"}).Code)
+	code, err := util.TOTPCode(setup.Secret, time.Now())
+	require.NoError(t, err)
+	var full struct{ AccessToken string }
+	e.must(200, "POST", "/v1/auth/mfa/enable", lr.AccessToken, map[string]string{"code": code}).json(&full)
+	e.must(200, "GET", "/v1/schools/"+w.SchoolID+"/students", full.AccessToken, nil)
+	require.Equal(t, 401, e.req("GET", "/v1/auth/me", lr.AccessToken, nil).Code, "enrolment token is revoked")
+	require.Positive(t, e.count(&model.NotificationOutbox{}, "recipient = ? AND subject LIKE ?", "principal@mfa.test", "%wo-factor%"))
+
+	// 3. Next login requires the second factor.
+	r = e.must(200, "POST", "/v1/auth/login", "", map[string]string{"email": "principal@mfa.test", "password": "Strong#Pass2026"})
+	var ch struct {
+		AccessToken string
+		MFARequired bool `json:"mfaRequired"`
+		MFAToken    string
+	}
+	r.json(&ch)
+	require.True(t, ch.MFARequired)
+	require.Empty(t, ch.AccessToken, "no access token before the second factor")
+	require.Equal(t, 401, e.req("GET", "/v1/auth/me", ch.MFAToken, nil).Code, "challenge token is not an access token")
+	require.Equal(t, 401, e.req("POST", "/v1/auth/mfa/verify", "", map[string]string{"mfaToken": ch.MFAToken, "code": "123456"}).Code)
+	code, _ = util.TOTPCode(setup.Secret, time.Now())
+	e.must(200, "POST", "/v1/auth/mfa/verify", "", map[string]string{"mfaToken": ch.MFAToken, "code": code})
+
+	// 4. A principal cannot switch MFA off because the role requires it; admin can reset it.
+	require.Equal(t, http.StatusForbidden, e.req("POST", "/v1/auth/mfa/disable", full.AccessToken,
+		map[string]string{"password": "Strong#Pass2026", "code": code}).Code)
+	e.must(204, "POST", "/v1/schools/"+w.SchoolID+"/users/"+w.Principal+"/mfa/reset", e.admin, nil)
+	require.Equal(t, 401, e.req("GET", "/v1/auth/me", full.AccessToken, nil).Code, "MFA reset revokes sessions")
+}

@@ -4,11 +4,15 @@ package web
 
 import (
 	"context"
+	"crypto/subtle"
 	"net/http"
+	"runtime/debug"
 	"strings"
 
 	"vidhya-service/src/apperrors"
+	"vidhya-service/src/logger"
 	"vidhya-service/src/model"
+	"vidhya-service/src/requestid"
 	"vidhya-service/src/util"
 )
 
@@ -22,10 +26,21 @@ func ClaimsFromContext(ctx context.Context) *util.Claims {
 	return claims
 }
 
-// AuthMiddleware validates the Authorization: Bearer <token> header on every
-// request and stores the decoded claims in the request context. It is the
-// only thing standing in for the SSO/IdP the original service relied on.
-func AuthMiddleware(issuer *util.JWTIssuer) func(http.Handler) http.Handler {
+// withClaims stores claims in a context (used by AuthMiddleware and tests).
+func withClaims(ctx context.Context, c *util.Claims) context.Context {
+	return context.WithValue(ctx, claimsKey, c)
+}
+
+// UserLookup loads the live user row for a token.
+type UserLookup interface {
+	GetByID(ctx context.Context, id string) (*model.User, error)
+}
+
+// AuthMiddleware validates the Authorization: Bearer <token> header and
+// then re-checks the token against the live user row, so that deactivating
+// a user, changing their role/school, changing their password or resetting
+// MFA takes effect immediately rather than when the JWT expires.
+func AuthMiddleware(issuer *util.JWTIssuer, users UserLookup) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			header := r.Header.Get("Authorization")
@@ -33,7 +48,7 @@ func AuthMiddleware(issuer *util.JWTIssuer) func(http.Handler) http.Handler {
 				util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrUnauthorized, "missing or malformed Authorization header"))
 				return
 			}
-			tokenStr := strings.TrimPrefix(header, "Bearer ")
+			tokenStr := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
 
 			claims, err := issuer.ParseAccessToken(tokenStr)
 			if err != nil {
@@ -41,16 +56,42 @@ func AuthMiddleware(issuer *util.JWTIssuer) func(http.Handler) http.Handler {
 				return
 			}
 
-			ctx := context.WithValue(r.Context(), claimsKey, claims)
-			next.ServeHTTP(w, r.WithContext(ctx))
+			if users != nil {
+				u, err := users.GetByID(r.Context(), claims.UserID)
+				if err != nil || !u.IsActive || u.TokenVersion != claims.Version || u.Role != claims.Role ||
+					derefOr(u.SchoolID, "") != claims.SchoolID {
+					util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrUnauthorized, "session is no longer valid; sign in again"))
+					return
+				}
+			}
+
+			// A user whose role mandates MFA but who has not enrolled may only
+			// reach the self-service auth endpoints.
+			if claims.MFASetupRequired && !strings.Contains(r.URL.Path, "/v1/auth/") {
+				util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrForbidden,
+					"two-factor sign-in must be set up before using this API (see /v1/auth/mfa/setup)"))
+				return
+			}
+
+			next.ServeHTTP(w, r.WithContext(withClaims(r.Context(), claims)))
 		})
 	}
 }
 
+func derefOr(p *string, def string) string {
+	if p == nil {
+		return def
+	}
+	return *p
+}
+
 // RequireRoles returns a middleware that only allows requests whose JWT role
-// is one of the given roles. This is the entire RBAC enforcement point: every
-// route declares exactly which roles may call it (see router.go).
+// is one of the given roles. Every authenticated route declares exactly
+// which roles may call it (see router.go).
 func RequireRoles(roles ...model.Role) func(http.Handler) http.Handler {
+	if len(roles) == 0 {
+		panic("RequireRoles: at least one role is required (deny-by-default)")
+	}
 	allowed := make(map[model.Role]bool, len(roles))
 	for _, r := range roles {
 		allowed[r] = true
@@ -72,19 +113,33 @@ func RequireRoles(roles ...model.Role) func(http.Handler) http.Handler {
 	}
 }
 
-// CORSMiddleware allows the (separately developed) frontend running on a
-// different localhost port to call this API during development.
+// CORSMiddleware only reflects an Origin that is on the configured allow-list
+// (never "*" together with credentials).
 func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
+	allowAll := false
+	allowed := map[string]bool{}
+	for _, o := range allowedOrigins {
+		if o == "*" {
+			allowAll = true
+		}
+		allowed[strings.TrimRight(o, "/")] = true
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			origin := "*"
-			if len(allowedOrigins) > 0 {
-				origin = allowedOrigins[0]
+			origin := r.Header.Get("Origin")
+			if origin != "" {
+				w.Header().Add("Vary", "Origin")
+				if allowed[origin] || allowAll {
+					w.Header().Set("Access-Control-Allow-Origin", origin)
+					w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+					w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-Id, Idempotency-Key")
+					w.Header().Set("Access-Control-Expose-Headers", "X-Request-Id")
+					w.Header().Set("Access-Control-Max-Age", "600")
+					if !allowAll {
+						w.Header().Set("Access-Control-Allow-Credentials", "true")
+					}
+				}
 			}
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-Id, Idempotency-Key")
-			w.Header().Set("Access-Control-Allow-Credentials", "true")
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)
 				return
@@ -92,4 +147,70 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// SecurityHeaders sets defensive response headers on every response.
+func SecurityHeaders(hsts bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Referrer-Policy", "no-referrer")
+			h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+			h.Set("Cache-Control", "no-store")
+			h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+			if hsts {
+				h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RecoverMiddleware turns a panic into a 500 without leaking internals and
+// keeps the server alive.
+func RecoverMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				logger.Log.Error(requestid.FromContext(r.Context()), "PANIC", "%s %s: %v\n%s",
+					r.Method, r.URL.Path, rec, debug.Stack())
+				util.WriteJSON(w, http.StatusInternalServerError, map[string]interface{}{"error": apperrors.ErrInternal})
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// BodyLimitMiddleware caps every request body (default 1 MiB).
+func BodyLimitMiddleware(maxBytes int64) func(http.Handler) http.Handler {
+	if maxBytes <= 0 {
+		maxBytes = 1 << 20
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.ContentLength > maxBytes {
+				util.WriteError(w, r, apperrors.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "request body too large"))
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// requireMetricsAccess allows /metrics for a bearer METRICS_TOKEN (for a
+// Prometheus scraper) or else falls through to ADMIN-only JWT auth.
+func requireMetricsAccess(token string, adminOnly http.Handler, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if token != "" {
+			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if subtle.ConstantTimeCompare([]byte(got), []byte(token)) == 1 {
+				h.ServeHTTP(w, r)
+				return
+			}
+		}
+		adminOnly.ServeHTTP(w, r)
+	})
 }

@@ -45,11 +45,11 @@ func (Attendance) TableName() string { return "attendance" }
 
 // AttendanceSummary aggregates a student's attendance over a date range.
 type AttendanceSummary struct {
-	StudentID       string  `json:"studentId"`
-	TotalDays       int     `json:"totalDays"`
-	PresentDays     int     `json:"presentDays"`
-	AbsentDays      int     `json:"absentDays"`
-	LateDays        int     `json:"lateDays"`
-	HalfDays        int     `json:"halfDays"`
-	AttendancePct   float64 `json:"attendancePercentage"`
+	StudentID     string  `json:"studentId"`
+	TotalDays     int     `json:"totalDays"`
+	PresentDays   int     `json:"presentDays"`
+	AbsentDays    int     `json:"absentDays"`
+	LateDays      int     `json:"lateDays"`
+	HalfDays      int     `json:"halfDays"`
+	AttendancePct float64 `json:"attendancePercentage"`
 }

@@ -29,10 +29,10 @@ type MarkRequest struct {
 // BulkMarkRequest marks attendance for an entire class at once - the common
 // "take today's attendance" teacher workflow.
 type BulkMarkRequest struct {
-	ClassID  string        `json:"classId"`
-	Date     string        `json:"date"`
-	Entries  []BulkEntry   `json:"entries"`
-	SubjectID *string      `json:"subjectId,omitempty"`
+	ClassID   string      `json:"classId"`
+	Date      string      `json:"date"`
+	Entries   []BulkEntry `json:"entries"`
+	SubjectID *string     `json:"subjectId,omitempty"`
 }
 
 // BulkEntry is one student's status within a BulkMarkRequest.

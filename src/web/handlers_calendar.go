@@ -6,6 +6,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/calendar"
 	"vidhya-service/src/util"
 )
@@ -93,6 +94,10 @@ func handleCreateHoliday(a *app.App) http.HandlerFunc {
 		}
 		var req calendar.CreateHolidayRequest
 		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refPtr(repository.ResAcademicYear, req.AcademicYearID)); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

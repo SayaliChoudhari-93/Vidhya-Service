@@ -97,12 +97,12 @@ or simply `make run` (after sourcing `.env`). You should see:
 [INFO] Connected to Postgres at localhost:55432/vidhyadb
 [INFO] Redis is disabled (REDIS_ENABLED=false) - skipping connection
 [INFO] Kafka is disabled (KAFKA_ENABLED=false) - skipping connection
-[INFO] Seeded default admin user: email=admin@vidhya.local password=Admin@123
+[INFO] Seeded default admin user: email=admin@vidhya.local (password is not logged)
 [INFO] Vidhya Service listening on :8080/vidhyaservice
 ```
 
 The service seeds a default `ADMIN` user (`admin@vidhya.local` /
-`Admin@123`, overridable via `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`) on a
+`Vidhya@Local1`, overridable via `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`) on a
 fresh database, so you can log in immediately without touching SQL.
 
 **Change `JWT_SECRET` and the seed admin password before using this outside
@@ -154,7 +154,7 @@ When healthy you should see logs like `Vidhya Service listening on :8080/vidhyas
 curl -s http://localhost:8080/vidhyaservice/health
 ```
 
-Login: `admin@vidhya.local` / `Admin@123` → `POST http://localhost:8080/vidhyaservice/v1/auth/login`
+Login: `admin@vidhya.local` / `Vidhya@Local1` → `POST http://localhost:8080/vidhyaservice/v1/auth/login`
 
 **Postman:** import `docs/postman/vidhya-service.postman_collection.json` and
 `docs/postman/vidhya-service-local.postman_environment.json` (see
@@ -179,7 +179,7 @@ BASE=http://localhost:8080/vidhyaservice
 # 1. Log in as the seeded admin
 TOKEN=$(curl -s -X POST $BASE/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"admin@vidhya.local","password":"Admin@123"}' \
+  -d '{"email":"admin@vidhya.local","password":"Vidhya@Local1"}' \
   | python3 -c "import sys,json;print(json.load(sys.stdin)['accessToken'])")
 
 # 2. Create a school
@@ -327,6 +327,23 @@ different scale.
 
 ---
 
+### 5.x Security, onboarding and account endpoints (added in the security hardening)
+
+| Method | Path | Roles | Purpose |
+|--------|------|-------|---------|
+| POST | `/v1/onboarding/schools` | ADMIN | **One call** creates school, principal, academic year, subjects, teachers, classes (with class/subject teachers) and grading bands in one transaction; emails set-password invites. Accepts `Idempotency-Key`. |
+| POST | `/v1/auth/mfa/verify` | public | Second step of login when `mfaRequired=true` |
+| GET | `/v1/auth/mfa/status` | any | Is 2FA on / required for me |
+| POST | `/v1/auth/mfa/setup` · `/enable` · `/disable` | any | Enrol an authenticator app (TOTP) |
+| POST | `/v1/auth/logout` | any | Revoke all sessions |
+| GET | `/v1/schools/{id}/users` | ADMIN, PRINCIPAL | List school accounts (incl. lock / 2FA state) |
+| POST | `/v1/schools/{id}/users/{uid}/activate` · `/deactivate` · `/unlock` · `/mfa/reset` · `/invite` | ADMIN, PRINCIPAL | Account administration (principal cannot manage admins/principals) |
+| GET | `/v1/schools/{id}/notifications` | ADMIN, PRINCIPAL | Email outbox status (addresses masked) |
+
+The full, enforced role table for every endpoint is `expectedRBAC` in
+`src/web/router_security_test.go`. Rules: [`docs/engineering/RULES.md`](docs/engineering/RULES.md).
+Architecture review: [`docs/architecture/security-review.md`](docs/architecture/security-review.md).
+
 ## 6. Configuration reference
 
 All configuration is via environment variables (see `.env.example` for the
@@ -347,6 +364,22 @@ When Redis/Kafka are enabled but unreachable, startup logs a warning and
 continues — **the service always runs on Postgres alone**.
 
 ---
+
+### Security & email settings
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `APP_ENV` | `local` | Anything except `local`/`test` enables strict start-up validation and HSTS |
+| `MFA_ENCRYPTION_KEY` | dev value | ≥ 32 chars, ≠ `JWT_SECRET`; required in production |
+| `APP_MFA_REQUIRED_ROLES` | (none) | e.g. `ADMIN,PRINCIPAL` – forces 2FA enrolment |
+| `AUTH_MAX_FAILED_LOGINS` / `AUTH_LOCKOUT_DURATION` | `5` / `15m` | Account lockout |
+| `AUTH_RATE_LIMIT_PER_MINUTE` / `APP_RATE_LIMIT_PER_MINUTE` | `20` / `300` | Per client IP, per instance |
+| `APP_TRUST_PROXY_HEADERS` | `false` | Set `true` only behind the ALB |
+| `AUTH_INVITE_TOKEN_TTL` | `72h` | Invite link validity |
+| `APP_PUBLIC_URL` | – | Web app base URL for email links |
+| `METRICS_TOKEN` | – | Bearer token for `/metrics` scrapers |
+| `MAIL_DRIVER` | `log` | `smtp` required in production |
+| `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | – | STARTTLS on 587, implicit TLS on 465 |
 
 ## 7. Local troubleshooting
 

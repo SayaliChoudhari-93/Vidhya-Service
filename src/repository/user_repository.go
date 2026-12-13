@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -55,12 +56,72 @@ func (r *UserRepository) Update(ctx context.Context, u *model.User) error {
 }
 
 // Delete soft-deletes a user by ID (deactivates rather than hard-deleting, to
-// preserve referential integrity with attendance/exam history).
+// preserve referential integrity with attendance/exam history). It also
+// revokes every outstanding access/refresh token for the user immediately.
 func (r *UserRepository) Delete(ctx context.Context, id string) error {
-	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Update("is_active", false).Error; err != nil {
-		return fmt.Errorf("UserRepository.Delete: %w", err)
+	return r.SetActive(ctx, id, false)
+}
+
+// SetActive activates/deactivates a user. Either way the token version is
+// bumped and refresh tokens are deleted so existing sessions end at once.
+func (r *UserRepository) SetActive(ctx context.Context, id string, active bool) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.User{}).Where("id = ?", id).Updates(map[string]interface{}{
+			"is_active":     active,
+			"token_version": gorm.Expr("token_version + 1"),
+			"updated_at":    time.Now(),
+		}).Error; err != nil {
+			return err
+		}
+		return tx.Where("user_id = ?", id).Delete(&model.RefreshToken{}).Error
+	})
+	if err != nil {
+		return fmt.Errorf("UserRepository.SetActive: %w", err)
 	}
 	return nil
+}
+
+// UpdateColumns updates the given columns (including zero values, which
+// Update/Updates with a struct would silently skip).
+func (r *UserRepository) UpdateColumns(ctx context.Context, id string, cols map[string]interface{}) error {
+	cols["updated_at"] = time.Now()
+	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Updates(cols).Error; err != nil {
+		return fmt.Errorf("UserRepository.UpdateColumns: %w", err)
+	}
+	return nil
+}
+
+// RevokeSessions bumps the token version (invalidating every access token)
+// and deletes all refresh tokens for the user.
+func (r *UserRepository) RevokeSessions(ctx context.Context, id string) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.User{}).Where("id = ?", id).
+			Update("token_version", gorm.Expr("token_version + 1")).Error; err != nil {
+			return err
+		}
+		return tx.Where("user_id = ?", id).Delete(&model.RefreshToken{}).Error
+	})
+	if err != nil {
+		return fmt.Errorf("UserRepository.RevokeSessions: %w", err)
+	}
+	return nil
+}
+
+// RegisterFailedLogin atomically increments the failed-login counter and
+// returns the new value.
+func (r *UserRepository) RegisterFailedLogin(ctx context.Context, id string) (int, error) {
+	var u model.User
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.User{}).Where("id = ?", id).
+			Update("failed_login_count", gorm.Expr("failed_login_count + 1")).Error; err != nil {
+			return err
+		}
+		return tx.Select("failed_login_count").First(&u, "id = ?", id).Error
+	})
+	if err != nil {
+		return 0, fmt.Errorf("UserRepository.RegisterFailedLogin: %w", err)
+	}
+	return u.FailedLoginCount, nil
 }
 
 // ListBySchool lists users for a school, optionally filtered by role.

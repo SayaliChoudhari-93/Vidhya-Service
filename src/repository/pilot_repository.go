@@ -407,3 +407,28 @@ func (r *PilotRepository) CountPendingLeave(ctx context.Context, schoolID string
 		Where("school_id = ? AND status = ?", schoolID, model.LeavePending).Count(&count).Error
 	return count, err
 }
+
+// ListAnnouncementRecipients returns the distinct emails of active users who
+// should receive an announcement: everyone in the school, or - for a class
+// announcement - the class's students, their linked parents, the class
+// teacher and subject teachers. Also returns the school's name.
+func (r *PilotRepository) ListAnnouncementRecipients(ctx context.Context, schoolID string, classID *string) ([]string, string, error) {
+	var sch model.School
+	if err := r.db.WithContext(ctx).Select("name").First(&sch, "id = ?", schoolID).Error; err != nil {
+		return nil, "", fmt.Errorf("PilotRepository.ListAnnouncementRecipients: school: %w", err)
+	}
+	q := r.db.WithContext(ctx).Model(&model.User{}).Distinct("email").
+		Where("school_id = ? AND is_active = ?", schoolID, true)
+	if classID != nil && *classID != "" {
+		students := r.db.Model(&model.Student{}).Select("user_id").Where("class_id = ?", *classID)
+		parents := r.db.Model(&model.ParentStudent{}).Select("parent_user_id").Where("student_user_id IN (?)", students)
+		classTeacher := r.db.Model(&model.Class{}).Select("class_teacher_id").Where("id = ? AND class_teacher_id IS NOT NULL", *classID)
+		subjectTeachers := r.db.Model(&model.ClassSubject{}).Select("teacher_id").Where("class_id = ? AND teacher_id IS NOT NULL", *classID)
+		q = q.Where("id IN (?) OR id IN (?) OR id IN (?) OR id IN (?)", students, parents, classTeacher, subjectTeachers)
+	}
+	var emails []string
+	if err := q.Pluck("email", &emails).Error; err != nil {
+		return nil, "", fmt.Errorf("PilotRepository.ListAnnouncementRecipients: %w", err)
+	}
+	return emails, sch.Name, nil
+}

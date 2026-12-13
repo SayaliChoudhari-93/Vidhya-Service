@@ -1,0 +1,133 @@
+package repository
+
+import (
+	"context"
+	"fmt"
+
+	"gorm.io/gorm"
+
+	"vidhya-service/src/model"
+)
+
+// Resource identifies a tenant-owned table for ownership checks. Only the
+// constants below can be used, so table/column names are never built from
+// user input (no SQL injection surface).
+type Resource string
+
+// Tenant-owned resources that can be referenced by ID in a request.
+const (
+	ResStudent      Resource = "student"
+	ResTeacher      Resource = "teacher"
+	ResParent       Resource = "parent"
+	ResUser         Resource = "user"
+	ResClass        Resource = "class"
+	ResSubject      Resource = "subject"
+	ResClassSubject Resource = "class_subject"
+	ResAttendance   Resource = "attendance"
+	ResExam         Resource = "exam"
+	ResFeeItem      Resource = "fee_item"
+	ResAcademicYear Resource = "academic_year"
+)
+
+// TenantRepository answers "does record X belong to school S?" - the check
+// every handler must perform for each ID it receives in a path or body
+// before acting on it (prevents cross-school IDOR).
+type TenantRepository struct {
+	db *gorm.DB
+}
+
+// NewTenantRepository creates a TenantRepository.
+func NewTenantRepository(db *gorm.DB) *TenantRepository {
+	return &TenantRepository{db: db}
+}
+
+// BelongsToSchool reports whether the record of the given kind and ID is
+// owned by schoolID.
+func (r *TenantRepository) BelongsToSchool(ctx context.Context, res Resource, id, schoolID string) (bool, error) {
+	if id == "" || schoolID == "" {
+		return false, nil
+	}
+	q := r.db.WithContext(ctx)
+	var count int64
+	var err error
+	switch res {
+	case ResStudent:
+		err = q.Table("students s").Joins("JOIN users u ON u.id = s.user_id").
+			Where("s.user_id = ? AND s.school_id = ? AND u.role = ?", id, schoolID, model.RoleStudent).Count(&count).Error
+	case ResTeacher:
+		err = q.Model(&model.User{}).Where("id = ? AND school_id = ? AND role = ?", id, schoolID, model.RoleTeacher).Count(&count).Error
+	case ResParent:
+		err = q.Model(&model.User{}).Where("id = ? AND school_id = ? AND role = ?", id, schoolID, model.RoleParent).Count(&count).Error
+	case ResUser:
+		err = q.Model(&model.User{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResClass:
+		err = q.Model(&model.Class{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResSubject:
+		err = q.Model(&model.Subject{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResClassSubject:
+		err = q.Table("class_subjects cs").Joins("JOIN classes c ON c.id = cs.class_id").
+			Where("cs.id = ? AND c.school_id = ?", id, schoolID).Count(&count).Error
+	case ResAttendance:
+		err = q.Model(&model.Attendance{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResExam:
+		err = q.Model(&model.Exam{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResFeeItem:
+		err = q.Model(&model.FeeItem{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResAcademicYear:
+		err = q.Model(&model.AcademicYear{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	default:
+		return false, fmt.Errorf("TenantRepository.BelongsToSchool: unknown resource %q", res)
+	}
+	if err != nil {
+		return false, fmt.Errorf("TenantRepository.BelongsToSchool(%s): %w", res, err)
+	}
+	return count > 0, nil
+}
+
+// TeacherTeachesClass reports whether a teacher is the class teacher of, or
+// assigned a subject in, the given class.
+func (r *TenantRepository) TeacherTeachesClass(ctx context.Context, teacherID, classID string) (bool, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&model.Class{}).
+		Where("id = ? AND class_teacher_id = ?", classID, teacherID).Count(&count).Error; err != nil {
+		return false, fmt.Errorf("TenantRepository.TeacherTeachesClass: %w", err)
+	}
+	if count > 0 {
+		return true, nil
+	}
+	if err := r.db.WithContext(ctx).Model(&model.ClassSubject{}).
+		Where("class_id = ? AND teacher_id = ?", classID, teacherID).Count(&count).Error; err != nil {
+		return false, fmt.Errorf("TenantRepository.TeacherTeachesClass: %w", err)
+	}
+	return count > 0, nil
+}
+
+// ClassOfAttendance returns the class ID of an attendance row.
+func (r *TenantRepository) ClassOfAttendance(ctx context.Context, attendanceID string) (string, error) {
+	var a model.Attendance
+	if err := r.db.WithContext(ctx).Select("class_id").First(&a, "id = ?", attendanceID).Error; err != nil {
+		return "", fmt.Errorf("TenantRepository.ClassOfAttendance: %w", err)
+	}
+	return a.ClassID, nil
+}
+
+// ClassOfExam returns the class ID of an exam.
+func (r *TenantRepository) ClassOfExam(ctx context.Context, examID string) (string, error) {
+	var e model.Exam
+	if err := r.db.WithContext(ctx).Select("class_id").First(&e, "id = ?", examID).Error; err != nil {
+		return "", fmt.Errorf("TenantRepository.ClassOfExam: %w", err)
+	}
+	return e.ClassID, nil
+}
+
+// ClassOfStudent returns the class ID a student is enrolled in ("" if none).
+func (r *TenantRepository) ClassOfStudent(ctx context.Context, studentID string) (string, error) {
+	var s model.Student
+	if err := r.db.WithContext(ctx).Select("class_id").First(&s, "user_id = ?", studentID).Error; err != nil {
+		return "", fmt.Errorf("TenantRepository.ClassOfStudent: %w", err)
+	}
+	if s.ClassID == nil {
+		return "", nil
+	}
+	return *s.ClassID, nil
+}

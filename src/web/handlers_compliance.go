@@ -4,11 +4,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/gorilla/mux"
-
 	"vidhya-service/src/app"
 	"vidhya-service/src/model"
 	"vidhya-service/src/platform/metrics"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/util"
 )
@@ -26,6 +25,10 @@ func handleRecordConsent(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResStudent, req.StudentUserID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		c, err := a.ComplianceService.RecordConsent(r.Context(), schoolID, claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -37,12 +40,8 @@ func handleRecordConsent(a *app.App) http.HandlerFunc {
 
 func handleListConsents(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -57,12 +56,8 @@ func handleListConsents(a *app.App) http.HandlerFunc {
 
 func handleExportAttendanceCSV(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -79,12 +74,8 @@ func handleExportAttendanceCSV(a *app.App) http.HandlerFunc {
 
 func handleExportMarksCSV(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -101,12 +92,8 @@ func handleExportMarksCSV(a *app.App) http.HandlerFunc {
 
 func handleExportStudentData(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -158,12 +145,8 @@ func handleUpsertRetentionPolicy(a *app.App) http.HandlerFunc {
 
 func handleGetMarksheetPDF(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -183,12 +166,8 @@ func handleGetMarksheetPDF(a *app.App) http.HandlerFunc {
 
 func handleGetMarksheetReport(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

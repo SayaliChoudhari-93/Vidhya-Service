@@ -3,15 +3,15 @@ package web
 import (
 	"net/http"
 
-	"github.com/gorilla/mux"
-
 	"vidhya-service/src/app"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/student"
 	"vidhya-service/src/util"
 )
 
 // handleCreateStudent handles POST /v1/schools/{school_id}/students - the
-// core "create student record" API.
+// core "create student record" API. If no password is supplied the student
+// receives an invitation email to set one.
 func handleCreateStudent(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)
@@ -21,6 +21,11 @@ func handleCreateStudent(a *app.App) http.HandlerFunc {
 		}
 		var req student.CreateRequest
 		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := own(r.Context(), a, schoolID,
+			refPtr(repository.ResClass, req.ClassID), refPtr(repository.ResParent, req.ParentID)); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -60,16 +65,11 @@ func handleListStudents(a *app.App) http.HandlerFunc {
 // A STUDENT/PARENT may only fetch their own (or their child's) record.
 func handleGetStudent(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
-		studentID := mux.Vars(r)["student_id"]
-		if err := ensureSelfOrParentOrStaff(r, a, studentID); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-
 		s, err := a.StudentService.Get(r.Context(), studentID)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -81,7 +81,8 @@ func handleGetStudent(a *app.App) http.HandlerFunc {
 
 func handleUpdateStudent(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		schoolID, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -90,7 +91,12 @@ func handleUpdateStudent(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		updated, err := a.StudentService.Update(r.Context(), mux.Vars(r)["student_id"], req)
+		if err := own(r.Context(), a, schoolID,
+			refPtr(repository.ResClass, req.ClassID), refPtr(repository.ResParent, req.ParentID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		updated, err := a.StudentService.Update(r.Context(), studentID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -101,19 +107,15 @@ func handleUpdateStudent(a *app.App) http.HandlerFunc {
 
 func handleDeleteStudent(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := resolveSchoolID(r); err != nil {
+		_, studentID, err := studentScope(r, a)
+		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
-		if err := a.StudentService.Delete(r.Context(), mux.Vars(r)["student_id"]); err != nil {
+		if err := a.StudentService.Delete(r.Context(), studentID); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
 		util.WriteNoContent(w)
 	}
-}
-
-// ensureSelfOrParentOrStaff restricts student-scoped endpoints using parent links.
-func ensureSelfOrParentOrStaff(r *http.Request, a *app.App, studentID string) error {
-	return CanAccessStudent(r.Context(), a.ParentRepo, ClaimsFromContext(r.Context()), studentID)
 }

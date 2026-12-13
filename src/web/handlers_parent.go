@@ -8,6 +8,7 @@ import (
 	"vidhya-service/src/app"
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/util"
 )
@@ -41,6 +42,11 @@ func handleLinkParentChild(a *app.App) http.HandlerFunc {
 			return
 		}
 		vars := mux.Vars(r)
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResParent, vars["parent_id"]),
+			refOf(repository.ResStudent, vars["student_id"])); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		if err := a.ParentService.LinkChild(r.Context(), schoolID, vars["parent_id"], vars["student_id"]); err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -60,6 +66,10 @@ func handleListParentChildren(a *app.App) http.HandlerFunc {
 		parentID := mux.Vars(r)["parent_id"]
 		if claims.Role == model.RoleParent && claims.UserID != parentID {
 			util.WriteError(w, r, apperrors.ErrForbidden)
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResParent, parentID)); err != nil {
+			util.WriteError(w, r, err)
 			return
 		}
 		children, err := a.ParentService.ListChildren(r.Context(), schoolID, parentID)

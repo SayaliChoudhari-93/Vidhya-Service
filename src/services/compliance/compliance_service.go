@@ -26,10 +26,10 @@ type ConsentRequest struct {
 
 // StudentDataExport is a portable bundle of a student's records.
 type StudentDataExport struct {
-	StudentUserID string                  `json:"studentUserId"`
-	ExportedAt    time.Time               `json:"exportedAt"`
-	Consents      []model.ConsentRecord   `json:"consents"`
-	Fees          []model.StudentFee      `json:"fees"`
+	StudentUserID string                `json:"studentUserId"`
+	ExportedAt    time.Time             `json:"exportedAt"`
+	Consents      []model.ConsentRecord `json:"consents"`
+	Fees          []model.StudentFee    `json:"fees"`
 }
 
 // Service implements compliance operations.

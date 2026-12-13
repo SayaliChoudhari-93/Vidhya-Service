@@ -80,6 +80,16 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 		return nil, apperrors.WithMessage(apperrors.ErrConflict, "a student with this admission number already exists")
 	}
 
+	if req.ClassID != nil && *req.ClassID != "" {
+		ok, err := s.studentRepo.ClassInSchool(ctx, *req.ClassID, schoolID)
+		if err != nil {
+			return nil, fmt.Errorf("student.Create: check class: %w", err)
+		}
+		if !ok {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "classId does not belong to this school")
+		}
+	}
+
 	if req.ClassID != nil && req.RollNumber != "" {
 		rollExists, err := s.studentRepo.ExistsByClassRollNumber(ctx, *req.ClassID, req.RollNumber, "")
 		if err != nil {
@@ -165,6 +175,13 @@ func (s *Service) Update(ctx context.Context, userID string, req UpdateRequest) 
 		studentRow.RollNumber = *req.RollNumber
 	}
 	if req.ClassID != nil {
+		ok, err := s.studentRepo.ClassInSchool(ctx, *req.ClassID, existing.Student.SchoolID)
+		if err != nil {
+			return nil, fmt.Errorf("student.Update: check class: %w", err)
+		}
+		if !ok {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "classId does not belong to this school")
+		}
 		studentRow.ClassID = req.ClassID
 	}
 	if (req.RollNumber != nil || req.ClassID != nil) && studentRow.ClassID != nil && studentRow.RollNumber != "" {

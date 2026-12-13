@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gorilla/mux"
 
@@ -9,6 +10,7 @@ import (
 	"vidhya-service/src/model"
 	"vidhya-service/src/platform/metrics"
 	"vidhya-service/src/requestid"
+	"vidhya-service/src/util"
 )
 
 // staff is the set of roles that can manage a school's academic/RBAC data.
@@ -17,29 +19,60 @@ var staff = []model.Role{model.RoleAdmin, model.RolePrincipal}
 // staffAndTeachers additionally includes teachers.
 var staffAndTeachers = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher}
 
+// staffTeachersAndParents excludes students (e.g. a parent's list of children).
+var staffTeachersAndParents = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleParent}
+
 // anyRole includes every role for read endpoints with handler-level narrowing.
 var anyRole = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleStudent, model.RoleParent}
 
+// adminOnly is the platform administrator role.
+var adminOnly = []model.Role{model.RoleAdmin}
+
 // NewRouter builds the full HTTP routing table for Vidhya Service.
+//
+// RULES (enforced by tests in router_security_test.go and by
+// tools/rulecheck):
+//   - Only the routes in the "public" block may skip authentication.
+//   - Every other route is registered through route()/bulkRoute(), which
+//     always applies AuthMiddleware + RequireRoles with an explicit role list.
+//   - Handlers under /v1/schools/{school_id} must call resolveSchoolID and
+//     own(...) for every referenced ID.
 func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is intentionally linear and easy to scan
+	cfg := a.Config
 	router := mux.NewRouter().StrictSlash(true)
+	router.Use(RecoverMiddleware)
 	router.Use(requestid.Middleware)
+	router.Use(SecurityHeaders(cfg.IsProduction()))
 	router.Use(metrics.Global().Wrap)
-	router.Use(CORSMiddleware(a.Config.Server.AllowedOrigins))
+	router.Use(CORSMiddleware(cfg.Server.AllowedOrigins))
+	router.Use(BodyLimitMiddleware(cfg.Server.MaxBodyBytes))
+	router.Use(NewRateLimiter(cfg.Server.RateLimitPerMinute, time.Minute).Middleware(cfg.Server.TrustProxyHeaders))
 
-	api := router.PathPrefix(a.Config.Server.URLPrefix).Subrouter()
+	// gorilla/mux does not run router.Use middleware when no route matches
+	// (404) or only the method differs (405) - which includes every browser
+	// CORS preflight (OPTIONS). Give those paths the same protective stack.
+	fallback := func(status int, code, msg string) http.Handler {
+		return Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			util.WriteJSON(w, status, map[string]interface{}{"error": map[string]string{"code": code, "message": msg}})
+		}), RecoverMiddleware, requestid.Middleware, SecurityHeaders(cfg.IsProduction()), CORSMiddleware(cfg.Server.AllowedOrigins))
+	}
+	router.NotFoundHandler = fallback(http.StatusNotFound, "NOT_FOUND", "resource not found")
+	router.MethodNotAllowedHandler = fallback(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed")
 
-	// ---------------------------------------------------------- public ---
-	api.Handle("/health", handleHealth(a)).Methods(http.MethodGet)
-	api.HandleFunc("/version", handleVersion).Methods(http.MethodGet)
-	api.Handle("/metrics", handleMetrics()).Methods(http.MethodGet)
-	api.Handle("/v1/auth/login", handleLogin(a)).Methods(http.MethodPost)
-	api.Handle("/v1/auth/refresh", handleRefresh(a)).Methods(http.MethodPost)
-	api.Handle("/v1/auth/password-reset/request", handlePasswordResetRequest(a)).Methods(http.MethodPost)
-	api.Handle("/v1/auth/password-reset/confirm", handlePasswordResetConfirm(a)).Methods(http.MethodPost)
-	api.Handle("/v1/auth/mfa/status", handleMFAStatus(a)).Methods(http.MethodGet)
+	api := router.PathPrefix(cfg.Server.URLPrefix).Subrouter()
+	api.NotFoundHandler = router.NotFoundHandler
+	api.MethodNotAllowedHandler = router.MethodNotAllowedHandler
 
-	authed := AuthMiddleware(a.JWTIssuer)
+	// Stricter limiter for credential-guessing surfaces.
+	authLimiter := NewRateLimiter(cfg.Security.AuthRateLimitPerMinute, time.Minute).Middleware(cfg.Server.TrustProxyHeaders)
+	public := func(path string, h http.Handler, method string) {
+		api.Handle(path, h).Methods(method)
+	}
+	publicAuth := func(path string, h http.Handler, method string) {
+		api.Handle(path, authLimiter(h)).Methods(method)
+	}
+
+	authed := AuthMiddleware(a.JWTIssuer, a.UserRepo)
 
 	route := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		api.Handle(path, Chain(handler, authed, RequireRoles(roles...))).Methods(method)
@@ -49,9 +82,30 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
 
+	// ---------------------------------------------------------- public ---
+	public("/health", handleHealth(a), http.MethodGet)
+	public("/version", http.HandlerFunc(handleVersion), http.MethodGet)
+	publicAuth("/v1/auth/login", handleLogin(a), http.MethodPost)
+	publicAuth("/v1/auth/mfa/verify", handleMFAVerify(a), http.MethodPost)
+	publicAuth("/v1/auth/refresh", handleRefresh(a), http.MethodPost)
+	publicAuth("/v1/auth/password-reset/request", handlePasswordResetRequest(a), http.MethodPost)
+	publicAuth("/v1/auth/password-reset/confirm", handlePasswordResetConfirm(a), http.MethodPost)
+
+	// /metrics: METRICS_TOKEN bearer for scrapers, else ADMIN JWT.
+	api.Handle("/metrics", requireMetricsAccess(cfg.Security.MetricsToken,
+		Chain(handleMetrics(), authed, RequireRoles(adminOnly...)), handleMetrics())).Methods(http.MethodGet)
+
 	// -------------------------------------------------------------- me ---
 	route("/v1/auth/me", handleMe(a), http.MethodGet, anyRole...)
 	route("/v1/auth/password/change", handleChangePassword(a), http.MethodPost, anyRole...)
+	route("/v1/auth/logout", handleLogout(a), http.MethodPost, anyRole...)
+	route("/v1/auth/mfa/status", handleMFAStatus(a), http.MethodGet, anyRole...)
+	route("/v1/auth/mfa/setup", handleMFASetup(a), http.MethodPost, anyRole...)
+	route("/v1/auth/mfa/enable", handleMFAEnable(a), http.MethodPost, anyRole...)
+	route("/v1/auth/mfa/disable", handleMFADisable(a), http.MethodPost, anyRole...)
+
+	// ------------------------------------------------------- onboarding ---
+	bulkRoute("/v1/onboarding/schools", handleOnboardSchool(a), http.MethodPost, adminOnly...)
 
 	// ---------------------------------------------------------- schools ---
 	route("/v1/schools", handleCreateSchool(a), http.MethodPost, model.RoleAdmin)
@@ -60,12 +114,21 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}", handleUpdateSchool(a), http.MethodPut, model.RoleAdmin, model.RolePrincipal)
 	route("/v1/schools/{school_id}", handleDeleteSchool(a), http.MethodDelete, model.RoleAdmin)
 
+	// ------------------------------------------------------------- users ---
+	route("/v1/schools/{school_id}/users", handleListUsers(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}/deactivate", handleSetUserActive(a, false), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}/activate", handleSetUserActive(a, true), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}/mfa/reset", handleResetUserMFA(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}/unlock", handleUnlockUser(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}/invite", handleResendInvite(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/notifications", handleListNotifications(a), http.MethodGet, staff...)
+
 	// -------------------------------------------------------- principals ---
 	route("/v1/schools/{school_id}/principals", handleCreatePrincipal(a), http.MethodPost, model.RoleAdmin)
 
 	// ----------------------------------------------------------- parents ---
 	route("/v1/schools/{school_id}/parents", handleCreateParent(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/parents/{parent_id}/children", handleListParentChildren(a), http.MethodGet, anyRole...)
+	route("/v1/schools/{school_id}/parents/{parent_id}/children", handleListParentChildren(a), http.MethodGet, staffTeachersAndParents...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleLinkParentChild(a), http.MethodPost, staff...)
 
 	// ----------------------------------------------------------- classes ---
