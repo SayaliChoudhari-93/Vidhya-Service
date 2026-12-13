@@ -1,0 +1,170 @@
+# Architecture & Security Review — Vidhya Service
+
+**Date:** 2026-12-13 · **Scope:** the whole Go service (`src/`), SQL changelogs, configuration
+**Goal:** make the product safe to sell to many schools across Delhi on one shared platform.
+
+This document answers the ten review questions. The rules that keep these
+answers true over time are in [`docs/engineering/RULES.md`](../engineering/RULES.md),
+and the review process is in [`docs/engineering/CODE_REVIEW.md`](../engineering/CODE_REVIEW.md).
+
+---
+
+## 1. API security (all listed APIs)
+
+**State before the review.** The features worked, but the API had several
+critical holes for a multi-school product:
+
+| # | Finding | Severity | Status |
+|---|---------|----------|--------|
+| 1 | **Data from other schools could be read and changed (IDOR).** Handlers checked the `school_id` in the path, but not that the student, class, exam, fee, attendance or user IDs belonged to that school. A principal of school A could read or change school B's records by putting B's IDs under A's path. | Critical | Fixed: `own()` + `TenantRepository.BelongsToSchool`, which return 404 |
+| 2 | `GET/PUT /v1/schools/{id}` had no tenant check, so any principal could rename any school. | Critical | Fixed |
+| 3 | `/metrics` and MFA status were public. | High | Fixed: `/metrics` now needs an ADMIN token or `METRICS_TOKEN` |
+| 4 | CORS sent `*` with credentials. Browser preflights also never received CORS headers, because gorilla/mux skips middleware on 405. | High | Fixed: origin allow-list; fallback handlers now carry the security stack |
+| 5 | No rate limiting and no account lockout. Login responses differed for unknown and deactivated users, so attackers could find out which accounts exist. | High | Fixed: per-IP limiter (stricter on auth), lockout, timing-safe identical errors |
+| 6 | Deactivated users kept valid JWTs until expiry. Refresh tokens were not rotated, and reset tokens were reusable and racy. | High | Fixed: `token_version` is checked on every request, refresh tokens rotate atomically, reset tokens are single-use |
+| 7 | Teachers could mark attendance or grade exams for any class. Leave requests could be filed for anyone. | High | Fixed: teachers are limited to classes they teach; leave is filed for yourself or your child only |
+| 8 | Idempotency keys were global, so one school could replay another school's cached response. | Medium | Fixed: keys are scoped to school + user + path and hashed |
+| 9 | The seed admin password was written to the logs. JWT algorithm and issuer were not pinned. | Medium | Fixed |
+| 10 | Most handlers had no request body size limit. Request IDs could inject text into logs. | Medium | Fixed: global body limit (413), request IDs sanitised |
+| 11 | CSV bulk import and student update accepted a class ID from another school. | Medium | Fixed in `student.Service` (service-level guard) |
+| 12 | Production could start with default secrets, `*` CORS, or `sslmode=disable`. | Medium | Fixed: `config.validate()` refuses to start |
+
+**Protections now on every request:** panic recovery, request ID, security
+headers (CSP, nosniff, frame-deny, no-store, plus HSTS in production), CORS
+allow-list, body limit, rate limit, JWT check (HS256, issuer, expiry, purpose,
+plus a live user/version check), and role check. School-scoped handlers then
+apply tenant and row-level checks.
+
+## 2. Role-based access control
+
+| Role | Can do |
+|------|--------|
+| **ADMIN** | Everything, for every school (see §3) |
+| **PRINCIPAL** | Everything inside their own school: classes, subjects, teachers, students, parents, fees, attendance, exams, calendar, announcements, compliance, analytics, audit, and user administration for teachers, students and parents. Cannot create schools or principals, or manage admins, principals or their own account. |
+| **TEACHER** | Lists for their school. Marks attendance, creates exams, records marks and sets homework **only for classes they teach** (as class teacher or subject teacher). |
+| **STUDENT** | Their own profile, attendance, marks, report card, fees and consents. Timetable, homework and exams of their own class. Announcements. Can file leave for themselves. |
+| **PARENT** | The same as a student, but for each **linked child**. Can file leave for a linked child. |
+
+How it's enforced:
+- At the router, every route has an explicit role list. The approved table for
+  all 100 endpoints is frozen in `expectedRBAC`. `TestRBACPolicyMatrix`
+  fails on any change that isn't reviewed.
+- In the handlers, row-level checks use `studentScope`, `requireClassVisible`,
+  `requireTeachesClass` and `requireTeachesExam`.
+- Role changes take effect immediately, because the token's role is checked
+  against the database on each request.
+
+## 3. Admin can do everything for a school
+
+`ADMIN` is allowed on every endpoint (`TestRBACPolicyMatrix` asserts this),
+and `resolveSchoolID` lets an admin act in any school. Admin-only actions:
+- creating, listing and deleting schools
+- creating principals
+- the one-call onboarding
+- managing principals: activate/deactivate, unlock, MFA reset
+
+## 4. Can we onboard 100 schools?
+
+**Yes.** `TestOnboardHundredSchools` onboards 100 schools (each with 5
+teachers and 10 classes) through the real API and then checks that each
+school is isolated from the others.
+
+Sizing for 100 Delhi schools (about 1,500 students each, so roughly 150k
+students, 300k parents and 10k staff):
+
+| Area | Assessment | Recommendation |
+|------|------------|----------------|
+| Data model | One shared Postgres database, with `school_id` on every tenant table and indexes added in `015-security-hardening.sql` | Fine at this size |
+| Attendance | About 150k rows per school day, roughly 30M rows per year | Partition `attendance` by month or year before year 2. Keep the `(school_id, date)` indexes. |
+| API instances | Stateless; run 2 or more ECS tasks behind the ALB | Turn on `APP_TRUST_PROXY_HEADERS=true` behind the ALB |
+| Rate limiting | In memory, per instance | Add AWS WAF rate rules, or move the limiter to Redis, for a global limit |
+| Auth check per request | One primary-key lookup of the user per request | Add a short-TTL cache (Redis) if p95 latency needs it |
+| DB pool | 25 connections per instance | Use RDS Proxy as the number of instances grows |
+| Bulk import | Writes one row at a time, capped at 5,000 rows | Fine for admissions; batch it later if needed |
+| Email | Outbox plus a dispatcher in each instance; claims are atomic, so several instances are safe | Use SES SMTP or another provider with SPF/DKIM on the sending domain |
+
+## 5. One API for complete school onboarding
+
+`POST /v1/onboarding/schools` (ADMIN only, and accepts `Idempotency-Key`). In
+**one database transaction** it creates:
+- the school
+- the principal
+- the academic year
+- subjects
+- teachers
+- classes, with their class teacher and subject teachers
+- grading bands
+
+It then queues set-password invite emails. If any part fails, for example a
+duplicate school code, an unknown teacher email or an unknown subject, nothing
+is written. Request limits: 500 teachers, 300 classes, 100 subjects and 20
+grading bands. Tests: `src/web/onboarding_test.go`.
+
+## 6. Email notification service
+
+- **Transactional outbox** (`notification_outbox`). A request only queues the
+  email, so a slow mail server never slows down or fails an API call.
+- **Dispatcher** (`notify.Dispatcher`). It claims emails safely across
+  instances and retries with exponential backoff up to `MAIL_MAX_ATTEMPTS`,
+  then marks them `FAILED`. The email body is cleared once it has been sent.
+- **Senders:** `log` for local use, and `smtp` with mandatory STARTTLS
+  (port 587) or implicit TLS (port 465). Production refuses to start with
+  `log`.
+- **Templates:** invite or welcome, password reset, password changed, account
+  locked, 2FA turned on or off, and announcement (with optional email to
+  every student, parent and teacher of a class).
+- Staff can see delivery status at `GET /v1/schools/{id}/notifications`.
+  Email addresses are masked there.
+
+## 7. Two-factor sign-in
+
+- TOTP (RFC 6238; works with Google Authenticator and Microsoft
+  Authenticator). Secrets are encrypted with AES-256-GCM under
+  `MFA_ENCRYPTION_KEY`.
+- Login returns `mfaRequired` and a short-lived challenge token, which you send
+  to `/v1/auth/mfa/verify`. The challenge token cannot be used as an access
+  token.
+- `APP_MFA_REQUIRED_ROLES` (recommended: `ADMIN,PRINCIPAL`) makes 2FA
+  mandatory. Until a user enrols, their token works only for the
+  `/v1/auth/*` enrolment endpoints.
+- Turning 2FA on or off sends an email. An admin or principal can reset a
+  lost device, which also revokes that user's sessions.
+
+## 8. Test coverage
+
+| Area | Tests |
+|------|-------|
+| Every route requires authentication; frozen RBAC matrix | `router_security_test.go` |
+| Isolation between schools (about 40 attack cases); student, parent, teacher and principal row-level rules | `tenant_isolation_test.go` |
+| Login, refresh rotation, logout, deactivation revoking sessions, role change, lockout and unlock, invite, reset, full 2FA flow | `auth_http_test.go`, `services/auth/auth_service_test.go` |
+| Onboarding (complete, atomic rollback, admin-only, 100 schools) | `onboarding_test.go` |
+| Headers, CORS, HSTS, error leakage, panics, body limit, rate limits, metrics, idempotency scoping, email fan-out and dispatch | `platform_test.go`, `platform/notify/dispatcher_test.go` |
+| Happy paths of every module (academics, people, CSV import, attendance, exams and report cards, calendar, operations, fees, compliance, analytics and audit, self-service) | `features_test.go` |
+| JWT misuse, TOTP RFC vectors, encryption, password policy | `util/security_test.go` |
+| Rule checker self-test | `tools/rulecheck/main_test.go` |
+
+## 9 & 10. Rules and automated review
+
+- Rules: [`docs/engineering/RULES.md`](../engineering/RULES.md).
+- `tools/rulecheck` scans every change for these rules: unauthenticated or
+  role-less routes, missing tenant checks, SQL built from strings, secrets in
+  logs, exposed secret fields, direct DB access from handlers, disabled TLS,
+  `math/rand` in security code, committed secrets, and edited migrations.
+- CI (`.github/workflows/ci.yml`) runs build, gofmt, vet, rulecheck, tests
+  with `-race`, and govulncheck on every push and PR.
+  `.github/workflows/ai-review.yml` optionally adds a review by Claude
+  against the rules. The PR template and CODEOWNERS complete the process.
+- **To make it binding:** in GitHub, go to Settings → Branches → protect
+  `main` and require the `ci / verify` check and one review (code owners).
+
+## Remaining recommendations (not yet done)
+
+1. Put WAF or a Redis-backed rate limit in front of the ALB; turn on RDS
+   encryption, backups and PITR (see `dr-playbook.md`).
+2. Track the last used TOTP time step per user to stop a code being replayed
+   within its 30-second window.
+3. Partition `attendance` before year 2. Add a Redis cache for the
+   per-request user lookup if latency needs it.
+4. Have an external penetration test done before the first paid school, and
+   complete the DPDP 2023 notices and parental consent (see `pii-policy.md`).
+5. Set up SPF, DKIM and DMARC on the email sending domain.

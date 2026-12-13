@@ -1,0 +1,89 @@
+# Vidhya Service — Engineering Rules
+
+These are the non-negotiable rules for this codebase. Vidhya is a
+multi-school ERP: one deployment holds the data of many schools, and that
+data is mostly about **children**. A single security mistake exposes every
+school on the platform, so these rules win over deadlines.
+
+Each rule has an ID. Rules marked **[auto]** are enforced on every push and
+pull request by `go run ./tools/rulecheck` and/or the test suite
+(`go test ./...`); a failing check blocks the merge. Rules marked
+**[review]** are checked by the reviewer using
+[`CODE_REVIEW.md`](CODE_REVIEW.md).
+
+A rule may be waived only on a single line, with a reason, using
+`// rulecheck:allow <RULE-ID> <reason>`. Every waiver needs reviewer approval.
+
+---
+
+## 1. API security can never be compromised
+
+| ID | Rule | Enforcement |
+|----|------|-------------|
+| SEC-01 | Every endpoint requires a valid access token, **except** the reviewed public list: `/health`, `/version`, `/v1/auth/login`, `/v1/auth/mfa/verify`, `/v1/auth/refresh`, `/v1/auth/password-reset/request`, `/v1/auth/password-reset/confirm`. Routes are registered only through `route()` / `bulkRoute()` in `src/web/router.go`, which always apply `AuthMiddleware` + `RequireRoles`. | [auto] rulecheck + `TestEveryProtectedRouteRequiresAuthentication` |
+| SEC-02 | Every protected route declares an explicit, non-empty role list. | [auto] rulecheck + `RequireRoles` panics on an empty list |
+| SEC-03 | Tokens: HS256 only, issuer and expiry required, purpose-typed (an MFA challenge token is never an access token), and checked live against the user row (active, role, school, `token_version`) on every request. Never decode a JWT without `util.ParseAccessToken`. | [auto] `src/util/security_test.go`, `auth_http_test.go` |
+| SEC-04 | No secrets in the repository: no `.env`, keys, tokens, passwords or DB URLs with passwords. Use environment variables / a secret manager. | [auto] rulecheck |
+| SEC-05 | TLS verification is never disabled (`InsecureSkipVerify`). | [auto] rulecheck |
+| SEC-06 | Security randomness comes from `crypto/rand` only. | [auto] rulecheck |
+| SEC-07 | Credential-guessing surfaces (login, MFA verify, refresh, reset) stay behind the stricter auth rate limiter; accounts lock after repeated failures; login errors are identical for "no such user" and "wrong password". | [auto] `TestRateLimits`, `TestHTTPLockoutAndUnlock` |
+| SEC-08 | Error responses never contain stack traces, SQL, driver errors or internal messages. Return `apperrors` values; unexpected errors become a generic 500. | [auto] `TestErrorsNeverLeakInternals` · [review] |
+| SEC-09 | Production config is validated at start-up (strong JWT and MFA keys, no `*` CORS origin, DB TLS on, real SMTP, default seed password changed). Do not weaken `config.validate()`. | [review] |
+
+## 2. Role-based access control
+
+| ID | Rule | Enforcement |
+|----|------|-------------|
+| RBAC-01 | Roles: `ADMIN` (platform operator — can do everything for every school), `PRINCIPAL` (everything inside their own school except creating principals/schools), `TEACHER` (only the classes they teach), `STUDENT` (only themselves), `PARENT` (only their linked children). | [auto] `TestRBACPolicyMatrix`, `tenant_isolation_test.go` |
+| RBAC-02 | The approved role list for every endpoint is frozen in `expectedRBAC` (`src/web/router_security_test.go`). Changing who can call an endpoint means changing that table in the same PR, so the change is visible and reviewed. | [auto] `TestRBACPolicyMatrix` |
+| RBAC-03 | `ADMIN` must be allowed on every endpoint. | [auto] `TestRBACPolicyMatrix` |
+| RBAC-04 | Role checks at the router are coarse. Row-level rules live in the handler: students/parents through `studentScope` / `CanAccessStudent` / `requireClassVisible`; teachers through `requireTeachesClass` / `requireTeachesExam`. | [auto] tests · [review] |
+| RBAC-05 | Only `ADMIN` can manage `ADMIN`/`PRINCIPAL` accounts; nobody manages their own account through the admin endpoints. | [auto] `TestRowLevelAccess` |
+
+## 3. Tenant (school) isolation
+
+| ID | Rule | Enforcement |
+|----|------|-------------|
+| TEN-01 | A handler under `/v1/schools/{school_id}` gets the school only from `resolveSchoolID(r)`, which forbids non-admins from using any school but the one in their token. Never read `mux.Vars(r)["school_id"]` directly. | [auto] rulecheck |
+| TEN-02 | Every other ID taken from the path **or body** (student, class, exam, fee, user, …) is proved to belong to that school with `own(ctx, a, schoolID, ref…)` (404 if not), or is passed to a service method together with `schoolID` that scopes its query by school. | [auto] rulecheck + `TestTenantIsolation` |
+| TEN-03 | Every query on tenant data filters by `school_id` (or by a parent row that does). New tenant tables carry a `school_id` column and an index on it. | [review] |
+| TEN-04 | Cross-tenant probes return **404**, not 403, so IDs from other schools are not confirmed to exist. | [auto] `TestTenantIsolation` |
+
+## 4. Data protection (DPDP Act 2023 — children's data)
+
+| ID | Rule | Enforcement |
+|----|------|-------------|
+| DATA-01 | Secret fields (`PasswordHash`, `MFASecret`, `TokenHash`, …) are tagged `json:"-"`. Handlers return view structs, never raw models with secrets. | [auto] rulecheck |
+| DATA-02 | Passwords: bcrypt; policy in `util.ValidatePasswordPolicy`. Refresh/reset tokens are stored only as SHA-256 hashes. TOTP secrets are AES-256-GCM encrypted. | [auto] tests |
+| LOG-01 | Never log passwords, tokens, OTPs, secrets, or full email bodies. Mask emails with `notify.MaskEmail`. | [auto] rulecheck |
+| DATA-03 | Personal-data exports, consents and deletions go through the compliance service and are audited. | [review] |
+| DATA-04 | Sensitive admin actions (user (de)activation, MFA reset, unlock, onboarding, role changes) write an audit record. | [review] |
+
+## 5. Code structure
+
+| ID | Rule | Enforcement |
+|----|------|-------------|
+| LAY-01 | Layering: `web` (HTTP, auth, scoping) → `services` (business rules) → `repository` (SQL). Handlers do not use gorm directly. | [auto] rulecheck |
+| SQL-01 | SQL is parameterised (`?` placeholders). Never build SQL with `+` or `fmt.Sprintf`. | [auto] rulecheck |
+| DB-01 | Liquibase changelogs in `sql/changelogs/` are append-only. Never edit or delete an applied file; add `NNN-description.sql`. | [auto] rulecheck `-base` (CI) |
+| DB-02 | Multi-row writes that must succeed together run in one transaction (see `onboarding.Service`). | [review] |
+| API-01 | Request bodies are decoded with `util.DecodeJSON` (size-limited); list endpoints are paginated; bulk endpoints are capped and accept `Idempotency-Key`. | [review] |
+| API-02 | Every API change updates `docs/api/openapi.yaml` and the Postman collection. | [review] |
+| NOTIF-01 | Emails are only sent through the transactional outbox (`notify.Outbox`), never inline from a request. | [review] |
+
+## 6. Tests
+
+| ID | Rule | Enforcement |
+|----|------|-------------|
+| TEST-01 | Every new endpoint ships with: an authorised happy-path test, a wrong-role test, and a cross-school test. New routes automatically fail `TestRBACPolicyMatrix` until added to `expectedRBAC`. | [auto] + [review] |
+| TEST-02 | Every bug fix ships with a test that fails without the fix. | [review] |
+| TEST-03 | `go vet`, `gofmt`, `go test ./...`, `govulncheck` and `rulecheck` pass before merge. | [auto] CI |
+
+---
+
+### Running the checks locally
+
+```bash
+make check          # fmt + vet + test + rulecheck
+make rulecheck      # rules only
+```

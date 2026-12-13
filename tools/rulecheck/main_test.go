@@ -1,0 +1,89 @@
+package main
+
+import (
+	"go/token"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, root, rel, content string) {
+	t.Helper()
+	p := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestDetectsViolations feeds the checker a tiny repository that breaks
+// each rule once and asserts every rule fires.
+func TestDetectsViolations(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "src/web/router.go", `package web
+func NewRouter() {
+	public("/v1/debug/users", handleDebug(a), http.MethodGet)
+	route("/v1/schools/{school_id}/students/{student_id}", handleGetStudent(a), http.MethodGet, anyRole...)
+	api.HandleFunc("/v1/sneaky", handleDebug(a))
+	x := RequireRoles()
+}
+`)
+	write(t, root, "src/web/handlers_student.go", `package web
+func handleGetStudent(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := mux.Vars(r)["student_id"]
+		a.DB.Raw("select * from students where id = '" + id + "'")
+		logger.Infof("login for %s with %s", email, password)
+	}
+}
+func handleDebug(a *app.App) http.HandlerFunc { return nil }
+`)
+	write(t, root, "src/model/user.go", `package model
+type User struct {
+	PasswordHash string `+"`json:\"passwordHash\"`"+`
+}
+`)
+	write(t, root, "src/util/tls.go", `package util
+import "math/rand"
+var c = tls.Config{InsecureSkipVerify: true}
+`)
+	write(t, root, "src/web/waived.go", `package web
+func f() { db.Where(fmt.Sprintf("x = %d", 1)) } // rulecheck:allow SQL-01 constant format, no user input
+`)
+
+	c := &checker{root: root, fset: token.NewFileSet(), lines: map[string][]string{}}
+	c.checkRouter()
+	for _, f := range c.goFiles() {
+		c.checkGoFile(f)
+	}
+	c.checkHandlersScoping()
+
+	got := map[string]int{}
+	for _, f := range c.findings {
+		got[f.Rule]++
+		if strings.HasSuffix(f.File, "waived.go") {
+			t.Errorf("waiver ignored: %s", f)
+		}
+	}
+	for _, rule := range []string{"SEC-01", "SEC-02", "TEN-01", "TEN-02", "SQL-01", "LOG-01", "LAY-01", "DATA-01", "SEC-05", "SEC-06"} {
+		if got[rule] == 0 {
+			t.Errorf("rule %s did not fire; findings: %v", rule, c.findings)
+		}
+	}
+}
+
+// TestCurrentTreeIsClean keeps the real repository compliant.
+func TestCurrentTreeIsClean(t *testing.T) {
+	c := &checker{root: "../..", fset: token.NewFileSet(), lines: map[string][]string{}}
+	c.checkRouter()
+	for _, f := range c.goFiles() {
+		c.checkGoFile(f)
+	}
+	c.checkHandlersScoping()
+	for _, f := range c.findings {
+		t.Error(f)
+	}
+}

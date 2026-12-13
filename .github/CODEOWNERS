@@ -1,0 +1,12 @@
+# Security-sensitive paths need a review from a security owner.
+# Replace with your team handle (e.g. @your-org/security) as the team grows.
+/src/web/router.go            @SayaliChoudhari-93
+/src/web/middleware*.go       @SayaliChoudhari-93
+/src/web/scope.go             @SayaliChoudhari-93
+/src/web/access.go            @SayaliChoudhari-93
+/src/util/jwt.go              @SayaliChoudhari-93
+/src/services/auth/           @SayaliChoudhari-93
+/src/config/                  @SayaliChoudhari-93
+/sql/changelogs/              @SayaliChoudhari-93
+/docs/engineering/            @SayaliChoudhari-93
+/tools/rulecheck/             @SayaliChoudhari-93

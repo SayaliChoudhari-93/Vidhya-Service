@@ -1,4 +1,4 @@
-.PHONY: build run test vet fmt local-up local-down local-logs migrate local-reset seed
+.PHONY: build run test vet fmt rulecheck check local-up local-down local-logs migrate local-reset seed
 
 BINARY := bin/vidhya-service
 
@@ -26,6 +26,17 @@ fmt:
 
 ## go test ./...
 test:
+	$(GO_CMD) test ./...
+
+## Scan the code against docs/engineering/RULES.md.
+rulecheck:
+	$(GO_CMD) run ./tools/rulecheck
+
+## Everything CI runs (except govulncheck): fmt, vet, rulecheck, tests.
+check:
+	@test -z "$$(gofmt -l src tools)" || (gofmt -l src tools; echo "run gofmt -w"; exit 1)
+	$(GO_CMD) vet ./...
+	$(GO_CMD) run ./tools/rulecheck
 	$(GO_CMD) test ./...
 
 ## Start local Postgres + Redis (Kafka stays off; see docker-compose --profile kafka).
