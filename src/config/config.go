@@ -8,6 +8,7 @@ package config
 
 import (
 	"fmt"
+	"net/mail"
 	"os"
 	"strconv"
 	"strings"
@@ -38,6 +39,7 @@ type SecurityConfig struct {
 	MFAEncryptionKey string
 	// MFARequiredRoles forces these roles to enrol in two-factor sign-in
 	// before they can use any API other than /auth/me and /auth/mfa/*.
+	// Defaults to MandatoryMFARoles; production cannot drop any of them.
 	MFARequiredRoles []string
 	// MaxFailedLogins locks an account after this many consecutive bad
 	// passwords; LockoutDuration is how long the lock lasts.
@@ -63,7 +65,10 @@ type MailConfig struct {
 	SMTPPort     int
 	SMTPUsername string
 	SMTPPassword string
-	From         string
+	// From is the sender of every email, e.g.
+	// "Vidhya School ERP <no-reply@mail.yourschoolerp.in>". Its domain must
+	// have SPF, DKIM and DMARC set up (docs/operations/email-domain.md).
+	From string
 	// DispatchInterval is how often the outbox dispatcher polls for mail.
 	DispatchInterval time.Duration
 	MaxAttempts      int
@@ -206,7 +211,7 @@ func Read() (*Configuration, error) {
 		},
 		Security: SecurityConfig{
 			MFAEncryptionKey:       getEnv("MFA_ENCRYPTION_KEY", ""),
-			MFARequiredRoles:       getEnvList("APP_MFA_REQUIRED_ROLES", nil),
+			MFARequiredRoles:       mfaRoles(os.Getenv("APP_MFA_REQUIRED_ROLES")),
 			MaxFailedLogins:        getEnvInt("AUTH_MAX_FAILED_LOGINS", 5),
 			LockoutDuration:        getEnvDuration("AUTH_LOCKOUT_DURATION", 15*time.Minute),
 			AuthRateLimitPerMinute: getEnvInt("AUTH_RATE_LIMIT_PER_MINUTE", 20),
@@ -244,6 +249,62 @@ const defaultJWTSecret = "please-change-this-secret-in-every-environment"
 // defaultSeedPassword is the local-only seed admin password (meets policy).
 const defaultSeedPassword = "Vidhya@Local1"
 
+// MandatoryMFARoles must use two-factor sign-in. This is the default for
+// APP_MFA_REQUIRED_ROLES, and production refuses to start if any of them is
+// left out. STUDENT and PARENT may be added; they can always opt in.
+var MandatoryMFARoles = []string{"ADMIN", "PRINCIPAL", "TEACHER"}
+
+var knownRoles = map[string]bool{"ADMIN": true, "PRINCIPAL": true, "TEACHER": true, "STUDENT": true, "PARENT": true}
+
+// mfaRoles parses APP_MFA_REQUIRED_ROLES. Unset means MandatoryMFARoles;
+// "none" switches mandatory MFA off (accepted only in local/test).
+func mfaRoles(v string) []string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return append([]string(nil), MandatoryMFARoles...)
+	}
+	if strings.EqualFold(v, "none") {
+		return []string{}
+	}
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.ToUpper(strings.TrimSpace(p)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// reservedMailDomains can never deliver real mail.
+var reservedMailDomains = []string{"localhost", ".local", ".localhost", ".test", ".example", ".invalid", "example.com", "example.org", "example.net"}
+
+// FromAddress returns the bare sender address of MAIL_FROM.
+func (m MailConfig) FromAddress() (*mail.Address, error) {
+	a, err := mail.ParseAddress(m.From)
+	if err != nil {
+		return nil, fmt.Errorf("MAIL_FROM %q is not a valid email address: %w", m.From, err)
+	}
+	return a, nil
+}
+
+// FromDomain returns the domain emails are sent from (the part after @).
+func (m MailConfig) FromDomain() string {
+	a, err := m.FromAddress()
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(a.Address[strings.LastIndex(a.Address, "@")+1:])
+}
+
+func isReservedDomain(d string) bool {
+	for _, r := range reservedMailDomains {
+		if d == strings.TrimPrefix(r, ".") || (strings.HasPrefix(r, ".") && strings.HasSuffix(d, r)) || d == r {
+			return true
+		}
+	}
+	return !strings.Contains(d, ".")
+}
+
 func (c *Configuration) validate() error {
 	if c.Database.Host == "" {
 		return fmt.Errorf("DB_HOST is required")
@@ -256,6 +317,14 @@ func (c *Configuration) validate() error {
 	}
 	if c.Mail.Driver != "log" && c.Mail.Driver != "smtp" {
 		return fmt.Errorf("MAIL_DRIVER must be 'log' or 'smtp'")
+	}
+	if _, err := c.Mail.FromAddress(); err != nil {
+		return err
+	}
+	for _, r := range c.Security.MFARequiredRoles {
+		if !knownRoles[r] {
+			return fmt.Errorf("APP_MFA_REQUIRED_ROLES: unknown role %q (use ADMIN, PRINCIPAL, TEACHER, STUDENT, PARENT or 'none')", r)
+		}
 	}
 	if !c.IsProduction() {
 		return nil
@@ -285,6 +354,20 @@ func (c *Configuration) validate() error {
 	}
 	if c.Mail.Driver != "smtp" || c.Mail.SMTPHost == "" {
 		problems = append(problems, "MAIL_DRIVER=smtp and SMTP_HOST are required so users receive invites and resets")
+	}
+	if os.Getenv("MAIL_FROM") == "" {
+		problems = append(problems, "MAIL_FROM must be set to your sending address, e.g. \"Vidhya <no-reply@mail.yourdomain.in>\"")
+	} else if d := c.Mail.FromDomain(); isReservedDomain(d) {
+		problems = append(problems, fmt.Sprintf("MAIL_FROM domain %q cannot deliver real email; use a domain you own with SPF/DKIM/DMARC", d))
+	}
+	required := map[string]bool{}
+	for _, r := range c.Security.MFARequiredRoles {
+		required[r] = true
+	}
+	for _, r := range MandatoryMFARoles {
+		if !required[r] {
+			problems = append(problems, fmt.Sprintf("APP_MFA_REQUIRED_ROLES must include %s (two-factor sign-in is mandatory for %s)", r, strings.Join(MandatoryMFARoles, ", ")))
+		}
 	}
 	if c.JWT.AccessTokenDuration > 2*time.Hour {
 		problems = append(problems, "JWT_ACCESS_TOKEN_DURATION must be 2h or less")
