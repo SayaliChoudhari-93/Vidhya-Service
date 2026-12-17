@@ -395,9 +395,9 @@ func handleDayBook(a *app.App) http.HandlerFunc {
 	}
 }
 
-// handleGetReceipt serves a payment's receipt to staff, accountants,
-// teachers and the student or a linked parent.
-func handleGetReceipt(a *app.App) http.HandlerFunc {
+// handleGetReceipt serves a payment's receipt (JSON, or PDF when asPDF) to
+// staff, accountants, teachers and the student or a linked parent.
+func handleGetReceipt(a *app.App, asPDF bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)
 		if err != nil {
@@ -417,6 +417,13 @@ func handleGetReceipt(a *app.App) http.HandlerFunc {
 		rc, err := a.FeesService.Receipt(r.Context(), schoolID, p.ID)
 		if err != nil {
 			util.WriteError(w, r, err)
+			return
+		}
+		if asPDF {
+			w.Header().Set("Content-Type", "application/pdf")
+			w.Header().Set("Content-Disposition", `inline; filename="receipt.pdf"`)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(fees.ReceiptPDF(rc))
 			return
 		}
 		util.WriteOK(w, rc)

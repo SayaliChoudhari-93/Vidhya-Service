@@ -212,7 +212,7 @@ func handleGetMarksheet(a *app.App) http.HandlerFunc {
 			return
 		}
 
-		marksheet, err := a.ExamService.Marksheet(r.Context(), studentID)
+		marksheet, err := a.ExamService.Marksheet(r.Context(), studentID, publishedOnly(r))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return

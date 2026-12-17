@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -118,9 +119,14 @@ func (r *ExamRepository) ListResultsForExam(ctx context.Context, examID string) 
 
 // ListResultsForStudent lists every exam result recorded for a student,
 // joined with exam/subject metadata, to build a consolidated marksheet.
-func (r *ExamRepository) ListResultsForStudent(ctx context.Context, studentID string) ([]model.MarksheetEntry, error) {
+// With publishedOnly, results of exams not yet published are left out.
+func (r *ExamRepository) ListResultsForStudent(ctx context.Context, studentID string, publishedOnly bool) ([]model.MarksheetEntry, error) {
 	var rows []model.MarksheetEntry
-	err := r.db.WithContext(ctx).
+	q := r.db.WithContext(ctx)
+	if publishedOnly {
+		q = q.Where("e.published_at IS NOT NULL")
+	}
+	err := q.
 		Table("exam_results er").
 		Select(`e.id as exam_id, e.name as exam_name, e.subject_id, sub.name as subject_name,
 				e.exam_type, e.exam_date, e.max_marks, er.marks_obtained, er.grade`).
@@ -195,6 +201,85 @@ func (r *ExamRepository) SaveResult(ctx context.Context, res *model.ExamResult) 
 func (r *ExamRepository) DeleteResult(ctx context.Context, id string) error {
 	if err := r.db.WithContext(ctx).Delete(&model.ExamResult{}, "id = ?", id).Error; err != nil {
 		return fmt.Errorf("ExamRepository.DeleteResult: %w", err)
+	}
+	return nil
+}
+
+// GetRemark loads a student's report-card remark for an academic year.
+func (r *ExamRepository) GetRemark(ctx context.Context, schoolID, studentID, yearID string) (*model.ReportCardRemark, error) {
+	var m model.ReportCardRemark
+	if err := r.db.WithContext(ctx).Where("school_id = ? AND student_user_id = ? AND academic_year_id = ?", schoolID, studentID, yearID).
+		First(&m).Error; err != nil {
+		return nil, fmt.Errorf("ExamRepository.GetRemark: %w", err)
+	}
+	return &m, nil
+}
+
+// SaveRemark creates or updates a remark.
+func (r *ExamRepository) SaveRemark(ctx context.Context, m *model.ReportCardRemark) error {
+	if err := r.db.WithContext(ctx).Save(m).Error; err != nil {
+		return fmt.Errorf("ExamRepository.SaveRemark: %w", err)
+	}
+	return nil
+}
+
+// ReportCardHeader is what a report card shows about the school, year and
+// student.
+type ReportCardHeader struct {
+	SchoolName    string
+	SchoolAddress string
+	Year          *model.AcademicYear
+	Student       StudentInfo
+}
+
+// ReportCardHeaderOf loads the header. yearID empty means the school's
+// current year, or the year containing today; Year stays nil if none.
+func (r *ExamRepository) ReportCardHeaderOf(ctx context.Context, schoolID, studentID, yearID string, today time.Time) (*ReportCardHeader, error) {
+	db := r.db.WithContext(ctx)
+	var sch model.School
+	if err := db.Where("id = ?", schoolID).First(&sch).Error; err != nil {
+		return nil, fmt.Errorf("ExamRepository.ReportCardHeaderOf: school: %w", err)
+	}
+	h := &ReportCardHeader{SchoolName: sch.Name, SchoolAddress: sch.Address}
+	var y model.AcademicYear
+	q := db.Where("school_id = ?", schoolID)
+	if yearID != "" {
+		q = q.Where("id = ?", yearID)
+	} else {
+		q = q.Where("is_current = ? OR (start_date <= ? AND end_date >= ?)", true, today, today).Order("is_current DESC, start_date DESC")
+	}
+	switch err := q.First(&y).Error; {
+	case err == nil:
+		h.Year = &y
+	case !errors.Is(err, gorm.ErrRecordNotFound) || yearID != "":
+		return nil, fmt.Errorf("ExamRepository.ReportCardHeaderOf: year: %w", err)
+	}
+	info, err := NewFeeRepository(r.db).StudentsInfo(ctx, schoolID, []string{studentID})
+	if err != nil {
+		return nil, err
+	}
+	h.Student = info[studentID]
+	h.Student.UserID = studentID
+	return h, nil
+}
+
+// AttendanceDays returns days marked and days present (half days count as
+// half) for a student between two dates, from daily attendance.
+func (r *ExamRepository) AttendanceDays(ctx context.Context, schoolID, studentID string, from, to time.Time) (marked, present float64, err error) {
+	counts, err := NewMeRepository(r.db).AttendanceCounts(ctx, schoolID, []string{studentID}, from, to)
+	if err != nil {
+		return 0, 0, err
+	}
+	c := counts[studentID]
+	return c[0], c[1], nil
+}
+
+// SetPublished records whether an exam's results are published.
+func (r *ExamRepository) SetPublished(ctx context.Context, examID string, at *time.Time, by *string) error {
+	if err := r.db.WithContext(ctx).Model(&model.Exam{}).Where("id = ?", examID).Updates(map[string]interface{}{
+		"published_at": at, "published_by": by, "updated_at": time.Now(),
+	}).Error; err != nil {
+		return fmt.Errorf("ExamRepository.SetPublished: %w", err)
 	}
 	return nil
 }

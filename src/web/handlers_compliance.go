@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"net/http"
 
 	"vidhya-service/src/app"
@@ -9,6 +8,7 @@ import (
 	"vidhya-service/src/platform/metrics"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/compliance"
+	"vidhya-service/src/services/exam"
 	"vidhya-service/src/util"
 )
 
@@ -79,7 +79,7 @@ func handleExportMarksCSV(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		csv, err := a.ComplianceService.ExportMarksCSV(r.Context(), studentID)
+		csv, err := a.ComplianceService.ExportMarksCSV(r.Context(), studentID, publishedOnly(r))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -145,37 +145,48 @@ func handleUpsertRetentionPolicy(a *app.App) http.HandlerFunc {
 
 func handleGetMarksheetPDF(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, studentID, err := studentScope(r, a)
+		schoolID, studentID, err := studentScope(r, a)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
-		marksheet, err := a.ExamService.Marksheet(r.Context(), studentID)
-		if err != nil {
-			util.WriteError(w, r, err)
+		rc, ok := reportCard(w, r, a, schoolID, studentID)
+		if !ok {
 			return
 		}
 		metrics.Global().IncMarksheet()
-		body := fmt.Sprintf("%%PDF-1.1\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\nMarksheet for student %s entries=%d\n",
-			studentID, len(marksheet.Entries))
 		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", `inline; filename="report-card.pdf"`)
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(body))
+		_, _ = w.Write(exam.ReportCardPDF(rc))
 	}
 }
 
 func handleGetMarksheetReport(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, studentID, err := studentScope(r, a)
+		schoolID, studentID, err := studentScope(r, a)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
-		marksheet, err := a.ExamService.Marksheet(r.Context(), studentID)
-		if err != nil {
-			util.WriteError(w, r, err)
-			return
+		if rc, ok := reportCard(w, r, a, schoolID, studentID); ok {
+			util.WriteOK(w, rc)
 		}
-		util.WriteOK(w, marksheet)
 	}
+}
+
+// reportCard loads a student's report card for ?academicYearId= (default:
+// the current year), writing any error. The caller has run studentScope.
+func reportCard(w http.ResponseWriter, r *http.Request, a *app.App, schoolID, studentID string) (*exam.ReportCard, bool) {
+	yearID, err := yearParam(r, a, schoolID, false)
+	if err != nil {
+		util.WriteError(w, r, err)
+		return nil, false
+	}
+	rc, err := a.ExamService.ReportCard(r.Context(), schoolID, studentID, yearID, publishedOnly(r))
+	if err != nil {
+		util.WriteError(w, r, err)
+		return nil, false
+	}
+	return rc, true
 }

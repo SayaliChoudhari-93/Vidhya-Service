@@ -44,7 +44,7 @@ func AllModels() []interface{} {
 		&model.GradingBand{}, &model.ClassPromotion{}, &model.NotificationOutbox{}, &model.FeeItem{},
 		&model.StudentFee{}, &model.ConsentRecord{}, &model.DataRetentionPolicy{}, &model.MFARecoveryCode{},
 		&model.FeePolicy{}, &model.FeePlan{}, &model.FeePlanClass{}, &model.FeeConcessionType{},
-		&model.StudentConcession{}, &model.FeePayment{}, &model.PaymentAllocation{}, &model.ReceiptCounter{},
+		&model.StudentConcession{}, &model.FeePayment{}, &model.PaymentAllocation{}, &model.ReceiptCounter{}, &model.ReportCardRemark{},
 	}
 }
 

@@ -86,7 +86,7 @@ Verify the schema landed:
 ```bash
 docker exec vidhya_postgres psql -U appuser -d vidhyadb -c '\dt'
 # schools, users, classes, subjects, students, teachers, attendance, exams,
-# exam_results, fee_items, audit_logs, mfa_recovery_codes, ... (39 app tables)
+# exam_results, fee_items, audit_logs, mfa_recovery_codes, ... (40 app tables)
 # plus databasechangelog and databasechangeloglock
 ```
 
@@ -397,6 +397,12 @@ The enforced table is `expectedRBAC` in
 
 #### Exams and marks
 
+Marks stay hidden from students and parents until the principal
+**publishes** the exam; published marks are frozen (no entry, correction or
+deletion) until it is unpublished, and both actions are audited. The report
+card groups marks by subject for an academic year, with totals, grades,
+attendance and the class teacher's remark, and is also served as a PDF.
+
 | Method | Path | Roles | What it does |
 |---|---|---|---|
 | GET | `…/classes/{class_id}/exams` | any | Exams of a class |
@@ -409,14 +415,17 @@ The enforced table is `expectedRBAC` in
 | POST | `…/exams/{exam_id}/results/bulk` | staff, teachers | Record marks for many students |
 | PUT | `…/exams/{exam_id}/results/{result_id}` | staff, teachers | Correct a result |
 | DELETE | `…/exams/{exam_id}/results/{result_id}` | staff, teachers | Delete a result |
+| POST | `…/exams/{exam_id}/publish` | staff | Show results to students and parents (freezes them) |
+| POST | `…/exams/{exam_id}/unpublish` | staff | Hide results again to correct them |
+| PUT | `…/students/{student_id}/remarks?academicYearId=` | staff, the student's teachers | Report-card remark |
 | GET | `…/grading-bands` | staff, teachers | Grading bands |
 | POST | `…/grading-bands` | staff | Add a grading band |
 | PUT | `…/grading-bands/{band_id}` | staff | Update a grading band |
 | DELETE | `…/grading-bands/{band_id}` | staff | Delete a grading band |
-| GET | `…/students/{student_id}/marks/export.csv` | any | Download marks as CSV |
-| GET | `…/students/{student_id}/marksheet` | any | A student's marks across all exams |
-| GET | `…/students/{student_id}/marksheet/pdf` | any | Download the report card as PDF |
-| GET | `…/students/{student_id}/marksheet/report` | any | Marksheet with totals (report card data) |
+| GET | `…/students/{student_id}/marks/export.csv` | any (own) | Download marks as CSV |
+| GET | `…/students/{student_id}/marksheet` | any (own) | A student's marks across all exams |
+| GET | `…/students/{student_id}/marksheet/report?academicYearId=` | any (own) | Report card |
+| GET | `…/students/{student_id}/marksheet/pdf?academicYearId=` | any (own) | Report card as PDF |
 
 #### Calendar
 
@@ -499,6 +508,7 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | POST | `…/student-fees/{student_fee_id}/payments` | staff, accountant | Pay one fee row (older form) |
 | GET | `…/payments?from=&to=&mode=&collectedBy=` | staff, accountant | Day book with totals by mode |
 | GET | `…/payments/{payment_id}/receipt` | any (own) | Receipt, with the amount in words |
+| GET | `…/payments/{payment_id}/receipt.pdf` | any (own) | Printable receipt (PDF) |
 | POST | `…/payments/{payment_id}/reverse` | staff | Reverse a payment (bounced cheque) |
 | POST | `…/student-fees/{student_fee_id}/waive` | staff | Waive a fee or only its late fee |
 | POST | `…/fees/late-fees/apply?asOf=` | staff | Update late fees (run daily) |

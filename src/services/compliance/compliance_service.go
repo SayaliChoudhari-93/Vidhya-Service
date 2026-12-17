@@ -122,9 +122,10 @@ func (s *Service) ExportAttendanceCSV(ctx context.Context, studentUserID string)
 	return b.String(), nil
 }
 
-// ExportMarksCSV returns exam results as CSV text for a student.
-func (s *Service) ExportMarksCSV(ctx context.Context, studentUserID string) (string, error) {
-	results, err := s.examRepo.ListResultsForStudent(ctx, studentUserID)
+// ExportMarksCSV returns exam results as CSV text for a student; with
+// publishedOnly, only results of published exams.
+func (s *Service) ExportMarksCSV(ctx context.Context, studentUserID string, publishedOnly bool) (string, error) {
+	results, err := s.examRepo.ListResultsForStudent(ctx, studentUserID, publishedOnly)
 	if err != nil {
 		return "", fmt.Errorf("compliance.ExportMarksCSV: %w", err)
 	}
@@ -134,7 +135,7 @@ func (s *Service) ExportMarksCSV(ctx context.Context, studentUserID string) (str
 	for _, res := range results {
 		_ = w.Write([]string{
 			res.ExamID,
-			res.ExamName,
+			csvSafe(res.ExamName),
 			fmt.Sprintf("%.2f", res.MarksObtained),
 			res.Grade,
 			fmt.Sprintf("%.2f", res.MaxMarks),
@@ -184,4 +185,13 @@ func (s *Service) GetRetentionPolicy(ctx context.Context, schoolID string) (*mod
 func (s *Service) UpsertRetentionPolicy(ctx context.Context, p *model.DataRetentionPolicy) error {
 	p.UpdatedAt = time.Now()
 	return s.pilotRepo.UpsertRetentionPolicy(ctx, p)
+}
+
+// csvSafe stops spreadsheet programs from running a cell typed by a user as
+// a formula (CSV injection): such cells get a leading apostrophe.
+func csvSafe(v string) string {
+	if v != "" && strings.ContainsRune("=+-@\t\r", rune(v[0])) {
+		return "'" + v
+	}
+	return v
 }

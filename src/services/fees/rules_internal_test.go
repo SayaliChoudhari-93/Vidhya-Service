@@ -1,6 +1,7 @@
 package fees
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -140,4 +141,27 @@ func TestPolicyValidation(t *testing.T) {
 		_, err := r.validate()
 		require.Error(t, err, name)
 	}
+}
+
+func TestMoney(t *testing.T) {
+	for v, want := range map[float64]string{0: "0.00", 5: "5.00", 999.5: "999.50", 1000: "1,000.00", 12345.67: "12,345.67",
+		123456: "1,23,456.00", 1234567.5: "12,34,567.50", 123456789: "12,34,56,789.00", -1500: "-1,500.00"} {
+		require.Equal(t, want, Money(v), "%v", v)
+	}
+}
+
+func TestReceiptPDF(t *testing.T) {
+	rc := &Receipt{ReceiptNo: "RCPT-000042", Status: "SUCCESS", SchoolName: "Green Valley (Senior) School", SchoolAddress: "Dwarka, New Delhi",
+		PaidOn: "2026-05-01", Lines: []ReceiptLine{{FeeItem: "Tuition", Period: "Q1", Amount: 3000}, {FeeItem: "Transport", Period: "2026-04", Amount: 1500.5}},
+		Total: 4500.5, AmountInWords: AmountInWords(450050), Mode: "UPI", Reference: "UPI-123", CollectedBy: "Ravi Kumar"}
+	rc.Student.FirstName, rc.Student.LastName, rc.Student.AdmissionNumber, rc.Student.ClassName = "Asha", "Verma", "ADM-1", "10-A"
+	b := string(ReceiptPDF(rc))
+	require.True(t, strings.HasPrefix(b, "%PDF-1.4"))
+	for _, want := range []string{"(Green Valley \\(Senior\\) School)", "(No. RCPT-000042)", "(Asha Verma)", "(3,000.00)", "(1,500.50)",
+		"(4,500.50)", "Four Thousand Five Hundred and Fifty Paise Only", "(Paid by: UPI  \\(ref. UPI-123\\))", "(Received by: Ravi Kumar)"} {
+		require.Contains(t, b, want)
+	}
+	require.NotContains(t, b, "REVERSED")
+	rc.Status, rc.ReversalReason = "REVERSED", "cheque bounced"
+	require.Contains(t, string(ReceiptPDF(rc)), "REVERSED - THIS RECEIPT IS NOT VALID")
 }

@@ -33,7 +33,7 @@ type UpdateResultRequest struct {
 // UpdateExam changes an exam. If maxMarks changes, every recorded result is
 // re-graded; maxMarks cannot go below marks already recorded.
 func (s *Service) UpdateExam(ctx context.Context, schoolID, id string, req UpdateExamRequest) (*model.Exam, error) {
-	exam, err := s.GetExam(ctx, schoolID, id)
+	exam, err := s.editableExam(ctx, schoolID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func (s *Service) UpdateExam(ctx context.Context, schoolID, id string, req Updat
 
 // resultInSchool loads a result, proving its exam belongs to schoolID.
 func (s *Service) resultInSchool(ctx context.Context, schoolID, examID, resultID string) (*model.Exam, *model.ExamResult, error) {
-	exam, err := s.GetExam(ctx, schoolID, examID)
+	exam, err := s.editableExam(ctx, schoolID, examID)
 	if err != nil {
 		return nil, nil, err
 	}
