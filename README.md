@@ -244,7 +244,7 @@ self/parent checks inside the handler where noted).
 | POST | `/v1/auth/password-reset/request` | public | queues reset notification |
 | POST | `/v1/auth/password-reset/confirm` | public | `token` + `newPassword` |
 | POST | `/v1/auth/password/change` | anyRole | current + new password |
-| GET | `/v1/auth/mfa/status` | anyRole | stub `{enabled:false}` until MFA wired |
+| GET | `/v1/auth/mfa/status` | anyRole | Whether 2FA is on and whether it is required for the caller |
 | GET | `/v1/auth/me` | anyRole | current authenticated user |
 | GET | `/metrics` | public | in-process request/login counters (JSON) |
 
@@ -371,7 +371,7 @@ continues — **the service always runs on Postgres alone**.
 |----------|---------|-------|
 | `APP_ENV` | `local` | Anything except `local`/`test` enables strict start-up validation and HSTS |
 | `MFA_ENCRYPTION_KEY` | dev value | ≥ 32 chars, ≠ `JWT_SECRET`; required in production |
-| `APP_MFA_REQUIRED_ROLES` | (none) | e.g. `ADMIN,PRINCIPAL` – forces 2FA enrolment |
+| `APP_MFA_REQUIRED_ROLES` | `ADMIN,PRINCIPAL,TEACHER` | Roles that must use 2FA. Production refuses to drop any of the three; `none` is allowed only locally |
 | `AUTH_MAX_FAILED_LOGINS` / `AUTH_LOCKOUT_DURATION` | `5` / `15m` | Account lockout |
 | `AUTH_RATE_LIMIT_PER_MINUTE` / `APP_RATE_LIMIT_PER_MINUTE` | `20` / `300` | Per client IP, per instance |
 | `APP_TRUST_PROXY_HEADERS` | `false` | Set `true` only behind the ALB |
@@ -379,7 +379,8 @@ continues — **the service always runs on Postgres alone**.
 | `APP_PUBLIC_URL` | – | Web app base URL for email links |
 | `METRICS_TOKEN` | – | Bearer token for `/metrics` scrapers |
 | `MAIL_DRIVER` | `log` | `smtp` required in production |
-| `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | – | STARTTLS on 587, implicit TLS on 465 |
+| `MAIL_FROM` | dev value | Sender of every email, e.g. `Vidhya <no-reply@mail.yourdomain.in>`. Required in production, on a domain with SPF/DKIM/DMARC – see [docs/operations/email-domain.md](docs/operations/email-domain.md) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | – | STARTTLS on 587, implicit TLS on 465 |
 
 ## 7. Local troubleshooting
 

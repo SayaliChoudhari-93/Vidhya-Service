@@ -6,10 +6,7 @@ Every change to `main` goes through a pull request. Two layers review it:
    `gofmt`, `go vet`, the full test suite (including the RBAC matrix and
    tenant-isolation tests), `govulncheck`, and `tools/rulecheck`, which
    scans the code against [`RULES.md`](RULES.md). Any failure blocks the merge.
-2. **Rule-based review** (`.github/workflows/ai-review.yml`, optional): if
-   the repository has the `ANTHROPIC_API_KEY` secret, Claude reviews the
-   diff against `RULES.md` and this checklist and comments on the PR.
-3. **Human review** with this checklist. The reviewer ticks every
+2. **Human review** with this checklist. The reviewer ticks every
    applicable box in the PR template.
 
 A PR that touches `src/web/router.go`, `src/web/middleware*.go`,

@@ -1,0 +1,102 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+// prodEnv is a production configuration that passes validation; tests
+// override one variable at a time.
+func prodEnv(t *testing.T) {
+	t.Helper()
+	for k, v := range map[string]string{
+		"APP_ENV":                    "production",
+		"DB_HOST":                    "db.internal",
+		"DB_SSLMODE":                 "require",
+		"JWT_SECRET":                 "prod-jwt-secret-0123456789abcdefghijklmnop",
+		"MFA_ENCRYPTION_KEY":         "prod-mfa-key-0123456789abcdefghijklmnopqrs",
+		"APP_SERVER_ALLOWED_ORIGINS": "https://app.vidhya.in",
+		"SEED_ADMIN_ENABLED":         "false",
+		"MAIL_DRIVER":                "smtp",
+		"SMTP_HOST":                  "email-smtp.ap-south-1.amazonaws.com",
+		"MAIL_FROM":                  "Vidhya School ERP <no-reply@mail.vidhya.in>",
+		"APP_MFA_REQUIRED_ROLES":     "",
+	} {
+		t.Setenv(k, v)
+	}
+}
+
+func TestProductionBaselineIsValid(t *testing.T) {
+	prodEnv(t)
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Mail.FromDomain(); got != "mail.vidhya.in" {
+		t.Fatalf("FromDomain = %q", got)
+	}
+}
+
+func TestMFAMandatoryForAdminPrincipalTeacherByDefault(t *testing.T) {
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("APP_MFA_REQUIRED_ROLES", "")
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(cfg.Security.MFARequiredRoles, ",") != "ADMIN,PRINCIPAL,TEACHER" {
+		t.Fatalf("default MFA roles = %v", cfg.Security.MFARequiredRoles)
+	}
+}
+
+func TestMFARolesParsing(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                                  "ADMIN,PRINCIPAL,TEACHER",
+		"none":                              "",
+		" admin , principal,teacher,PARENT": "ADMIN,PRINCIPAL,TEACHER,PARENT",
+	} {
+		if got := strings.Join(mfaRoles(in), ","); got != want {
+			t.Errorf("mfaRoles(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestProductionRejects(t *testing.T) {
+	cases := map[string][2]string{
+		"teacher dropped from MFA": {"APP_MFA_REQUIRED_ROLES", "ADMIN,PRINCIPAL"},
+		"MFA switched off":         {"APP_MFA_REQUIRED_ROLES", "none"},
+		"unknown MFA role":         {"APP_MFA_REQUIRED_ROLES", "ADMIN,PRINCIPAL,TEACHER,JANITOR"},
+		"MAIL_FROM missing":        {"MAIL_FROM", ""},
+		"MAIL_FROM .local domain":  {"MAIL_FROM", "no-reply@vidhya.local"},
+		"MAIL_FROM example.com":    {"MAIL_FROM", "Vidhya <no-reply@example.com>"},
+		"MAIL_FROM not an address": {"MAIL_FROM", "vidhya school"},
+		"MAIL_FROM single-label":   {"MAIL_FROM", "no-reply@intranet"},
+		"log mail driver":          {"MAIL_DRIVER", "log"},
+	}
+	for name, kv := range cases {
+		t.Run(name, func(t *testing.T) {
+			prodEnv(t)
+			t.Setenv(kv[0], kv[1])
+			if _, err := Read(); err == nil {
+				t.Fatalf("expected production config with %s=%q to be rejected", kv[0], kv[1])
+			}
+		})
+	}
+}
+
+func TestLocalAllowsOptOutAndRejectsBadValues(t *testing.T) {
+	t.Setenv("APP_ENV", "local")
+	t.Setenv("APP_MFA_REQUIRED_ROLES", "none")
+	if _, err := Read(); err != nil {
+		t.Fatalf("local opt-out should be allowed: %v", err)
+	}
+	t.Setenv("APP_MFA_REQUIRED_ROLES", "SUPERUSER")
+	if _, err := Read(); err == nil {
+		t.Fatal("unknown role must be rejected in every environment")
+	}
+	t.Setenv("APP_MFA_REQUIRED_ROLES", "")
+	t.Setenv("MAIL_FROM", "not an email")
+	if _, err := Read(); err == nil {
+		t.Fatal("invalid MAIL_FROM must be rejected in every environment")
+	}
+}

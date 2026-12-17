@@ -4,8 +4,8 @@ BINARY := bin/vidhya-service
 
 # WSL/Linux often sets GOROOT=/usr/local/go to an older Go while the `go` on
 # PATH is a newer toolchain — that mismatch causes:
-#   compile: version "go1.24.5" does not match go tool version "go1.25.11"
-# Unset GOROOT and let GOTOOLCHAIN=auto pick go.mod's toolchain (1.25.11).
+#   compile: version "go1.24.5" does not match go tool version "go1.26.12"
+# Unset GOROOT and let GOTOOLCHAIN=auto pick go.mod's toolchain (1.26.12).
 GO_CMD = env -u GOROOT GOTOOLCHAIN=auto go
 
 ## Compile the service binary into ./bin.

@@ -124,9 +124,11 @@ grading bands. Tests: `src/web/onboarding_test.go`.
 - Login returns `mfaRequired` and a short-lived challenge token, which you send
   to `/v1/auth/mfa/verify`. The challenge token cannot be used as an access
   token.
-- `APP_MFA_REQUIRED_ROLES` (recommended: `ADMIN,PRINCIPAL`) makes 2FA
-  mandatory. Until a user enrols, their token works only for the
-  `/v1/auth/*` enrolment endpoints.
+- **Mandatory for `ADMIN`, `PRINCIPAL` and `TEACHER`** (the default for
+  `APP_MFA_REQUIRED_ROLES`; production refuses to start without all three).
+  Until a user enrols, their token works only for the `/v1/auth/*`
+  enrolment endpoints. Students and parents can opt in, and can be added to
+  the list.
 - Turning 2FA on or off sends an email. An admin or principal can reset a
   lost device, which also revokes that user's sessions.
 
@@ -152,8 +154,7 @@ grading bands. Tests: `src/web/onboarding_test.go`.
   `math/rand` in security code, committed secrets, and edited migrations.
 - CI (`.github/workflows/ci.yml`) runs build, gofmt, vet, rulecheck, tests
   with `-race`, and govulncheck on every push and PR.
-  `.github/workflows/ai-review.yml` optionally adds a review by Claude
-  against the rules. The PR template and CODEOWNERS complete the process.
+  The PR template and CODEOWNERS complete the process.
 - **To make it binding:** in GitHub, go to Settings → Branches → protect
   `main` and require the `ci / verify` check and one review (code owners).
 
@@ -167,4 +168,5 @@ grading bands. Tests: `src/web/onboarding_test.go`.
    per-request user lookup if latency needs it.
 4. Have an external penetration test done before the first paid school, and
    complete the DPDP 2023 notices and parental consent (see `pii-policy.md`).
-5. Set up SPF, DKIM and DMARC on the email sending domain.
+5. Set up SPF, DKIM and DMARC on the email sending domain
+   ([docs/operations/email-domain.md](../operations/email-domain.md)).

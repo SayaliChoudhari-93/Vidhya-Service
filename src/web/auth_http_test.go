@@ -198,3 +198,35 @@ func TestHTTPTwoFactorSignIn(t *testing.T) {
 	e.must(204, "POST", "/v1/schools/"+w.SchoolID+"/users/"+w.Principal+"/mfa/reset", e.admin, nil)
 	require.Equal(t, 401, e.req("GET", "/v1/auth/me", full.AccessToken, nil).Code, "MFA reset revokes sessions")
 }
+
+// Two-factor sign-in is mandatory for ADMIN, PRINCIPAL and TEACHER by
+// default (no APP_MFA_REQUIRED_ROLES set); students and parents may opt in.
+func TestMFAMandatoryForStaffByDefault(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedSchool("DEF")
+	e.must(200, "POST", "/v1/auth/password-reset/confirm", "", map[string]string{
+		"token": e.lastLinkTokenFor("t1@def.test"), "newPassword": "Strong#Pass2026"})
+
+	for email, pass := range map[string]string{adminEmail: testPass, "t1@def.test": "Strong#Pass2026"} {
+		r := e.login(email, pass)
+		require.Equal(t, 200, r.Code, r.Body.String())
+		var lr struct {
+			AccessToken      string
+			RefreshToken     string
+			MFASetupRequired bool `json:"mfaSetupRequired"`
+		}
+		r.json(&lr)
+		require.True(t, lr.MFASetupRequired, "%s must enrol in two-factor sign-in", email)
+		require.Empty(t, lr.RefreshToken, "no long-lived session before enrolment")
+		require.Equal(t, 403, e.req("GET", "/v1/schools/"+w.SchoolID+"/classes", lr.AccessToken, nil).Code,
+			"%s cannot use the app before enrolling", email)
+		e.must(200, "POST", "/v1/auth/mfa/setup", lr.AccessToken, nil)
+	}
+
+	// Students and parents are not forced (they can still opt in).
+	for _, email := range []string{"s1@def.test", "p1@def.test"} {
+		r := e.login(email, testPass)
+		require.Equal(t, 200, r.Code)
+		require.NotEqual(t, true, r.m()["mfaSetupRequired"], email)
+	}
+}
