@@ -9,6 +9,27 @@ code as it stands on `claude/festive-fermat-2s6ci7` (123 API operations).
 Legend: **P1** needed before a paying school goes live · **P2** expected
 within the first year · **P3** later or for larger schools.
 
+## Progress (updated December 2026)
+
+Done on `claude/festive-fermat-2s6ci7` (now 158 API operations, each with
+tests for the happy path, wrong roles and other schools):
+
+| Gap | What was built |
+|---|---|
+| 1. Fees too simple | Payment ledger (mode, date, collector, reference, receipt number per school and year), no overpayment, reversal and waiver with reasons, per-school fee policy (due day, late fee, partial payments, modes, receipt prefix), fee plans by class with monthly to annual instalments, concessions, late fees, day book, outstanding with ageing, receipt PDF |
+| 3. Fixed roles | ACCOUNTANT role (always with two-factor sign-in) |
+| 4. Per-school settings | School settings and module switches (fees, exams, attendance, timetable, homework, announcements, leave) |
+| 7. Report card | Marks publishing (hidden from students and parents until published, frozen after), report card remarks, real report card PDF |
+| 8. Views by role | Teacher's classes and timetable, parent's children summary (attendance and dues), my leave requests, student search |
+| 10. Monitoring | Principal's daily alerts (unmarked attendance, long absences, low attendance, marks pending, overdue fees, failed emails); platform health for the Vidhya team |
+| Bug | Promotions now move the student (single and whole-class, with hold-backs) |
+
+Still open, each waiting on a decision in section 8 or on later phases:
+online payments (gateway choice), SMS or WhatsApp (provider and DLT
+templates), file uploads (storage choice), roles built from permissions
+and the trustee role, admissions, certificates, transport, library,
+payroll and Hindi.
+
 ---
 
 ## 1. Summary
