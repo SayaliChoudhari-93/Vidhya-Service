@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -211,9 +212,10 @@ func (r *PilotRepository) UpsertTeacherAttendance(ctx context.Context, ta *model
 	return nil
 }
 
-func (r *PilotRepository) ListTeacherAttendance(ctx context.Context, schoolID string, from, to string) ([]model.TeacherAttendance, error) {
+// ListTeacherAttendance returns rows with from <= date < until.
+func (r *PilotRepository) ListTeacherAttendance(ctx context.Context, schoolID string, from, until time.Time) ([]model.TeacherAttendance, error) {
 	var rows []model.TeacherAttendance
-	err := r.db.WithContext(ctx).Where("school_id = ? AND date >= ? AND date <= ?", schoolID, from, to).
+	err := r.db.WithContext(ctx).Where("school_id = ? AND date >= ? AND date < ?", schoolID, from, until).
 		Order("date, teacher_user_id").Find(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("PilotRepository.ListTeacherAttendance: %w", err)

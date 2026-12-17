@@ -169,3 +169,18 @@ func (r *UserRepository) ExistsByNamePhone(ctx context.Context, schoolID *string
 	}
 	return count > 0, nil
 }
+
+// ClaimTOTPStep records step as the user's last accepted TOTP step, but only
+// if it is newer than the stored one. It reports false when the step was
+// already used (or an older code was sent), which blocks replaying a code.
+// The check and the update are a single statement, so two requests racing
+// with the same code cannot both succeed.
+func (r *UserRepository) ClaimTOTPStep(ctx context.Context, id string, step int64) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&model.User{}).
+		Where("id = ? AND mfa_last_step < ?", id, step).
+		Updates(map[string]interface{}{"mfa_last_step": step, "updated_at": time.Now()})
+	if res.Error != nil {
+		return false, fmt.Errorf("UserRepository.ClaimTOTPStep: %w", res.Error)
+	}
+	return res.RowsAffected == 1, nil
+}

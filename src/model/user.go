@@ -46,6 +46,9 @@ type User struct {
 	MFAEnabled       bool   `json:"mfaEnabled" gorm:"column:mfa_enabled"`
 	MFASecret        string `json:"-" gorm:"column:mfa_secret"`
 	MFAPendingSecret string `json:"-" gorm:"column:mfa_pending_secret"`
+	// MFALastStep is the last TOTP time step accepted for this user. A code
+	// for that step or an earlier one is refused, so a code cannot be reused.
+	MFALastStep int64 `json:"-" gorm:"column:mfa_last_step"`
 
 	// Brute-force protection: consecutive failed logins and lock expiry.
 	FailedLoginCount int        `json:"-" gorm:"column:failed_login_count"`

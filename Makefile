@@ -1,4 +1,4 @@
-.PHONY: build run test vet fmt rulecheck check local-up local-down local-logs migrate local-reset seed
+.PHONY: build run test test-postgres vet fmt rulecheck check local-up local-down local-logs migrate local-reset seed
 
 BINARY := bin/vidhya-service
 
@@ -28,11 +28,15 @@ fmt:
 test:
 	$(GO_CMD) test ./...
 
+## The test suite on real Postgres with the Liquibase changelogs (needs Docker).
+test-postgres:
+	scripts/test-postgres.sh
+
 ## Scan the code against docs/engineering/RULES.md.
 rulecheck:
 	$(GO_CMD) run ./tools/rulecheck
 
-## Everything CI runs (except govulncheck): fmt, vet, rulecheck, tests.
+## Everything CI runs (except govulncheck and the Postgres job): fmt, vet, rulecheck, tests.
 check:
 	@test -z "$$(gofmt -l src tools)" || (gofmt -l src tools; echo "run gofmt -w"; exit 1)
 	$(GO_CMD) vet ./...

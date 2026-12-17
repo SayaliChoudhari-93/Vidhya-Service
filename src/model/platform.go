@@ -14,6 +14,18 @@ type RefreshToken struct {
 
 func (RefreshToken) TableName() string { return "refresh_tokens" }
 
+// MFARecoveryCode is a one-time backup code for two-factor sign-in, used when
+// the authenticator app is not available. Only a SHA-256 hash is stored.
+type MFARecoveryCode struct {
+	ID        string     `json:"id" gorm:"column:id;primaryKey"`
+	UserID    string     `json:"userId" gorm:"column:user_id"`
+	CodeHash  string     `json:"-" gorm:"column:code_hash"`
+	UsedAt    *time.Time `json:"usedAt,omitempty" gorm:"column:used_at"`
+	CreatedAt time.Time  `json:"createdAt" gorm:"column:created_at"`
+}
+
+func (MFARecoveryCode) TableName() string { return "mfa_recovery_codes" }
+
 // PasswordResetToken is a one-time password reset token.
 type PasswordResetToken struct {
 	ID        string     `json:"id" gorm:"column:id;primaryKey"`

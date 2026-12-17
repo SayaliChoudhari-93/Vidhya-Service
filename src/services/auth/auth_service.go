@@ -46,6 +46,11 @@ type LoginResponse struct {
 	MFAToken         string    `json:"mfaToken,omitempty"`
 	MFASetupRequired bool      `json:"mfaSetupRequired,omitempty"`
 	User             *UserView `json:"user,omitempty"`
+	// RecoveryCodes is returned once, when two-factor sign-in is enabled.
+	// The client must show them to the user; they are never shown again.
+	RecoveryCodes []string `json:"recoveryCodes,omitempty"`
+	// RecoveryCodesRemaining is set when the login used a recovery code.
+	RecoveryCodesRemaining *int `json:"recoveryCodesRemaining,omitempty"`
 }
 
 // RefreshRequest is the refresh token payload.
@@ -71,10 +76,12 @@ type ChangePasswordRequest struct {
 	NewPassword     string `json:"newPassword"`
 }
 
-// MFAVerifyRequest completes a two-factor login.
+// MFAVerifyRequest completes a two-factor login. Send either Code (from the
+// authenticator app) or RecoveryCode (a one-time backup code), not both.
 type MFAVerifyRequest struct {
 	MFAToken       string `json:"mfaToken"`
 	Code           string `json:"code"`
+	RecoveryCode   string `json:"recoveryCode,omitempty"`
 	RememberDevice bool   `json:"rememberDevice"`
 	DeviceLabel    string `json:"deviceLabel,omitempty"`
 }
@@ -90,6 +97,18 @@ type MFADisableRequest struct {
 	Code     string `json:"code"`
 }
 
+// MFARecoveryCodesRequest regenerates recovery codes. It needs the password
+// and a current authenticator code.
+type MFARecoveryCodesRequest struct {
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+// MFARecoveryCodesResponse returns new recovery codes, shown once.
+type MFARecoveryCodesResponse struct {
+	RecoveryCodes []string `json:"recoveryCodes"`
+}
+
 // MFASetupResponse returns the secret to load into an authenticator app.
 type MFASetupResponse struct {
 	Secret          string `json:"secret"`
@@ -98,9 +117,10 @@ type MFASetupResponse struct {
 
 // MFAStatusResponse reports the caller's two-factor state.
 type MFAStatusResponse struct {
-	Enabled  bool   `json:"enabled"`
-	Required bool   `json:"required"`
-	Message  string `json:"message"`
+	Enabled                bool   `json:"enabled"`
+	Required               bool   `json:"required"`
+	RecoveryCodesRemaining int    `json:"recoveryCodesRemaining"`
+	Message                string `json:"message"`
 }
 
 // UserView is the safe-to-return subset of a user's profile.
@@ -124,6 +144,8 @@ type Options struct {
 	InviteTTL        time.Duration
 	PublicAppURL     string // used to build reset/invite links
 	TOTPIssuer       string // label shown in authenticator apps
+	// Now overrides the clock (tests only). Defaults to time.Now.
+	Now func() time.Time
 }
 
 // Service implements authentication.
@@ -169,9 +191,13 @@ func NewService(
 	for _, r := range opts.MFARequiredRoles {
 		roles[model.Role(strings.ToUpper(strings.TrimSpace(r)))] = true
 	}
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
 	return &Service{
 		userRepo: userRepo, tokenRepo: tokenRepo, issuer: issuer, outbox: outbox,
-		box: box, opts: opts, mfaRoles: roles, now: time.Now,
+		box: box, opts: opts, mfaRoles: roles, now: now,
 	}, nil
 }
 
@@ -236,10 +262,12 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResponse, 
 	return s.issueSession(ctx, user, req.RememberDevice, req.DeviceLabel)
 }
 
-// VerifyMFA completes a login for a user with two-factor sign-in enabled.
+// VerifyMFA completes a login for a user with two-factor sign-in enabled,
+// using either an authenticator code or a one-time recovery code.
 func (s *Service) VerifyMFA(ctx context.Context, req MFAVerifyRequest) (*LoginResponse, error) {
-	if util.IsStrEmpty(req.MFAToken) || util.IsStrEmpty(req.Code) {
-		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "mfaToken and code are required")
+	hasCode, hasRecovery := !util.IsStrEmpty(req.Code), !util.IsStrEmpty(req.RecoveryCode)
+	if util.IsStrEmpty(req.MFAToken) || hasCode == hasRecovery {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "mfaToken and either code or recoveryCode are required")
 	}
 	claims, err := s.issuer.ParseMFAChallengeToken(req.MFAToken)
 	if err != nil {
@@ -252,16 +280,83 @@ func (s *Service) VerifyMFA(ctx context.Context, req MFAVerifyRequest) (*LoginRe
 	if !user.IsActive || user.TokenVersion != claims.Version || !user.MFAEnabled || s.isLocked(user) {
 		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid or expired MFA session; sign in again")
 	}
-	secret, err := s.box.Open(user.MFASecret)
-	if err != nil {
-		return nil, fmt.Errorf("auth.VerifyMFA: decrypt secret: %w", err)
+
+	if hasRecovery {
+		ok, err := s.consumeRecoveryCode(ctx, user, req.RecoveryCode)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			s.registerFailure(ctx, user)
+			return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid recovery code")
+		}
+		s.clearFailures(ctx, user)
+		left, err := s.tokenRepo.CountUnusedRecoveryCodes(ctx, user.ID)
+		if err != nil {
+			return nil, err
+		}
+		s.notify(ctx, user, notify.RecoveryCodeUsedEmail(user.FirstName, left))
+		resp, err := s.issueSession(ctx, user, req.RememberDevice, req.DeviceLabel)
+		if err != nil {
+			return nil, err
+		}
+		resp.RecoveryCodesRemaining = &left
+		return resp, nil
 	}
-	if !util.VerifyTOTP(secret, req.Code, s.now()) {
+
+	ok, err := s.checkTOTP(ctx, user, user.MFASecret, req.Code)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
 		s.registerFailure(ctx, user)
 		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid verification code")
 	}
 	s.clearFailures(ctx, user)
 	return s.issueSession(ctx, user, req.RememberDevice, req.DeviceLabel)
+}
+
+// checkTOTP verifies a code against the user's sealed secret and claims its
+// time step, so the same code (or an older one) is refused next time.
+func (s *Service) checkTOTP(ctx context.Context, user *model.User, sealedSecret, code string) (bool, error) {
+	secret, err := s.box.Open(sealedSecret)
+	if err != nil {
+		return false, fmt.Errorf("auth.checkTOTP: decrypt secret: %w", err)
+	}
+	step, ok := util.MatchTOTP(secret, code, s.now())
+	if !ok {
+		return false, nil
+	}
+	return s.userRepo.ClaimTOTPStep(ctx, user.ID, step)
+}
+
+func (s *Service) consumeRecoveryCode(ctx context.Context, user *model.User, code string) (bool, error) {
+	norm := util.NormalizeRecoveryCode(code)
+	if norm == "" {
+		return false, nil
+	}
+	return s.tokenRepo.ConsumeRecoveryCode(ctx, user.ID, util.HashToken(norm))
+}
+
+// newRecoveryCodes replaces the user's recovery codes and returns the new
+// plain codes. Only their hashes are stored.
+func (s *Service) newRecoveryCodes(ctx context.Context, userID string) ([]string, error) {
+	codes, err := util.NewRecoveryCodes(util.RecoveryCodeCount)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	rows := make([]model.MFARecoveryCode, len(codes))
+	for i, c := range codes {
+		rows[i] = model.MFARecoveryCode{
+			ID: uuid.NewString(), UserID: userID,
+			CodeHash: util.HashToken(util.NormalizeRecoveryCode(c)), CreatedAt: now,
+		}
+	}
+	if err := s.tokenRepo.ReplaceRecoveryCodes(ctx, userID, rows); err != nil {
+		return nil, err
+	}
+	return codes, nil
 }
 
 func (s *Service) issueSession(ctx context.Context, user *model.User, remember bool, deviceLabel string) (*LoginResponse, error) {
@@ -509,6 +604,11 @@ func (s *Service) MFAStatus(ctx context.Context, userID string) (*MFAStatusRespo
 		return nil, apperrors.ErrNotFound
 	}
 	resp := &MFAStatusResponse{Enabled: user.MFAEnabled, Required: s.mfaRoles[user.Role]}
+	if user.MFAEnabled {
+		if resp.RecoveryCodesRemaining, err = s.tokenRepo.CountUnusedRecoveryCodes(ctx, user.ID); err != nil {
+			return nil, err
+		}
+	}
 	switch {
 	case user.MFAEnabled:
 		resp.Message = "two-factor sign-in is enabled"
@@ -560,12 +660,16 @@ func (s *Service) EnableMFA(ctx context.Context, userID, code string) (*LoginRes
 	if user.MFAPendingSecret == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "call /auth/mfa/setup first")
 	}
-	secret, err := s.box.Open(user.MFAPendingSecret)
+	ok, err := s.checkTOTP(ctx, user, user.MFAPendingSecret, code)
 	if err != nil {
-		return nil, fmt.Errorf("auth.EnableMFA: %w", err)
+		return nil, err
 	}
-	if !util.VerifyTOTP(secret, code, s.now()) {
+	if !ok {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "invalid verification code")
+	}
+	codes, err := s.newRecoveryCodes(ctx, user.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.userRepo.UpdateColumns(ctx, user.ID, map[string]interface{}{
 		"mfa_enabled": true, "mfa_secret": user.MFAPendingSecret, "mfa_pending_secret": "",
@@ -580,7 +684,12 @@ func (s *Service) EnableMFA(ctx context.Context, userID, code string) (*LoginRes
 	if err != nil {
 		return nil, err
 	}
-	return s.issueSession(ctx, fresh, false, "")
+	resp, err := s.issueSession(ctx, fresh, false, "")
+	if err != nil {
+		return nil, err
+	}
+	resp.RecoveryCodes = codes
+	return resp, nil
 }
 
 // DisableMFA turns two-factor sign-in off (requires password + code). Not
@@ -600,14 +709,45 @@ func (s *Service) DisableMFA(ctx context.Context, userID string, req MFADisableR
 		s.registerFailure(ctx, user)
 		return apperrors.WithMessage(apperrors.ErrUnauthorized, "password is incorrect")
 	}
-	secret, err := s.box.Open(user.MFASecret)
+	ok, err := s.checkTOTP(ctx, user, user.MFASecret, req.Code)
 	if err != nil {
-		return fmt.Errorf("auth.DisableMFA: %w", err)
+		return err
 	}
-	if !util.VerifyTOTP(secret, req.Code, s.now()) {
+	if !ok {
 		return apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid verification code")
 	}
 	return s.clearMFA(ctx, user)
+}
+
+// RegenerateRecoveryCodes replaces all of the caller's recovery codes. It
+// needs the password and a current authenticator code; old codes stop
+// working at once.
+func (s *Service) RegenerateRecoveryCodes(ctx context.Context, userID string, req MFARecoveryCodesRequest) (*MFARecoveryCodesResponse, error) {
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, apperrors.ErrNotFound
+	}
+	if !user.MFAEnabled {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "two-factor sign-in is not enabled")
+	}
+	if !util.ComparePassword(user.PasswordHash, req.Password) {
+		s.registerFailure(ctx, user)
+		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "password is incorrect")
+	}
+	ok, err := s.checkTOTP(ctx, user, user.MFASecret, req.Code)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		s.registerFailure(ctx, user)
+		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid verification code")
+	}
+	codes, err := s.newRecoveryCodes(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	s.notify(ctx, user, notify.RecoveryCodesRegeneratedEmail(user.FirstName))
+	return &MFARecoveryCodesResponse{RecoveryCodes: codes}, nil
 }
 
 // ResetMFA is the administrator recovery path for a user who lost their
@@ -622,8 +762,11 @@ func (s *Service) ResetMFA(ctx context.Context, userID string) error {
 
 func (s *Service) clearMFA(ctx context.Context, user *model.User) error {
 	if err := s.userRepo.UpdateColumns(ctx, user.ID, map[string]interface{}{
-		"mfa_enabled": false, "mfa_secret": "", "mfa_pending_secret": "",
+		"mfa_enabled": false, "mfa_secret": "", "mfa_pending_secret": "", "mfa_last_step": 0,
 	}); err != nil {
+		return err
+	}
+	if err := s.tokenRepo.ReplaceRecoveryCodes(ctx, user.ID, nil); err != nil {
 		return err
 	}
 	if err := s.userRepo.RevokeSessions(ctx, user.ID); err != nil {

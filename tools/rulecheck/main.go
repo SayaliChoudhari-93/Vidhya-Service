@@ -145,7 +145,7 @@ func (c *checker) goFiles() []string {
 // Every route is authenticated and role-gated except the public allow-list.
 
 var (
-	reRouteCall = regexp.MustCompile(`^\s*(public|publicAuth|route|bulkRoute)\("([^"]+)",\s*(\w+)\(`)
+	reRouteCall = regexp.MustCompile(`^\s*(public|publicAuth|route|authRoute|bulkRoute)\("([^"]+)",\s*(\w+)\(`)
 	reRawHandle = regexp.MustCompile(`\b(api|router)\.(Handle|HandleFunc)\(`)
 )
 
@@ -179,6 +179,7 @@ func (c *checker) checkRouter() {
 		}
 		// Raw Handle calls are only allowed inside the helper closures and for /metrics.
 		if reRawHandle.MatchString(l) && !strings.Contains(l, "Chain(handler, authed") &&
+			!strings.Contains(l, "Chain(handler, authLimiter, authed") &&
 			!strings.Contains(l, "authLimiter(h)") && !strings.Contains(l, "api.Handle(path, h)") &&
 			!strings.Contains(l, `"/metrics"`) {
 			c.report("SEC-01", path, i+1, "register routes via route()/bulkRoute() so authentication and RBAC are always applied")
@@ -192,7 +193,7 @@ func (c *checker) checkRouter() {
 		if isPublic && !publicRoutes[r.path] {
 			c.report("SEC-01", path, r.line, "%s is registered without authentication but is not on the reviewed public allow-list", r.path)
 		}
-		if r.kind == "route" || r.kind == "bulkRoute" {
+		if r.kind == "route" || r.kind == "authRoute" || r.kind == "bulkRoute" {
 			if !strings.Contains(lines[r.line-1], "...)") && !strings.Contains(lines[r.line-1], "model.Role") {
 				c.report("SEC-02", path, r.line, "route %s must declare an explicit role list", r.path)
 			}

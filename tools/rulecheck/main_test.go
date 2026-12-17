@@ -87,3 +87,35 @@ func TestCurrentTreeIsClean(t *testing.T) {
 		t.Error(f)
 	}
 }
+
+// authRoute (route + strict rate limit) must also declare roles, and is
+// otherwise accepted.
+func TestAuthRouteNeedsRoles(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "src/web/router.go", `package web
+func NewRouter() {
+	authRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
+		api.Handle(path, Chain(handler, authLimiter, authed, RequireRoles(roles...))).Methods(method)
+	}
+	authRoute("/v1/auth/ok", handleOK(a), http.MethodPost, anyRole...)
+	authRoute("/v1/auth/norole", handleOK(a), http.MethodPost)
+}
+`)
+	c := &checker{root: root, fset: token.NewFileSet(), lines: map[string][]string{}}
+	c.checkRouter()
+	var sec01, sec02 int
+	for _, f := range c.findings {
+		switch f.Rule {
+		case "SEC-01":
+			sec01++
+		case "SEC-02":
+			sec02++
+			if !strings.Contains(f.Msg, "/v1/auth/norole") {
+				t.Errorf("unexpected finding: %s", f)
+			}
+		}
+	}
+	if sec01 != 0 || sec02 != 1 {
+		t.Errorf("want 0 SEC-01 and 1 SEC-02, got %d and %d: %v", sec01, sec02, c.findings)
+	}
+}

@@ -13,14 +13,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	"vidhya-service/src/app"
 	"vidhya-service/src/config"
 	"vidhya-service/src/model"
 	"vidhya-service/src/services/auth"
+	"vidhya-service/src/testutil"
 	"vidhya-service/src/util"
 )
 
@@ -47,17 +45,7 @@ type testEnv struct {
 	admin   string // bearer token
 }
 
-func allModels() []interface{} {
-	return []interface{}{
-		&model.School{}, &model.User{}, &model.Class{}, &model.Subject{}, &model.ClassSubject{},
-		&model.Student{}, &model.Teacher{}, &model.Attendance{}, &model.Exam{}, &model.ExamResult{},
-		&model.RefreshToken{}, &model.PasswordResetToken{}, &model.AuditLog{}, &model.IdempotencyKey{},
-		&model.ParentStudent{}, &model.AcademicYear{}, &model.Term{}, &model.Holiday{}, &model.TimetableSlot{},
-		&model.Homework{}, &model.LeaveRequest{}, &model.Announcement{}, &model.TeacherAttendance{},
-		&model.GradingBand{}, &model.ClassPromotion{}, &model.NotificationOutbox{}, &model.FeeItem{},
-		&model.StudentFee{}, &model.ConsentRecord{}, &model.DataRetentionPolicy{},
-	}
-}
+func allModels() []interface{} { return testutil.AllModels() }
 
 func newTestEnv(t *testing.T, env map[string]string) *testEnv {
 	t.Helper()
@@ -80,11 +68,7 @@ func newTestEnv(t *testing.T, env map[string]string) *testEnv {
 	cfg, err := config.Read()
 	require.NoError(t, err)
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Discard})
-	require.NoError(t, err)
-	sqlDB, _ := db.DB()
-	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, db.AutoMigrate(allModels()...))
+	db := testutil.NewDB(t)
 
 	a, err := app.New(context.Background(), cfg, db)
 	require.NoError(t, err)

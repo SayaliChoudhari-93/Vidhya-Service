@@ -299,8 +299,39 @@ func (s *Service) MarkTeacherAttendance(ctx context.Context, schoolID, markedBy 
 }
 
 // ListTeacherAttendance returns teacher attendance in a date range.
+//
+// from and to are YYYY-MM-DD and inclusive. Without from, the range starts on
+// the first of the current month; without to, it ends today.
 func (s *Service) ListTeacherAttendance(ctx context.Context, schoolID, from, to string) ([]model.TeacherAttendance, error) {
-	return s.repo.ListTeacherAttendance(ctx, schoolID, from, to)
+	start, end, err := dateRange(from, to, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.ListTeacherAttendance(ctx, schoolID, start, end.AddDate(0, 0, 1))
+}
+
+// dateRange parses an inclusive YYYY-MM-DD range with month-to-date defaults.
+func dateRange(fromStr, toStr string, now time.Time) (time.Time, time.Time, error) {
+	from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	if fromStr != "" {
+		parsed, err := time.Parse("2006-01-02", fromStr)
+		if err != nil {
+			return from, to, apperrors.WithMessage(apperrors.ErrInvalidPayload, "from must be in YYYY-MM-DD format")
+		}
+		from = parsed
+	}
+	if toStr != "" {
+		parsed, err := time.Parse("2006-01-02", toStr)
+		if err != nil {
+			return from, to, apperrors.WithMessage(apperrors.ErrInvalidPayload, "to must be in YYYY-MM-DD format")
+		}
+		to = parsed
+	}
+	if to.Before(from) {
+		return from, to, apperrors.WithMessage(apperrors.ErrInvalidPayload, "to must not be before from")
+	}
+	return from, to, nil
 }
 
 // RecordPromotion records an end-of-year class promotion.

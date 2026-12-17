@@ -1,0 +1,639 @@
+package web
+
+// The OpenAPI spec (docs/api/openapi.yaml) is generated from the real
+// router, the frozen role policy (expectedRBAC) and the Go request and
+// response types, so it cannot drift from the code:
+//
+//   - TestOpenAPIDocumentsEveryRoute fails if a route has no entry in
+//     apiDocs (or an entry has no route).
+//   - TestOpenAPIFileIsUpToDate fails if the committed file differs from
+//     what the code generates.
+//
+// After changing routes or request/response types, regenerate it with:
+//
+//	UPDATE_OPENAPI=1 go test ./src/web -run TestOpenAPIFileIsUpToDate
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gorilla/mux"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
+
+	"vidhya-service/src/model"
+	"vidhya-service/src/services/academic"
+	"vidhya-service/src/services/analytics"
+	"vidhya-service/src/services/attendance"
+	"vidhya-service/src/services/auth"
+	"vidhya-service/src/services/calendar"
+	"vidhya-service/src/services/compliance"
+	"vidhya-service/src/services/exam"
+	"vidhya-service/src/services/fees"
+	"vidhya-service/src/services/grading"
+	"vidhya-service/src/services/onboarding"
+	"vidhya-service/src/services/operations"
+	"vidhya-service/src/services/parent"
+	"vidhya-service/src/services/principal"
+	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/student"
+	"vidhya-service/src/services/teacher"
+)
+
+const openAPIPath = "../../docs/api/openapi.yaml"
+
+// apiOp documents one route. Req and Resp are zero values of the Go types
+// the handler decodes and writes; their JSON schemas are derived by
+// reflection. A slice Resp documents a JSON array.
+type apiOp struct {
+	Tag, Summary, Desc string
+	Req                interface{}
+	Resp               interface{}
+	Status             int      // success status (default 200)
+	Query              []string // query parameters: "name:description"
+	Paged              bool     // supports ?limit=&offset=
+	Content            string   // non-JSON success body, e.g. text/csv
+	ReqContent         string   // non-JSON request body, e.g. text/csv
+}
+
+type msg struct {
+	Message string `json:"message"`
+}
+
+type healthStatus struct {
+	Status   string `json:"status"`
+	Database string `json:"database"`
+}
+
+type versionInfo struct {
+	Service string `json:"service"`
+	Version string `json:"version"`
+	Commit  string `json:"commit"`
+}
+
+type linkStatus struct {
+	Status string `json:"status"`
+}
+
+var apiDocs = map[string]apiOp{
+	// ------------------------------------------------------------ system
+	"GET /health":  {Tag: "System", Summary: "Liveness and database check", Resp: healthStatus{}, Desc: "503 with status DOWN when the database is unreachable."},
+	"GET /version": {Tag: "System", Summary: "Build version", Resp: versionInfo{}},
+	"GET /metrics": {Tag: "System", Summary: "In-process request and login counters (JSON)", Resp: map[string]interface{}{},
+		Desc: "Send `Authorization: Bearer <METRICS_TOKEN>` (scrapers) or an ADMIN access token."},
+
+	// -------------------------------------------------------------- auth
+	"POST /v1/auth/login": {Tag: "Auth", Summary: "Sign in with email and password", Req: auth.LoginRequest{}, Resp: auth.LoginResponse{},
+		Desc: "If the user has two-factor sign-in, the response has `mfaRequired: true` and an `mfaToken` instead of an access token: " +
+			"send it to `/v1/auth/mfa/verify`. If 2FA is mandatory for the role and not set up yet, `mfaSetupRequired: true` and the " +
+			"access token works only for `/v1/auth/*` until enrolment. Strict rate limit; accounts lock after repeated failures."},
+	"POST /v1/auth/mfa/verify": {Tag: "Auth", Summary: "Second step of sign-in", Req: auth.MFAVerifyRequest{}, Resp: auth.LoginResponse{},
+		Desc: "Send `code` from the authenticator app **or** a one-time `recoveryCode`, not both. A code is accepted only once. " +
+			"After a recovery code, `recoveryCodesRemaining` says how many are left."},
+	"POST /v1/auth/refresh": {Tag: "Auth", Summary: "Exchange a refresh token for a new session", Req: auth.RefreshRequest{}, Resp: auth.LoginResponse{},
+		Desc: "Refresh tokens are single use: the response carries a new one."},
+	"POST /v1/auth/password-reset/request": {Tag: "Auth", Summary: "Email a password reset link", Req: auth.PasswordResetRequestRequest{}, Resp: msg{},
+		Desc: "Always answers 200, whether or not the email exists."},
+	"POST /v1/auth/password-reset/confirm": {Tag: "Auth", Summary: "Set a new password from a reset or invitation link", Req: auth.PasswordResetConfirmRequest{}, Resp: msg{}},
+	"GET /v1/auth/me":                      {Tag: "Auth", Summary: "The signed-in user", Resp: auth.UserView{}},
+	"POST /v1/auth/password/change":        {Tag: "Auth", Summary: "Change your password", Req: auth.ChangePasswordRequest{}, Status: 204, Desc: "Signs you out on every other device."},
+	"POST /v1/auth/logout":                 {Tag: "Auth", Summary: "Sign out everywhere", Status: 204},
+	"GET /v1/auth/mfa/status":              {Tag: "Two-factor sign-in", Summary: "Is 2FA on, required, and how many recovery codes are left", Resp: auth.MFAStatusResponse{}},
+	"POST /v1/auth/mfa/setup": {Tag: "Two-factor sign-in", Summary: "Start enrolment: get a secret for the authenticator app", Resp: auth.MFASetupResponse{},
+		Desc: "Show `provisioningUri` as a QR code. 2FA is not on until `/enable` succeeds."},
+	"POST /v1/auth/mfa/enable": {Tag: "Two-factor sign-in", Summary: "Finish enrolment with a code from the app", Req: auth.MFACodeRequest{}, Resp: auth.LoginResponse{},
+		Desc: "Returns a fresh full session and 10 `recoveryCodes`. **Show the recovery codes once and ask the user to store them**; " +
+			"they are never shown again. All other sessions are signed out."},
+	"POST /v1/auth/mfa/disable": {Tag: "Two-factor sign-in", Summary: "Turn 2FA off (password and current code)", Req: auth.MFADisableRequest{}, Status: 204,
+		Desc: "403 for roles where 2FA is mandatory (ADMIN, PRINCIPAL, TEACHER by default)."},
+	"POST /v1/auth/mfa/recovery-codes": {Tag: "Two-factor sign-in", Summary: "Replace your recovery codes", Req: auth.MFARecoveryCodesRequest{}, Resp: auth.MFARecoveryCodesResponse{},
+		Desc: "Needs the password and a current authenticator code. Old codes stop working at once. Strict rate limit."},
+
+	// --------------------------------------------------------- onboarding
+	"POST /v1/onboarding/schools": {Tag: "Onboarding", Summary: "Onboard a whole school in one call", Req: onboarding.Request{}, Resp: onboarding.Result{}, Status: 201,
+		Desc: "Creates the school, principal, academic year, subjects, teachers, classes and grading bands in one transaction, " +
+			"and emails invitations (no passwords are accepted). Send an `Idempotency-Key` header so a retry does not create a second school."},
+
+	// ------------------------------------------------------------ schools
+	"POST /v1/schools":               {Tag: "Schools", Summary: "Create a school", Req: school.CreateRequest{}, Resp: model.School{}, Status: 201},
+	"GET /v1/schools":                {Tag: "Schools", Summary: "List schools", Resp: []model.School{}, Paged: true},
+	"GET /v1/schools/{school_id}":    {Tag: "Schools", Summary: "Get a school", Resp: model.School{}},
+	"PUT /v1/schools/{school_id}":    {Tag: "Schools", Summary: "Update a school", Req: school.UpdateRequest{}, Resp: model.School{}},
+	"DELETE /v1/schools/{school_id}": {Tag: "Schools", Summary: "Delete a school", Status: 204},
+	"GET /v1/schools/{school_id}/users": {Tag: "Users", Summary: "List the school's accounts", Resp: []userAdminView{}, Paged: true,
+		Query: []string{"role:Filter by role (ADMIN, PRINCIPAL, TEACHER, STUDENT, PARENT)"}},
+	"POST /v1/schools/{school_id}/users/{user_id}/deactivate": {Tag: "Users", Summary: "Deactivate an account (signs it out everywhere)", Status: 204,
+		Desc: "A principal cannot manage principal or admin accounts."},
+	"POST /v1/schools/{school_id}/users/{user_id}/activate":  {Tag: "Users", Summary: "Reactivate an account", Status: 204},
+	"POST /v1/schools/{school_id}/users/{user_id}/mfa/reset": {Tag: "Users", Summary: "Reset a user's 2FA (lost phone)", Status: 204, Desc: "Clears the secret and recovery codes and signs the user out everywhere."},
+	"POST /v1/schools/{school_id}/users/{user_id}/unlock":    {Tag: "Users", Summary: "Clear a sign-in lockout", Status: 204},
+	"POST /v1/schools/{school_id}/users/{user_id}/invite":    {Tag: "Users", Summary: "Resend the invitation email", Resp: msg{}},
+	"GET /v1/schools/{school_id}/notifications": {Tag: "Users", Summary: "Emails queued or sent for the school", Resp: []notificationView{}, Paged: true,
+		Query: []string{"status:Filter by status (PENDING, SENT, FAILED)"}},
+
+	// ------------------------------------------------------------ people
+	"POST /v1/schools/{school_id}/principals": {Tag: "People", Summary: "Create a principal (invited by email)", Req: principal.CreateRequest{}, Resp: model.User{}, Status: 201},
+	"POST /v1/schools/{school_id}/parents":    {Tag: "People", Summary: "Create a parent", Req: parent.CreateRequest{}, Resp: model.User{}, Status: 201},
+	"GET /v1/schools/{school_id}/parents/{parent_id}/children": {Tag: "People", Summary: "A parent's linked children", Resp: []model.StudentWithUser{},
+		Desc: "A parent may list only their own children."},
+	"POST /v1/schools/{school_id}/parents/{parent_id}/children/{student_id}":   {Tag: "People", Summary: "Link a parent to a student", Resp: linkStatus{}, Status: 201},
+	"DELETE /v1/schools/{school_id}/parents/{parent_id}/children/{student_id}": {Tag: "People", Summary: "Unlink a parent from a student", Status: 204, Desc: "The parent loses access to the child's records at once."},
+	"POST /v1/schools/{school_id}/teachers":                                    {Tag: "People", Summary: "Create a teacher", Req: teacher.CreateRequest{}, Resp: teacher.TeacherView{}, Status: 201, Desc: "Without a password, the teacher is invited by email."},
+	"GET /v1/schools/{school_id}/teachers":                                     {Tag: "People", Summary: "List teachers", Resp: []teacher.TeacherView{}, Paged: true},
+	"GET /v1/schools/{school_id}/teachers/{teacher_id}":                        {Tag: "People", Summary: "Get a teacher", Resp: teacher.TeacherView{}},
+	"PUT /v1/schools/{school_id}/teachers/{teacher_id}":                        {Tag: "People", Summary: "Update a teacher", Req: teacher.UpdateRequest{}, Resp: teacher.TeacherView{}, Desc: "Omitted fields keep their value. Email cannot be changed."},
+	"DELETE /v1/schools/{school_id}/teachers/{teacher_id}":                     {Tag: "People", Summary: "Deactivate a teacher", Status: 204},
+	"POST /v1/schools/{school_id}/students":                                    {Tag: "People", Summary: "Create a student", Req: student.CreateRequest{}, Resp: model.StudentWithUser{}, Status: 201},
+	"POST /v1/schools/{school_id}/students/bulk-import": {Tag: "People", Summary: "Import students from CSV", ReqContent: "text/csv", Resp: operations.BulkImportResult{}, Status: 201,
+		Desc: "CSV header: `firstName,lastName,email,phone,password,admissionNumber,rollNumber,classId`. Send an `Idempotency-Key` header."},
+	"GET /v1/schools/{school_id}/students": {Tag: "People", Summary: "List students", Resp: []model.StudentWithUser{}, Paged: true,
+		Query: []string{"classId:Only students of this class"}},
+	"GET /v1/schools/{school_id}/students/{student_id}": {Tag: "People", Summary: "Get a student", Resp: model.StudentWithUser{},
+		Desc: "Students see only themselves, parents only their children."},
+	"PUT /v1/schools/{school_id}/students/{student_id}":    {Tag: "People", Summary: "Update a student", Req: student.UpdateRequest{}, Resp: model.StudentWithUser{}},
+	"DELETE /v1/schools/{school_id}/students/{student_id}": {Tag: "People", Summary: "Deactivate a student", Status: 204},
+
+	// ----------------------------------------------------------- academic
+	"POST /v1/schools/{school_id}/classes":                 {Tag: "Classes and subjects", Summary: "Create a class", Req: academic.CreateClassRequest{}, Resp: model.Class{}, Status: 201},
+	"GET /v1/schools/{school_id}/classes":                  {Tag: "Classes and subjects", Summary: "List classes", Resp: []model.Class{}, Paged: true},
+	"GET /v1/schools/{school_id}/classes/{class_id}":       {Tag: "Classes and subjects", Summary: "Get a class", Resp: model.Class{}},
+	"PUT /v1/schools/{school_id}/classes/{class_id}":       {Tag: "Classes and subjects", Summary: "Update a class", Req: academic.UpdateClassRequest{}, Resp: model.Class{}},
+	"DELETE /v1/schools/{school_id}/classes/{class_id}":    {Tag: "Classes and subjects", Summary: "Delete a class", Status: 204},
+	"POST /v1/schools/{school_id}/subjects":                {Tag: "Classes and subjects", Summary: "Create a subject", Req: academic.CreateSubjectRequest{}, Resp: model.Subject{}, Status: 201},
+	"GET /v1/schools/{school_id}/subjects":                 {Tag: "Classes and subjects", Summary: "List subjects", Resp: []model.Subject{}, Paged: true},
+	"PUT /v1/schools/{school_id}/subjects/{subject_id}":    {Tag: "Classes and subjects", Summary: "Update a subject", Req: academic.UpdateSubjectRequest{}, Resp: model.Subject{}},
+	"DELETE /v1/schools/{school_id}/subjects/{subject_id}": {Tag: "Classes and subjects", Summary: "Delete a subject", Status: 204},
+	"POST /v1/schools/{school_id}/classes/{class_id}/subjects": {Tag: "Classes and subjects", Summary: "Assign a subject (and teacher) to a class",
+		Req: academic.AssignSubjectRequest{}, Resp: model.ClassSubject{}, Status: 201},
+	"GET /v1/schools/{school_id}/classes/{class_id}/subjects":                       {Tag: "Classes and subjects", Summary: "Subjects of a class", Resp: []model.ClassSubject{}},
+	"DELETE /v1/schools/{school_id}/classes/{class_id}/subjects/{class_subject_id}": {Tag: "Classes and subjects", Summary: "Remove a subject from a class", Status: 204},
+
+	// --------------------------------------------------------- attendance
+	"POST /v1/schools/{school_id}/attendance": {Tag: "Attendance", Summary: "Mark one student's attendance", Req: attendance.MarkRequest{}, Resp: model.Attendance{}, Status: 201,
+		Desc: "Teachers only for classes they teach."},
+	"POST /v1/schools/{school_id}/attendance/bulk": {Tag: "Attendance", Summary: "Mark a whole class", Req: attendance.BulkMarkRequest{}, Resp: []model.Attendance{}, Status: 201,
+		Desc: "Send an `Idempotency-Key` header."},
+	"DELETE /v1/schools/{school_id}/attendance/{attendance_id}": {Tag: "Attendance", Summary: "Delete an attendance record", Status: 204},
+	"GET /v1/schools/{school_id}/classes/{class_id}/attendance": {Tag: "Attendance", Summary: "A class's attendance on a date", Resp: []model.Attendance{},
+		Query: []string{"date:YYYY-MM-DD (required)"}},
+	"GET /v1/schools/{school_id}/students/{student_id}/attendance": {Tag: "Attendance", Summary: "A student's attendance", Resp: []model.Attendance{},
+		Query: []string{"from:YYYY-MM-DD", "to:YYYY-MM-DD"}},
+	"GET /v1/schools/{school_id}/students/{student_id}/attendance/summary": {Tag: "Attendance", Summary: "Attendance totals and percentage", Resp: model.AttendanceSummary{},
+		Query: []string{"from:YYYY-MM-DD", "to:YYYY-MM-DD"}},
+	"GET /v1/schools/{school_id}/students/{student_id}/attendance/export.csv": {Tag: "Attendance", Summary: "Download attendance as CSV", Content: "text/csv"},
+	"POST /v1/schools/{school_id}/teacher-attendance":                         {Tag: "Attendance", Summary: "Mark staff attendance", Req: operations.TeacherAttendanceRequest{}, Resp: model.TeacherAttendance{}, Status: 201},
+	"GET /v1/schools/{school_id}/teacher-attendance": {Tag: "Attendance", Summary: "Staff attendance", Resp: []model.TeacherAttendance{},
+		Query: []string{"from:YYYY-MM-DD", "to:YYYY-MM-DD"}},
+
+	// -------------------------------------------------------------- exams
+	"POST /v1/schools/{school_id}/exams": {Tag: "Exams and marks", Summary: "Schedule an exam", Req: exam.CreateExamRequest{}, Resp: model.Exam{}, Status: 201,
+		Desc: "Teachers only for classes they teach. 409 if the same class, subject, type and date already has an exam."},
+	"GET /v1/schools/{school_id}/classes/{class_id}/exams": {Tag: "Exams and marks", Summary: "Exams of a class", Resp: []model.Exam{}, Paged: true},
+	"GET /v1/schools/{school_id}/exams/{exam_id}":          {Tag: "Exams and marks", Summary: "Get an exam", Resp: model.Exam{}},
+	"PUT /v1/schools/{school_id}/exams/{exam_id}": {Tag: "Exams and marks", Summary: "Update an exam", Req: exam.UpdateExamRequest{}, Resp: model.Exam{},
+		Desc: "Class and subject cannot change. Changing `maxMarks` re-grades every result; it cannot go below marks already recorded (409)."},
+	"DELETE /v1/schools/{school_id}/exams/{exam_id}": {Tag: "Exams and marks", Summary: "Delete an exam and its results", Status: 204},
+	"POST /v1/schools/{school_id}/exams/{exam_id}/results": {Tag: "Exams and marks", Summary: "Record (or correct) one student's marks", Req: exam.RecordMarksRequest{}, Resp: model.ExamResult{}, Status: 201,
+		Desc: "The grade is computed from the school's grading bands."},
+	"POST /v1/schools/{school_id}/exams/{exam_id}/results/bulk": {Tag: "Exams and marks", Summary: "Record marks for many students", Req: exam.BulkRecordMarksRequest{}, Resp: []model.ExamResult{}, Status: 201,
+		Desc: "Send an `Idempotency-Key` header."},
+	"GET /v1/schools/{school_id}/exams/{exam_id}/results": {Tag: "Exams and marks", Summary: "All results of an exam", Resp: []model.ExamResult{}},
+	"PUT /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}": {Tag: "Exams and marks", Summary: "Correct a result", Req: exam.UpdateResultRequest{}, Resp: model.ExamResult{},
+		Desc: "Re-grades the result and records who changed it. Audited."},
+	"DELETE /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}": {Tag: "Exams and marks", Summary: "Delete a result", Status: 204, Desc: "Audited."},
+	"GET /v1/schools/{school_id}/students/{student_id}/marksheet":        {Tag: "Exams and marks", Summary: "A student's marks across all exams", Resp: model.Marksheet{}},
+	"GET /v1/schools/{school_id}/students/{student_id}/marksheet/report": {Tag: "Exams and marks", Summary: "Marksheet with totals (report card data)", Resp: model.Marksheet{}},
+	"GET /v1/schools/{school_id}/students/{student_id}/marksheet/pdf":    {Tag: "Exams and marks", Summary: "Download the report card as PDF", Content: "application/pdf"},
+	"GET /v1/schools/{school_id}/students/{student_id}/marks/export.csv": {Tag: "Exams and marks", Summary: "Download marks as CSV", Content: "text/csv"},
+	"POST /v1/schools/{school_id}/grading-bands":                         {Tag: "Exams and marks", Summary: "Add a grading band", Req: grading.CreateBandRequest{}, Resp: model.GradingBand{}, Status: 201},
+	"GET /v1/schools/{school_id}/grading-bands":                          {Tag: "Exams and marks", Summary: "Grading bands", Resp: []model.GradingBand{}},
+	"PUT /v1/schools/{school_id}/grading-bands/{band_id}":                {Tag: "Exams and marks", Summary: "Update a grading band", Req: grading.UpdateBandRequest{}, Resp: model.GradingBand{}},
+	"DELETE /v1/schools/{school_id}/grading-bands/{band_id}":             {Tag: "Exams and marks", Summary: "Delete a grading band", Status: 204},
+
+	// ----------------------------------------------------------- calendar
+	"POST /v1/schools/{school_id}/academic-years":                 {Tag: "Calendar", Summary: "Create an academic year", Req: calendar.CreateYearRequest{}, Resp: model.AcademicYear{}, Status: 201},
+	"GET /v1/schools/{school_id}/academic-years":                  {Tag: "Calendar", Summary: "Academic years", Resp: []model.AcademicYear{}},
+	"POST /v1/schools/{school_id}/academic-years/{year_id}/terms": {Tag: "Calendar", Summary: "Add a term", Req: calendar.CreateTermRequest{}, Resp: model.Term{}, Status: 201},
+	"GET /v1/schools/{school_id}/academic-years/{year_id}/terms":  {Tag: "Calendar", Summary: "Terms of a year", Resp: []model.Term{}},
+	"PUT /v1/schools/{school_id}/academic-years/{year_id}/terms/{term_id}": {Tag: "Calendar", Summary: "Update a term", Req: calendar.UpdateTermRequest{}, Resp: model.Term{},
+		Desc: "Omitted fields keep their value. 409 if another term of the year has the name."},
+	"DELETE /v1/schools/{school_id}/academic-years/{year_id}/terms/{term_id}": {Tag: "Calendar", Summary: "Delete a term", Status: 204},
+	"POST /v1/schools/{school_id}/holidays":                                   {Tag: "Calendar", Summary: "Add a holiday", Req: calendar.CreateHolidayRequest{}, Resp: model.Holiday{}, Status: 201},
+	"GET /v1/schools/{school_id}/holidays":                                    {Tag: "Calendar", Summary: "Holidays", Resp: []model.Holiday{}},
+	"PUT /v1/schools/{school_id}/holidays/{holiday_id}": {Tag: "Calendar", Summary: "Update a holiday", Req: calendar.UpdateHolidayRequest{}, Resp: model.Holiday{},
+		Desc: "Omitted fields keep their value; an empty `academicYearId` clears it. 409 if another holiday is on the date."},
+	"DELETE /v1/schools/{school_id}/holidays/{holiday_id}": {Tag: "Calendar", Summary: "Delete a holiday", Status: 204},
+
+	// --------------------------------------------------------- operations
+	"POST /v1/schools/{school_id}/timetable":                   {Tag: "Timetable and homework", Summary: "Create or replace a timetable period", Req: operations.TimetableSlotRequest{}, Resp: model.TimetableSlot{}, Status: 201},
+	"GET /v1/schools/{school_id}/classes/{class_id}/timetable": {Tag: "Timetable and homework", Summary: "A class's weekly timetable", Resp: []model.TimetableSlot{}},
+	"POST /v1/schools/{school_id}/homework": {Tag: "Timetable and homework", Summary: "Set homework", Req: operations.HomeworkRequest{}, Resp: model.Homework{}, Status: 201,
+		Desc: "Teachers only for classes they teach."},
+	"GET /v1/schools/{school_id}/classes/{class_id}/homework": {Tag: "Timetable and homework", Summary: "Homework of a class", Resp: []model.Homework{}, Paged: true},
+	"PUT /v1/schools/{school_id}/homework/{homework_id}": {Tag: "Timetable and homework", Summary: "Update homework", Req: operations.UpdateHomeworkRequest{}, Resp: model.Homework{},
+		Desc: "The class cannot change. Teachers only for classes they teach."},
+	"DELETE /v1/schools/{school_id}/homework/{homework_id}": {Tag: "Timetable and homework", Summary: "Delete homework", Status: 204},
+	"POST /v1/schools/{school_id}/leave-requests":           {Tag: "Leave", Summary: "Request leave", Req: operations.LeaveRequestPayload{}, Resp: model.LeaveRequest{}, Status: 201},
+	"GET /v1/schools/{school_id}/leave-requests": {Tag: "Leave", Summary: "Leave requests", Resp: []model.LeaveRequest{}, Paged: true,
+		Query: []string{"status:PENDING, APPROVED or REJECTED"}},
+	"POST /v1/schools/{school_id}/leave-requests/{leave_id}/review": {Tag: "Leave", Summary: "Approve or reject leave", Req: operations.ReviewLeaveRequest{}, Resp: model.LeaveRequest{}},
+	"POST /v1/schools/{school_id}/announcements": {Tag: "Announcements", Summary: "Publish an announcement", Req: operations.AnnouncementRequest{}, Resp: operations.AnnouncementResult{}, Status: 201,
+		Desc: "With `notifyEmail`, emails parents (and students) of the school or class."},
+	"GET /v1/schools/{school_id}/announcements": {Tag: "Announcements", Summary: "Announcements", Resp: []model.Announcement{}, Paged: true,
+		Query: []string{"classId:Only announcements for this class"}},
+	"PUT /v1/schools/{school_id}/announcements/{announcement_id}": {Tag: "Announcements", Summary: "Correct an announcement", Req: operations.UpdateAnnouncementRequest{}, Resp: model.Announcement{},
+		Desc: "Does not send the email again."},
+	"DELETE /v1/schools/{school_id}/announcements/{announcement_id}": {Tag: "Announcements", Summary: "Delete an announcement", Status: 204},
+	"POST /v1/schools/{school_id}/promotions":                        {Tag: "People", Summary: "Record a class promotion", Req: operations.PromotionRequest{}, Resp: model.ClassPromotion{}, Status: 201},
+	"GET /v1/schools/{school_id}/promotions":                         {Tag: "People", Summary: "Promotion history", Resp: []model.ClassPromotion{}, Paged: true},
+
+	// --------------------------------------------------------------- fees
+	"POST /v1/schools/{school_id}/fee-items": {Tag: "Fees", Summary: "Define a fee item", Req: fees.CreateFeeItemRequest{}, Resp: model.FeeItem{}, Status: 201},
+	"GET /v1/schools/{school_id}/fee-items":  {Tag: "Fees", Summary: "Fee items", Resp: []model.FeeItem{}},
+	"PUT /v1/schools/{school_id}/fee-items/{fee_item_id}": {Tag: "Fees", Summary: "Update a fee item", Req: fees.UpdateFeeItemRequest{}, Resp: model.FeeItem{},
+		Desc: "A new amount applies to fees assigned from now on; fees already assigned keep their amount."},
+	"DELETE /v1/schools/{school_id}/fee-items/{fee_item_id}": {Tag: "Fees", Summary: "Delete a fee item", Status: 204,
+		Desc: "409 if any student has been charged this item (deleting it would delete payment records)."},
+	"POST /v1/schools/{school_id}/student-fees":                           {Tag: "Fees", Summary: "Charge a fee to a student", Req: fees.AssignStudentFeeRequest{}, Resp: model.StudentFee{}, Status: 201},
+	"GET /v1/schools/{school_id}/students/{student_id}/fees":              {Tag: "Fees", Summary: "A student's fees", Resp: []model.StudentFee{}},
+	"POST /v1/schools/{school_id}/student-fees/{student_fee_id}/payments": {Tag: "Fees", Summary: "Record a payment", Req: fees.RecordPaymentRequest{}, Resp: model.StudentFee{}},
+
+	// --------------------------------------------------------- compliance
+	"POST /v1/schools/{school_id}/consents":                      {Tag: "Data protection", Summary: "Record parental consent", Req: compliance.ConsentRequest{}, Resp: model.ConsentRecord{}, Status: 201},
+	"GET /v1/schools/{school_id}/students/{student_id}/consents": {Tag: "Data protection", Summary: "A student's consents", Resp: []model.ConsentRecord{}},
+	"GET /v1/schools/{school_id}/students/{student_id}/export":   {Tag: "Data protection", Summary: "Export all of a student's data", Resp: compliance.StudentDataExport{}},
+	"GET /v1/schools/{school_id}/retention-policy":               {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
+	"PUT /v1/schools/{school_id}/retention-policy":               {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
+	"GET /v1/schools/{school_id}/analytics/dashboard":            {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
+	"GET /v1/schools/{school_id}/audit-logs":                     {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true},
+}
+
+// requiredFields lists request fields the server rejects when missing. It
+// is kept with the docs rather than guessed from struct tags.
+var requiredFields = map[reflect.Type][]string{
+	reflect.TypeOf(auth.LoginRequest{}):                   {"email", "password"},
+	reflect.TypeOf(auth.MFAVerifyRequest{}):               {"mfaToken"},
+	reflect.TypeOf(auth.RefreshRequest{}):                 {"refreshToken"},
+	reflect.TypeOf(auth.PasswordResetRequestRequest{}):    {"email"},
+	reflect.TypeOf(auth.PasswordResetConfirmRequest{}):    {"token", "newPassword"},
+	reflect.TypeOf(auth.ChangePasswordRequest{}):          {"currentPassword", "newPassword"},
+	reflect.TypeOf(auth.MFACodeRequest{}):                 {"code"},
+	reflect.TypeOf(auth.MFADisableRequest{}):              {"password", "code"},
+	reflect.TypeOf(auth.MFARecoveryCodesRequest{}):        {"password", "code"},
+	reflect.TypeOf(onboarding.Request{}):                  {"school", "principal"},
+	reflect.TypeOf(onboarding.PersonRequest{}):            {"firstName", "lastName", "email", "phone"},
+	reflect.TypeOf(onboarding.TeacherRequest{}):           {"firstName", "lastName", "email", "phone", "employeeNumber"},
+	reflect.TypeOf(school.CreateRequest{}):                {"name", "code"},
+	reflect.TypeOf(principal.CreateRequest{}):             {"firstName", "lastName", "email", "phone"},
+	reflect.TypeOf(parent.CreateRequest{}):                {"firstName", "lastName", "email", "phone"},
+	reflect.TypeOf(teacher.CreateRequest{}):               {"firstName", "lastName", "email", "phone", "employeeNumber"},
+	reflect.TypeOf(student.CreateRequest{}):               {"firstName", "lastName", "email", "phone", "admissionNumber"},
+	reflect.TypeOf(academic.CreateClassRequest{}):         {"name", "academicYear"},
+	reflect.TypeOf(academic.CreateSubjectRequest{}):       {"name"},
+	reflect.TypeOf(academic.AssignSubjectRequest{}):       {"subjectId"},
+	reflect.TypeOf(attendance.MarkRequest{}):              {"studentId", "classId", "date", "status"},
+	reflect.TypeOf(attendance.BulkMarkRequest{}):          {"classId"},
+	reflect.TypeOf(exam.CreateExamRequest{}):              {"name", "classId", "subjectId", "examType", "examDate", "maxMarks"},
+	reflect.TypeOf(exam.RecordMarksRequest{}):             {"studentId", "marksObtained"},
+	reflect.TypeOf(exam.BulkRecordMarksRequest{}):         {"results"},
+	reflect.TypeOf(calendar.CreateYearRequest{}):          {"name", "startDate", "endDate"},
+	reflect.TypeOf(calendar.CreateTermRequest{}):          {"name", "startDate", "endDate"},
+	reflect.TypeOf(calendar.CreateHolidayRequest{}):       {"date", "name"},
+	reflect.TypeOf(operations.TimetableSlotRequest{}):     {"classId", "subjectId"},
+	reflect.TypeOf(operations.HomeworkRequest{}):          {"classId", "subjectId", "title", "dueDate"},
+	reflect.TypeOf(operations.LeaveRequestPayload{}):      {"userId", "userType"},
+	reflect.TypeOf(operations.AnnouncementRequest{}):      {"title", "body"},
+	reflect.TypeOf(operations.TeacherAttendanceRequest{}): {"teacherUserId"},
+	reflect.TypeOf(operations.PromotionRequest{}):         {"studentUserId"},
+	reflect.TypeOf(fees.CreateFeeItemRequest{}):           {"name", "amount"},
+	reflect.TypeOf(fees.AssignStudentFeeRequest{}):        {"studentUserId", "feeItemId"},
+	reflect.TypeOf(fees.RecordPaymentRequest{}):           {"amount"},
+	reflect.TypeOf(compliance.ConsentRequest{}):           {"studentUserId", "consentType"},
+	reflect.TypeOf(grading.CreateBandRequest{}):           {"grade"},
+}
+
+var enumValues = map[reflect.Type][]string{
+	reflect.TypeOf(model.Role("")):                    {"ADMIN", "PRINCIPAL", "TEACHER", "STUDENT", "PARENT"},
+	reflect.TypeOf(model.ExamType("")):                {"UNIT_TEST", "MID_TERM", "FINAL", "QUIZ"},
+	reflect.TypeOf(model.AttendanceStatus("")):        {"PRESENT", "ABSENT", "LATE", "HALF_DAY"},
+	reflect.TypeOf(model.LeaveStatus("")):             {"PENDING", "APPROVED", "REJECTED"},
+	reflect.TypeOf(model.TeacherAttendanceStatus("")): {"PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"},
+}
+
+// ------------------------------------------------------------ generator ---
+
+type schemaGen struct {
+	components map[string]interface{}
+}
+
+func (g *schemaGen) name(t reflect.Type) string {
+	pkg := t.PkgPath()
+	pkg = pkg[strings.LastIndex(pkg, "/")+1:]
+	n := t.Name()
+	if pkg == "web" {
+		return strings.ToUpper(n[:1]) + n[1:]
+	}
+	return strings.ToUpper(pkg[:1]) + pkg[1:] + n
+}
+
+func (g *schemaGen) schema(t reflect.Type) map[string]interface{} {
+	for t.Kind() == reflect.Ptr {
+		t = t.Elem()
+	}
+	if vals, ok := enumValues[t]; ok {
+		return map[string]interface{}{"type": "string", "enum": vals}
+	}
+	if t == reflect.TypeOf(time.Time{}) {
+		return map[string]interface{}{"type": "string", "format": "date-time"}
+	}
+	switch t.Kind() {
+	case reflect.String:
+		return map[string]interface{}{"type": "string"}
+	case reflect.Bool:
+		return map[string]interface{}{"type": "boolean"}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return map[string]interface{}{"type": "integer"}
+	case reflect.Float32, reflect.Float64:
+		return map[string]interface{}{"type": "number"}
+	case reflect.Slice, reflect.Array:
+		return map[string]interface{}{"type": "array", "items": g.schema(t.Elem())}
+	case reflect.Map:
+		return map[string]interface{}{"type": "object", "additionalProperties": g.schema(t.Elem())}
+	case reflect.Interface:
+		return map[string]interface{}{}
+	case reflect.Struct:
+		name := g.name(t)
+		if _, done := g.components[name]; !done {
+			g.components[name] = nil // reserve: stops infinite recursion
+			props := map[string]interface{}{}
+			g.fields(t, props)
+			s := map[string]interface{}{"type": "object", "properties": props}
+			if req := requiredFields[t]; len(req) > 0 {
+				s["required"] = req
+			}
+			g.components[name] = s
+		}
+		return map[string]interface{}{"$ref": "#/components/schemas/" + name}
+	}
+	return map[string]interface{}{}
+}
+
+func (g *schemaGen) fields(t reflect.Type, props map[string]interface{}) {
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if !f.IsExported() {
+			continue
+		}
+		tag := f.Tag.Get("json")
+		name := strings.Split(tag, ",")[0]
+		if name == "-" {
+			continue
+		}
+		if f.Anonymous && name == "" {
+			ft := f.Type
+			for ft.Kind() == reflect.Ptr {
+				ft = ft.Elem()
+			}
+			if ft.Kind() == reflect.Struct {
+				g.fields(ft, props)
+				continue
+			}
+		}
+		if name == "" {
+			name = f.Name
+		}
+		props[name] = g.schema(f.Type)
+	}
+}
+
+var reBraces = strings.NewReplacer("{", "", "}", "")
+
+func roleText(roles string) string {
+	return strings.ReplaceAll(roles, ",", ", ")
+}
+
+func generateOpenAPI(t *testing.T) []byte {
+	t.Helper()
+	routes := routesOf(t)
+	g := &schemaGen{components: map[string]interface{}{}}
+	paths := map[string]map[string]interface{}{}
+	errResp := func(desc string) map[string]interface{} {
+		return map[string]interface{}{"description": desc, "content": map[string]interface{}{
+			"application/json": map[string]interface{}{"schema": map[string]interface{}{"$ref": "#/components/schemas/Error"}}}}
+	}
+	for _, key := range routes {
+		op, ok := apiDocs[key]
+		require.True(t, ok, "route %s has no apiDocs entry", key)
+		parts := strings.SplitN(key, " ", 2)
+		method, path := strings.ToLower(parts[0]), parts[1]
+		o := map[string]interface{}{
+			"tags":        []string{op.Tag},
+			"summary":     op.Summary,
+			"operationId": operationID(parts[0], path),
+		}
+		desc := op.Desc
+		if publicRoutes[key] {
+			o["security"] = []interface{}{}
+		} else {
+			roles := expectedRBAC[key]
+			require.NotEmpty(t, roles, "route %s has no expectedRBAC entry", key)
+			o["x-roles"] = strings.Split(roles, ",")
+			desc = strings.TrimSpace("**Roles:** " + roleText(roles) + ".\n\n" + desc)
+		}
+		if desc != "" {
+			o["description"] = desc
+		}
+		var params []interface{}
+		for _, m := range pathVar.FindAllStringSubmatch(path, -1) {
+			params = append(params, map[string]interface{}{"name": m[1], "in": "path", "required": true, "schema": map[string]interface{}{"type": "string"}})
+		}
+		if op.Paged {
+			params = append(params,
+				map[string]interface{}{"name": "limit", "in": "query", "description": "Page size (default 25, max 200)", "schema": map[string]interface{}{"type": "integer"}},
+				map[string]interface{}{"name": "offset", "in": "query", "description": "Rows to skip", "schema": map[string]interface{}{"type": "integer"}})
+		}
+		for _, q := range op.Query {
+			kv := strings.SplitN(q, ":", 2)
+			params = append(params, map[string]interface{}{"name": kv[0], "in": "query", "description": kv[1], "schema": map[string]interface{}{"type": "string"}})
+		}
+		if len(params) > 0 {
+			o["parameters"] = params
+		}
+		switch {
+		case op.ReqContent != "":
+			o["requestBody"] = map[string]interface{}{"required": true, "content": map[string]interface{}{
+				op.ReqContent: map[string]interface{}{"schema": map[string]interface{}{"type": "string"}}}}
+		case op.Req != nil:
+			o["requestBody"] = map[string]interface{}{"required": true, "content": map[string]interface{}{
+				"application/json": map[string]interface{}{"schema": g.schema(reflect.TypeOf(op.Req))}}}
+		}
+		status := op.Status
+		if status == 0 {
+			status = 200
+		}
+		success := map[string]interface{}{"description": http.StatusText(status)}
+		switch {
+		case op.Content != "":
+			format := "binary"
+			if op.Content == "text/csv" {
+				format = ""
+			}
+			s := map[string]interface{}{"type": "string"}
+			if format != "" {
+				s["format"] = format
+			}
+			success["content"] = map[string]interface{}{op.Content: map[string]interface{}{"schema": s}}
+		case op.Resp != nil && status != 204:
+			success["content"] = map[string]interface{}{"application/json": map[string]interface{}{"schema": g.schema(reflect.TypeOf(op.Resp))}}
+		}
+		responses := map[string]interface{}{fmt.Sprint(status): success}
+		if op.Req != nil || op.ReqContent != "" || len(op.Query) > 0 {
+			responses["400"] = errResp("Invalid request")
+		}
+		if !publicRoutes[key] {
+			responses["401"] = errResp("Missing, invalid or revoked token")
+			responses["403"] = errResp("Role not allowed, or another school")
+		}
+		if strings.Contains(path, "{") {
+			responses["404"] = errResp("Not found (also for IDs of another school)")
+		}
+		if strings.Contains(desc, "409") || method == "post" && status == 201 {
+			responses["409"] = errResp("Conflicts with existing data")
+		}
+		responses["429"] = errResp("Rate limit exceeded")
+		o["responses"] = responses
+		if paths[path] == nil {
+			paths[path] = map[string]interface{}{}
+		}
+		paths[path][method] = o
+	}
+	g.components["Error"] = map[string]interface{}{"type": "object", "properties": map[string]interface{}{
+		"error": map[string]interface{}{"type": "object", "properties": map[string]interface{}{
+			"code": map[string]interface{}{"type": "string", "example": "NOT_FOUND"}, "message": map[string]interface{}{"type": "string"},
+		}}}}
+
+	doc := map[string]interface{}{
+		"openapi": "3.0.3",
+		"info": map[string]interface{}{
+			"title":   "Vidhya Service API",
+			"version": "1.0.0",
+			"description": "Multi-school ERP API. Generated from the code by src/web/openapi_test.go; do not edit by hand.\n\n" +
+				"Every route except the public ones needs `Authorization: Bearer <access token>`. Routes under " +
+				"`/v1/schools/{school_id}` work only on the caller's own school (ADMIN: any school); IDs of another " +
+				"school answer 404. `x-roles` lists the roles allowed; handlers narrow further (a teacher only for " +
+				"classes they teach, a student only for themselves, a parent only for their children). Errors are " +
+				"`{\"error\": {\"code\", \"message\"}}`.",
+		},
+		"servers": []interface{}{
+			map[string]interface{}{"url": "http://localhost:8080/vidhyaservice", "description": "Local"},
+		},
+		"paths": paths,
+		"components": map[string]interface{}{
+			"schemas": g.components,
+			"securitySchemes": map[string]interface{}{
+				"bearerAuth": map[string]interface{}{"type": "http", "scheme": "bearer", "bearerFormat": "JWT"},
+			},
+		},
+		"security": []interface{}{map[string]interface{}{"bearerAuth": []string{}}},
+	}
+	var sb strings.Builder
+	enc := yaml.NewEncoder(&sb)
+	enc.SetIndent(2)
+	require.NoError(t, enc.Encode(doc))
+	require.NoError(t, enc.Close())
+	return []byte(sb.String())
+}
+
+func operationID(method, path string) string {
+	var b strings.Builder
+	b.WriteString(strings.ToLower(method))
+	for _, seg := range strings.Split(reBraces.Replace(path), "/") {
+		for _, w := range strings.FieldsFunc(seg, func(r rune) bool { return r == '-' || r == '_' || r == '.' }) {
+			if w == "v1" || w == "" {
+				continue
+			}
+			b.WriteString(strings.ToUpper(w[:1]) + w[1:])
+		}
+	}
+	return b.String()
+}
+
+// routesOf returns "METHOD /path" for every route, without the URL prefix.
+func routesOf(t *testing.T) []string {
+	t.Helper()
+	e := newTestEnv(t, nil)
+	router, ok := e.h.(*mux.Router)
+	require.True(t, ok)
+	var out []string
+	require.NoError(t, router.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
+		tpl, err := route.GetPathTemplate()
+		if err != nil {
+			return nil
+		}
+		methods, err := route.GetMethods()
+		if err != nil {
+			return nil
+		}
+		for _, m := range methods {
+			out = append(out, m+" "+strings.TrimPrefix(tpl, prefix))
+		}
+		return nil
+	}))
+	sort.Strings(out)
+	return out
+}
+
+func TestOpenAPIDocumentsEveryRoute(t *testing.T) {
+	routes := routesOf(t)
+	seen := map[string]bool{}
+	for _, r := range routes {
+		seen[r] = true
+		_, ok := apiDocs[r]
+		require.True(t, ok, "add %q to apiDocs in src/web/openapi_test.go", r)
+	}
+	for k := range apiDocs {
+		require.True(t, seen[k], "apiDocs has %q but the router does not", k)
+	}
+}
+
+func TestOpenAPIFileIsUpToDate(t *testing.T) {
+	got := generateOpenAPI(t)
+	if os.Getenv("UPDATE_OPENAPI") != "" {
+		require.NoError(t, os.WriteFile(openAPIPath, got, 0o600))
+		return
+	}
+	want, err := os.ReadFile(openAPIPath)
+	require.NoError(t, err)
+	require.Equal(t, string(want), string(got),
+		"docs/api/openapi.yaml is out of date: run UPDATE_OPENAPI=1 go test ./src/web -run TestOpenAPIFileIsUpToDate")
+}
+
+// The generated document is valid YAML with the shape OpenAPI tools expect.
+func TestOpenAPIIsWellFormed(t *testing.T) {
+	var doc struct {
+		OpenAPI string                                       `yaml:"openapi"`
+		Paths   map[string]map[string]map[string]interface{} `yaml:"paths"`
+	}
+	require.NoError(t, yaml.Unmarshal(generateOpenAPI(t), &doc))
+	require.Equal(t, "3.0.3", doc.OpenAPI)
+	ops := 0
+	ids := map[string]bool{}
+	for p, methods := range doc.Paths {
+		for m, op := range methods {
+			ops++
+			id, _ := op["operationId"].(string)
+			require.NotEmpty(t, id, "%s %s", m, p)
+			require.False(t, ids[id], "duplicate operationId %s", id)
+			ids[id] = true
+			require.NotEmpty(t, op["responses"], "%s %s", m, p)
+		}
+	}
+	require.Equal(t, len(apiDocs), ops)
+}

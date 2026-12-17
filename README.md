@@ -9,6 +9,8 @@ Phase 1 scope (this repo, today):
 - Go (Golang) REST API, PostgreSQL only. Redis and Kafka are wired in but
   **disabled by default** — nothing in phase 1 requires them.
 - Local JWT auth (no external identity provider). Bcrypt password hashing.
+  Two-factor sign-in (authenticator app + one-time recovery codes) is
+  mandatory for ADMIN, PRINCIPAL and TEACHER.
 - Multi-tenant: every academic record is scoped to a `school_id`; an `ADMIN`
   can see all schools, everyone else only their own.
 - A separate UI team builds the frontend against this API; there is no
@@ -28,16 +30,20 @@ src/
 ├── messaging/             optional Kafka producer (KAFKA_ENABLED)
 ├── model/                 domain structs (School, User, Student, ...)
 ├── repository/            GORM data access, one file per aggregate
-├── services/              business logic (auth, school, academic, student,
-│                          teacher, attendance, exam)
+├── services/              business logic, one package per module (auth,
+│                          school, academic, student, teacher, parent,
+│                          attendance, exam, grading, calendar, operations,
+│                          fees, compliance, analytics, onboarding, ...)
+├── platform/              audit log, email outbox (notify), idempotency, metrics
 ├── web/                   HTTP layer: router, middleware (auth/RBAC/CORS),
 │                          handlers per resource
 ├── util/                  JWT, password hashing, pagination, JSON helpers
 ├── logger/, apperrors/, requestid/   cross-cutting concerns
+└── testutil/              test databases (SQLite, or migrated Postgres) and seed helpers
 sql/
 ├── dbchangelog.xml        Liquibase root changelog (includeAll)
 ├── liquibase.properties   connection template (envsubst'd at container start)
-└── changelogs/            001..010, one aggregate per file, ordered by FK deps
+└── changelogs/            001..016, append-only, ordered by FK deps
 devops/
 ├── local/                docker-compose.yml + Postgres/Liquibase/Redis images
 └── aws/                  CloudFormation for phase 2 (Aurora/ElastiCache/MSK)
@@ -53,9 +59,9 @@ caller's JWT claims before any handler logic runs.
 
 ## 2. Prerequisites
 
-- Go 1.24+ (toolchain pinned via `go.mod`; `go build` will fetch a matching
-  toolchain automatically if needed)
-- Docker + Docker Compose (for local Postgres/Redis)
+- Go 1.26.12 (pinned in `go.mod`; with `GOTOOLCHAIN=auto`, which the Makefile
+  sets, Go fetches it automatically)
+- Docker + Docker Compose (for local Postgres/Redis, and `make test-postgres`)
 - `curl` (or Postman) to exercise the API
 
 ---
@@ -79,8 +85,9 @@ Verify the schema landed:
 
 ```bash
 docker exec vidhya_postgres psql -U appuser -d vidhyadb -c '\dt'
-# schools, users, classes, subjects, class_subjects, students, teachers,
-# attendance, exams, exam_results, databasechangelog(lock)
+# schools, users, classes, subjects, students, teachers, attendance, exams,
+# exam_results, fee_items, audit_logs, mfa_recovery_codes, ... (31 app tables)
+# plus databasechangelog and databasechangeloglock
 ```
 
 ### 3.2 Run the Go service
@@ -108,7 +115,16 @@ fresh database, so you can log in immediately without touching SQL.
 **Change `JWT_SECRET` and the seed admin password before using this outside
 your own machine.**
 
-### 3.4 Running from Cursor (or VS Code UI)
+**Two-factor sign-in.** By default ADMIN, PRINCIPAL and TEACHER must use an
+authenticator app. The first login answers `mfaSetupRequired: true` with a
+token that only works for `/v1/auth/*`: call `POST /v1/auth/mfa/setup`, add
+the secret to an authenticator app, then `POST /v1/auth/mfa/enable` with a
+6-digit code. That returns a full session and 10 recovery codes (shown once).
+Later logins answer `mfaRequired: true` and an `mfaToken`; finish with
+`POST /v1/auth/mfa/verify`. To skip this on your own machine only, set
+`APP_MFA_REQUIRED_ROLES=none` in `.env` (refused outside `APP_ENV=local`/`test`).
+
+### 3.3 Running from Cursor (or VS Code UI)
 
 Prerequisites: **Docker Desktop** running, and the **Go** extension installed
 in Cursor (`golang.go`).
@@ -160,7 +176,7 @@ Login: `admin@vidhya.local` / `Vidhya@Local1` → `POST http://localhost:8080/vi
 `docs/postman/vidhya-service-local.postman_environment.json` (see
 `docs/postman/README.md`).
 
-### 3.5 Stopping / resetting
+### 3.4 Stopping / resetting
 
 ```bash
 make local-down    # stop containers, keep data volume
@@ -172,6 +188,10 @@ make local-reset   # stop + delete the Postgres volume (fresh DB next time)
 ## 4. API quick-start (curl)
 
 Base URL: `http://localhost:8080/vidhyaservice`
+
+This walkthrough uses the admin account directly, so run the service with
+`APP_MFA_REQUIRED_ROLES=none` (local only; see 3.2), or finish the 2FA steps
+first and use the token from `/v1/auth/mfa/verify`.
 
 ```bash
 BASE=http://localhost:8080/vidhyaservice
@@ -202,7 +222,7 @@ SUBJECT_ID=$(curl -s -X POST $BASE/v1/schools/$SCHOOL_ID/subjects \
 # 4. Create a student (this also provisions their login)
 STUDENT_ID=$(curl -s -X POST $BASE/v1/schools/$SCHOOL_ID/students \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d "{\"firstName\":\"Riya\",\"lastName\":\"Sharma\",\"email\":\"riya@vidhya.local\",\"password\":\"Student@123\",\"admissionNumber\":\"ADM-2026-001\",\"rollNumber\":\"1\",\"classId\":\"$CLASS_ID\"}" \
+  -d "{\"firstName\":\"Riya\",\"lastName\":\"Sharma\",\"email\":\"riya@vidhya.local\",\"phone\":\"+919800000001\",\"password\":\"Student@123\",\"admissionNumber\":\"ADM-2026-001\",\"rollNumber\":\"1\",\"classId\":\"$CLASS_ID\"}" \
   | python3 -c "import sys,json;print(json.load(sys.stdin)['userId'])")
 
 # 5. Mark attendance
@@ -225,124 +245,248 @@ curl -s $BASE/v1/schools/$SCHOOL_ID/students/$STUDENT_ID/marksheet \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-This exact sequence was run against a fresh local database while building
-this service; every step above returns `200`/`201` with the JSON shown.
+Every step returns `200`/`201`. Student and teacher accounts created without
+a `password` get an invitation email instead (with `MAIL_DRIVER=log`, the
+email is written to the service log).
 
 ---
 
-## 5. Full endpoint reference
+## 5. Endpoint reference
 
-Role groups used below: `staff` = ADMIN, PRINCIPAL · `staffAndTeachers` =
-ADMIN, PRINCIPAL, TEACHER · `anyRole` = all five roles (with row-level
-self/parent checks inside the handler where noted).
+The complete API (request and response bodies, errors, query parameters) is
+[`docs/api/openapi.yaml`](docs/api/openapi.yaml), OpenAPI 3.0. Open it in
+any OpenAPI viewer, or import it into Postman (**Import → File**). It is
+generated from the code and a test fails if it is stale, so it always matches
+the server (see 7.3).
 
-### Auth — `/v1/auth`
-| Method | Path | Roles | Notes |
+Below is the summary. `…` stands for `/v1/schools/{school_id}`. Roles:
+`staff` = ADMIN, PRINCIPAL · `teachers` = TEACHER · `any` = all five roles.
+The role list is the first check only. Handlers then narrow access further:
+
+- Everyone except ADMIN works only in their own school. An ID from another
+  school answers `404`.
+- A teacher can act only on the classes they teach.
+- A student sees only their own records, and a parent only their linked
+  children.
+
+The enforced table is `expectedRBAC` in
+`src/web/router_security_test.go`.
+
+#### System
+
+| Method | Path | Roles | What it does |
 |---|---|---|---|
-| POST | `/v1/auth/login` | public | email + password → JWT; optional `rememberDevice` → `refreshToken` |
-| POST | `/v1/auth/refresh` | public | exchange `refreshToken` for new access token |
-| POST | `/v1/auth/password-reset/request` | public | queues reset notification |
-| POST | `/v1/auth/password-reset/confirm` | public | `token` + `newPassword` |
-| POST | `/v1/auth/password/change` | anyRole | current + new password |
-| GET | `/v1/auth/mfa/status` | anyRole | Whether 2FA is on and whether it is required for the caller |
-| GET | `/v1/auth/me` | anyRole | current authenticated user |
-| GET | `/metrics` | public | in-process request/login counters (JSON) |
+| GET | `/health` | public | Liveness and database check |
+| GET | `/metrics` | admin, or `METRICS_TOKEN` | In-process request and login counters (JSON) |
+| GET | `/version` | public | Build version |
 
-Pilot additions also include: principals, parents/children links, academic calendar, timetable/homework/leave/announcements, fees, consent/exports, grading bands, promotions, bulk student CSV import, audit logs, and school analytics dashboard — see `src/web/router.go`.
+#### Auth
 
-### Schools — `/v1/schools`
-| Method | Path | Roles |
-|---|---|---|
-| POST | `/v1/schools` | ADMIN only |
-| GET | `/v1/schools` | ADMIN only |
-| GET | `/v1/schools/{school_id}` | anyRole |
-| PUT | `/v1/schools/{school_id}` | staff |
-| DELETE | `/v1/schools/{school_id}` | ADMIN only |
-
-### Classes & Subjects — `/v1/schools/{school_id}/...`
-| Method | Path | Roles |
-|---|---|---|
-| POST | `/classes` | staff |
-| GET | `/classes` | staffAndTeachers |
-| GET | `/classes/{class_id}` | anyRole |
-| PUT | `/classes/{class_id}` | staff |
-| DELETE | `/classes/{class_id}` | staff |
-| POST | `/subjects` | staff |
-| GET | `/subjects` | staffAndTeachers |
-| PUT | `/subjects/{subject_id}` | staff |
-| DELETE | `/subjects/{subject_id}` | staff |
-| POST | `/classes/{class_id}/subjects` | staff — assign subject+teacher to class |
-| GET | `/classes/{class_id}/subjects` | staffAndTeachers |
-| DELETE | `/classes/{class_id}/subjects/{class_subject_id}` | staff |
-
-### Students — `/v1/schools/{school_id}/students`
-| Method | Path | Roles | Notes |
+| Method | Path | Roles | What it does |
 |---|---|---|---|
-| POST | `/` | staff | creates login + enrollment |
-| GET | `/` | staffAndTeachers | optional `?classId=` filter |
-| GET | `/{student_id}` | anyRole | student/parent restricted to own record |
-| PUT | `/{student_id}` | staff | |
-| DELETE | `/{student_id}` | staff | |
-| GET | `/{student_id}/attendance` | anyRole | `?from=&to=` (default: current month) |
-| GET | `/{student_id}/attendance/summary` | anyRole | `?from=&to=` |
-| GET | `/{student_id}/marksheet` | anyRole | consolidated results |
+| POST | `/v1/auth/login` | public | Sign in with email and password |
+| POST | `/v1/auth/logout` | any | Sign out everywhere |
+| GET | `/v1/auth/me` | any | The signed-in user |
+| POST | `/v1/auth/mfa/verify` | public | Second step of sign-in |
+| POST | `/v1/auth/password-reset/confirm` | public | Set a new password from a reset or invitation link |
+| POST | `/v1/auth/password-reset/request` | public | Email a password reset link |
+| POST | `/v1/auth/password/change` | any | Change your password |
+| POST | `/v1/auth/refresh` | public | Exchange a refresh token for a new session |
 
-### Teachers — `/v1/schools/{school_id}/teachers`
-| Method | Path | Roles |
-|---|---|---|
-| POST | `/` | staff |
-| GET | `/` | staff |
-| GET | `/{teacher_id}` | staff |
-| DELETE | `/{teacher_id}` | staff |
+#### Two-factor sign-in
 
-### Attendance — `/v1/schools/{school_id}/...`
-| Method | Path | Roles | Notes |
+| Method | Path | Roles | What it does |
 |---|---|---|---|
-| POST | `/attendance` | staffAndTeachers | single entry |
-| POST | `/attendance/bulk` | staffAndTeachers | whole-class register: `{classId, date, entries:[{studentId,status}]}` |
-| DELETE | `/attendance/{attendance_id}` | staffAndTeachers | |
-| GET | `/classes/{class_id}/attendance?date=YYYY-MM-DD` | staffAndTeachers | |
+| POST | `/v1/auth/mfa/disable` | any | Turn 2FA off (password and current code) |
+| POST | `/v1/auth/mfa/enable` | any | Finish enrolment with a code from the app |
+| POST | `/v1/auth/mfa/recovery-codes` | any | Replace your recovery codes |
+| POST | `/v1/auth/mfa/setup` | any | Start enrolment: get a secret for the authenticator app |
+| GET | `/v1/auth/mfa/status` | any | Is 2FA on, required, and how many recovery codes are left |
 
-### Exams & Marksheets — `/v1/schools/{school_id}/...`
-| Method | Path | Roles | Notes |
+#### Onboarding
+
+| Method | Path | Roles | What it does |
 |---|---|---|---|
-| POST | `/exams` | staffAndTeachers | `examType`: `UNIT_TEST`\|`MID_TERM`\|`FINAL`\|`QUIZ` |
-| GET | `/classes/{class_id}/exams` | anyRole | list exams for a class |
-| GET | `/exams/{exam_id}` | staffAndTeachers | |
-| DELETE | `/exams/{exam_id}` | staffAndTeachers | |
-| POST | `/exams/{exam_id}/results` | staffAndTeachers | single result; auto-computes grade |
-| POST | `/exams/{exam_id}/results/bulk` | staffAndTeachers | `{results:[{studentId,marksObtained}]}` |
-| GET | `/exams/{exam_id}/results` | staffAndTeachers | |
-| GET | `/students/{student_id}/marksheet` | anyRole | consolidated results across exams |
+| POST | `/v1/onboarding/schools` | admin | Onboard a whole school in one call |
 
-### Health
-| Method | Path |
-|---|---|
-| GET | `/health` | pings Postgres, returns `{"status":"UP","database":"UP"}` |
-| GET | `/version` | service name/version |
+#### Schools
 
-Grading (`src/services/exam`): `A+` ≥90%, `A` ≥80%, `B` ≥70%, `C` ≥60%, `D`
-≥50%, `E` ≥40%, `F` <40% — adjust in `gradeFor()` if your school uses a
-different scale.
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `/v1/schools` | admin | List schools |
+| POST | `/v1/schools` | admin | Create a school |
+| GET | `/v1/schools/{school_id}` | any | Get a school |
+| PUT | `/v1/schools/{school_id}` | staff | Update a school |
+| DELETE | `/v1/schools/{school_id}` | admin | Delete a school |
 
----
+#### Users
 
-### 5.x Security, onboarding and account endpoints (added in the security hardening)
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/notifications` | staff | Emails queued or sent for the school |
+| GET | `…/users` | staff | List the school's accounts |
+| POST | `…/users/{user_id}/activate` | staff | Reactivate an account |
+| POST | `…/users/{user_id}/deactivate` | staff | Deactivate an account (signs it out everywhere) |
+| POST | `…/users/{user_id}/invite` | staff | Resend the invitation email |
+| POST | `…/users/{user_id}/mfa/reset` | staff | Reset a user's 2FA (lost phone) |
+| POST | `…/users/{user_id}/unlock` | staff | Clear a sign-in lockout |
 
-| Method | Path | Roles | Purpose |
-|--------|------|-------|---------|
-| POST | `/v1/onboarding/schools` | ADMIN | **One call** creates school, principal, academic year, subjects, teachers, classes (with class/subject teachers) and grading bands in one transaction; emails set-password invites. Accepts `Idempotency-Key`. |
-| POST | `/v1/auth/mfa/verify` | public | Second step of login when `mfaRequired=true` |
-| GET | `/v1/auth/mfa/status` | any | Is 2FA on / required for me |
-| POST | `/v1/auth/mfa/setup` · `/enable` · `/disable` | any | Enrol an authenticator app (TOTP) |
-| POST | `/v1/auth/logout` | any | Revoke all sessions |
-| GET | `/v1/schools/{id}/users` | ADMIN, PRINCIPAL | List school accounts (incl. lock / 2FA state) |
-| POST | `/v1/schools/{id}/users/{uid}/activate` · `/deactivate` · `/unlock` · `/mfa/reset` · `/invite` | ADMIN, PRINCIPAL | Account administration (principal cannot manage admins/principals) |
-| GET | `/v1/schools/{id}/notifications` | ADMIN, PRINCIPAL | Email outbox status (addresses masked) |
+#### People
 
-The full, enforced role table for every endpoint is `expectedRBAC` in
-`src/web/router_security_test.go`. Rules: [`docs/engineering/RULES.md`](docs/engineering/RULES.md).
-Architecture review: [`docs/architecture/security-review.md`](docs/architecture/security-review.md).
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| POST | `…/parents` | staff | Create a parent |
+| GET | `…/parents/{parent_id}/children` | staff, teachers, parents | A parent's linked children |
+| POST | `…/parents/{parent_id}/children/{student_id}` | staff | Link a parent to a student |
+| DELETE | `…/parents/{parent_id}/children/{student_id}` | staff | Unlink a parent from a student |
+| POST | `…/principals` | admin | Create a principal (invited by email) |
+| GET | `…/promotions` | staff | Promotion history |
+| POST | `…/promotions` | staff | Record a class promotion |
+| GET | `…/students` | staff, teachers | List students |
+| POST | `…/students` | staff | Create a student |
+| POST | `…/students/bulk-import` | staff | Import students from CSV |
+| GET | `…/students/{student_id}` | any | Get a student |
+| PUT | `…/students/{student_id}` | staff | Update a student |
+| DELETE | `…/students/{student_id}` | staff | Deactivate a student |
+| GET | `…/teachers` | staff | List teachers |
+| POST | `…/teachers` | staff | Create a teacher |
+| GET | `…/teachers/{teacher_id}` | staff | Get a teacher |
+| PUT | `…/teachers/{teacher_id}` | staff | Update a teacher |
+| DELETE | `…/teachers/{teacher_id}` | staff | Deactivate a teacher |
+
+#### Classes and subjects
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/classes` | staff, teachers | List classes |
+| POST | `…/classes` | staff | Create a class |
+| GET | `…/classes/{class_id}` | any | Get a class |
+| PUT | `…/classes/{class_id}` | staff | Update a class |
+| DELETE | `…/classes/{class_id}` | staff | Delete a class |
+| GET | `…/classes/{class_id}/subjects` | staff, teachers | Subjects of a class |
+| POST | `…/classes/{class_id}/subjects` | staff | Assign a subject (and teacher) to a class |
+| DELETE | `…/classes/{class_id}/subjects/{class_subject_id}` | staff | Remove a subject from a class |
+| GET | `…/subjects` | staff, teachers | List subjects |
+| POST | `…/subjects` | staff | Create a subject |
+| PUT | `…/subjects/{subject_id}` | staff | Update a subject |
+| DELETE | `…/subjects/{subject_id}` | staff | Delete a subject |
+
+#### Attendance
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| POST | `…/attendance` | staff, teachers | Mark one student's attendance |
+| POST | `…/attendance/bulk` | staff, teachers | Mark a whole class |
+| DELETE | `…/attendance/{attendance_id}` | staff, teachers | Delete an attendance record |
+| GET | `…/classes/{class_id}/attendance` | staff, teachers | A class's attendance on a date |
+| GET | `…/students/{student_id}/attendance` | any | A student's attendance |
+| GET | `…/students/{student_id}/attendance/export.csv` | any | Download attendance as CSV |
+| GET | `…/students/{student_id}/attendance/summary` | any | Attendance totals and percentage |
+| GET | `…/teacher-attendance` | staff | Staff attendance |
+| POST | `…/teacher-attendance` | staff | Mark staff attendance |
+
+#### Exams and marks
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/classes/{class_id}/exams` | any | Exams of a class |
+| POST | `…/exams` | staff, teachers | Schedule an exam |
+| GET | `…/exams/{exam_id}` | staff, teachers | Get an exam |
+| PUT | `…/exams/{exam_id}` | staff, teachers | Update an exam |
+| DELETE | `…/exams/{exam_id}` | staff, teachers | Delete an exam and its results |
+| GET | `…/exams/{exam_id}/results` | staff, teachers | All results of an exam |
+| POST | `…/exams/{exam_id}/results` | staff, teachers | Record (or correct) one student's marks |
+| POST | `…/exams/{exam_id}/results/bulk` | staff, teachers | Record marks for many students |
+| PUT | `…/exams/{exam_id}/results/{result_id}` | staff, teachers | Correct a result |
+| DELETE | `…/exams/{exam_id}/results/{result_id}` | staff, teachers | Delete a result |
+| GET | `…/grading-bands` | staff, teachers | Grading bands |
+| POST | `…/grading-bands` | staff | Add a grading band |
+| PUT | `…/grading-bands/{band_id}` | staff | Update a grading band |
+| DELETE | `…/grading-bands/{band_id}` | staff | Delete a grading band |
+| GET | `…/students/{student_id}/marks/export.csv` | any | Download marks as CSV |
+| GET | `…/students/{student_id}/marksheet` | any | A student's marks across all exams |
+| GET | `…/students/{student_id}/marksheet/pdf` | any | Download the report card as PDF |
+| GET | `…/students/{student_id}/marksheet/report` | any | Marksheet with totals (report card data) |
+
+#### Calendar
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/academic-years` | staff, teachers | Academic years |
+| POST | `…/academic-years` | staff | Create an academic year |
+| GET | `…/academic-years/{year_id}/terms` | staff, teachers | Terms of a year |
+| POST | `…/academic-years/{year_id}/terms` | staff | Add a term |
+| PUT | `…/academic-years/{year_id}/terms/{term_id}` | staff | Update a term |
+| DELETE | `…/academic-years/{year_id}/terms/{term_id}` | staff | Delete a term |
+| GET | `…/holidays` | staff, teachers | Holidays |
+| POST | `…/holidays` | staff | Add a holiday |
+| PUT | `…/holidays/{holiday_id}` | staff | Update a holiday |
+| DELETE | `…/holidays/{holiday_id}` | staff | Delete a holiday |
+
+#### Timetable and homework
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/classes/{class_id}/homework` | any | Homework of a class |
+| GET | `…/classes/{class_id}/timetable` | any | A class's weekly timetable |
+| POST | `…/homework` | staff, teachers | Set homework |
+| PUT | `…/homework/{homework_id}` | staff, teachers | Update homework |
+| DELETE | `…/homework/{homework_id}` | staff, teachers | Delete homework |
+| POST | `…/timetable` | staff | Create or replace a timetable period |
+
+#### Leave
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/leave-requests` | staff | Leave requests |
+| POST | `…/leave-requests` | any | Request leave |
+| POST | `…/leave-requests/{leave_id}/review` | staff | Approve or reject leave |
+
+#### Announcements
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/announcements` | any | Announcements |
+| POST | `…/announcements` | staff | Publish an announcement |
+| PUT | `…/announcements/{announcement_id}` | staff | Correct an announcement |
+| DELETE | `…/announcements/{announcement_id}` | staff | Delete an announcement |
+
+#### Fees
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/fee-items` | staff | Fee items |
+| POST | `…/fee-items` | staff | Define a fee item |
+| PUT | `…/fee-items/{fee_item_id}` | staff | Update a fee item |
+| DELETE | `…/fee-items/{fee_item_id}` | staff | Delete a fee item |
+| POST | `…/student-fees` | staff | Charge a fee to a student |
+| POST | `…/student-fees/{student_fee_id}/payments` | staff | Record a payment |
+| GET | `…/students/{student_id}/fees` | any | A student's fees |
+
+#### Data protection
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| POST | `…/consents` | staff | Record parental consent |
+| GET | `…/retention-policy` | staff | Data retention policy |
+| PUT | `…/retention-policy` | staff | Set the data retention policy |
+| GET | `…/students/{student_id}/consents` | any | A student's consents |
+| GET | `…/students/{student_id}/export` | staff | Export all of a student's data |
+
+#### Reports
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/analytics/dashboard` | staff | School dashboard numbers |
+| GET | `…/audit-logs` | staff | Audit log |
+
+Grades are computed when marks are recorded or changed: from the school's
+grading bands (`…/grading-bands`) if it has any, else the default scale `A+`
+≥90%, `A` ≥80%, `B+` ≥70%, `B` ≥60%, `C` ≥50%, `D` ≥40%, `F` below.
+
+Rules: [`docs/engineering/RULES.md`](docs/engineering/RULES.md) ·
+Security model: [`docs/architecture/security-review.md`](docs/architecture/security-review.md) ·
+Errors: [`docs/api/error-catalog.md`](docs/api/error-catalog.md).
 
 ## 6. Configuration reference
 
@@ -382,7 +526,49 @@ continues — **the service always runs on Postgres alone**.
 | `MAIL_FROM` | dev value | Sender of every email, e.g. `Vidhya <no-reply@mail.yourdomain.in>`. Required in production, on a domain with SPF/DKIM/DMARC – see [docs/operations/email-domain.md](docs/operations/email-domain.md) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | – | STARTTLS on 587, implicit TLS on 465 |
 
-## 7. Local troubleshooting
+## 7. Tests and checks
+
+### 7.1 Before every push
+
+```bash
+make check        # gofmt, go vet, tools/rulecheck, go test ./...
+```
+
+CI (`.github/workflows/ci.yml`) runs the same, with `-race`, plus
+`govulncheck` and the Postgres job below. Every change needs tests for the
+happy path, the wrong role and access from another school (see
+[`AGENTS.md`](AGENTS.md)).
+
+### 7.2 On real Postgres
+
+`go test` uses in-memory SQLite by default, which is fast but does not know
+the production schema. `make test-postgres` (needs Docker) runs the
+same tests on the real thing:
+
+1. It starts `postgres:16` and applies `sql/changelogs` with Liquibase
+   4.33.0, the same image `make migrate` uses.
+2. Each test then gets its own copy of that database, so foreign keys, column
+   sizes, types and unique indexes behave as in production.
+3. Extra tests check that every Go model field has a column and that every
+   changeset was applied (`src/testutil/schema_test.go`).
+
+CI runs this on every push. To use a database you already have, give
+`PG_URL=postgres://user@host:5432/empty_db scripts/test-postgres.sh`.
+In service tests, use `testutil.NewDB(t)` and seed the rows that foreign keys
+need with `testutil.Schools/Users/Students/Classes/Subjects`.
+
+### 7.3 API spec
+
+After adding or changing a route, or a request or response type, describe it
+in `apiDocs` in `src/web/openapi_test.go` and regenerate the spec:
+
+```bash
+UPDATE_OPENAPI=1 go test ./src/web -run TestOpenAPIFileIsUpToDate
+```
+
+`TestOpenAPIDocumentsEveryRoute` fails while a route is undocumented.
+
+## 8. Local troubleshooting
 
 **Port already in use (5432/6379/8080)**
 Something else (maybe another project's containers) is bound to that port.
@@ -404,7 +590,7 @@ Run `make local-reset` (deletes the local volume) and `make local-up` again.
 
 **`compile: version "go1.x" does not match go tool version "go1.y"`**
 Your shell has `GOROOT` pointing at an older Go (e.g. `/usr/local/go` at
-1.24.5) while `go.mod` requires 1.25.11. Quick fix — use the Makefile
+1.24.5) while `go.mod` requires 1.26.12. Quick fix — use the Makefile
 (which unsets `GOROOT` and uses `GOTOOLCHAIN=auto`):
 
 ```bash
@@ -417,7 +603,7 @@ Or run Go directly:
 env -u GOROOT GOTOOLCHAIN=auto go build ./src
 ```
 
-Permanent fix — upgrade system Go to 1.25.11:
+Permanent fix — upgrade system Go to 1.26.12:
 
 ```bash
 chmod +x scripts/upgrade-go.sh
@@ -450,7 +636,7 @@ again.
 
 ---
 
-## 8. Phase 2 (AWS)
+## 9. Phase 2 (AWS)
 
 Two self-contained CloudFormation templates provision the AWS footprint;
 neither is deployed or required for local development.

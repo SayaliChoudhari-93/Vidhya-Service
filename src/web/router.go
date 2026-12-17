@@ -78,6 +78,12 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 		api.Handle(path, Chain(handler, authed, RequireRoles(roles...))).Methods(method)
 	}
 
+	// authRoute is route() behind the stricter auth limiter, for signed-in
+	// endpoints that check a password or code (guessing surfaces).
+	authRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
+		api.Handle(path, Chain(handler, authLimiter, authed, RequireRoles(roles...))).Methods(method)
+	}
+
 	bulkRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
@@ -103,6 +109,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/auth/mfa/setup", handleMFASetup(a), http.MethodPost, anyRole...)
 	route("/v1/auth/mfa/enable", handleMFAEnable(a), http.MethodPost, anyRole...)
 	route("/v1/auth/mfa/disable", handleMFADisable(a), http.MethodPost, anyRole...)
+	authRoute("/v1/auth/mfa/recovery-codes", handleMFARecoveryCodes(a), http.MethodPost, anyRole...)
 
 	// ------------------------------------------------------- onboarding ---
 	bulkRoute("/v1/onboarding/schools", handleOnboardSchool(a), http.MethodPost, adminOnly...)
@@ -130,6 +137,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/parents", handleCreateParent(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children", handleListParentChildren(a), http.MethodGet, staffTeachersAndParents...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleLinkParentChild(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleUnlinkParentChild(a), http.MethodDelete, staff...)
 
 	// ----------------------------------------------------------- classes ---
 	route("/v1/schools/{school_id}/classes", handleCreateClass(a), http.MethodPost, staff...)
@@ -153,6 +161,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/teachers", handleCreateTeacher(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/teachers", handleListTeachers(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleGetTeacher(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleUpdateTeacher(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleDeleteTeacher(a), http.MethodDelete, staff...)
 
 	// ---------------------------------------------------------- students ---
@@ -177,9 +186,12 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/classes/{class_id}/exams", handleListClassExams(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/exams/{exam_id}", handleGetExam(a), http.MethodGet, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}", handleDeleteExam(a), http.MethodDelete, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams/{exam_id}", handleUpdateExam(a), http.MethodPut, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}/results", handleRecordExamResult(a), http.MethodPost, staffAndTeachers...)
 	bulkRoute("/v1/schools/{school_id}/exams/{exam_id}/results/bulk", handleRecordExamResultsBulk(a), http.MethodPost, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}/results", handleListExamResults(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}", handleUpdateExamResult(a), http.MethodPut, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}", handleDeleteExamResult(a), http.MethodDelete, staffAndTeachers...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet", handleGetMarksheet(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet/report", handleGetMarksheetReport(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet/pdf", handleGetMarksheetPDF(a), http.MethodGet, anyRole...)
@@ -190,19 +202,27 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/academic-years", handleListAcademicYears(a), http.MethodGet, staffAndTeachers...)
 	route("/v1/schools/{school_id}/academic-years/{year_id}/terms", handleCreateTerm(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/academic-years/{year_id}/terms", handleListTerms(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/academic-years/{year_id}/terms/{term_id}", handleUpdateTerm(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/academic-years/{year_id}/terms/{term_id}", handleDeleteTerm(a), http.MethodDelete, staff...)
 	route("/v1/schools/{school_id}/holidays", handleCreateHoliday(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/holidays", handleListHolidays(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/holidays/{holiday_id}", handleUpdateHoliday(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/holidays/{holiday_id}", handleDeleteHoliday(a), http.MethodDelete, staff...)
 
 	// -------------------------------------------------------- operations ---
 	route("/v1/schools/{school_id}/timetable", handleUpsertTimetable(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/classes/{class_id}/timetable", handleListTimetable(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/homework", handleCreateHomework(a), http.MethodPost, staffAndTeachers...)
 	route("/v1/schools/{school_id}/classes/{class_id}/homework", handleListHomework(a), http.MethodGet, anyRole...)
+	route("/v1/schools/{school_id}/homework/{homework_id}", handleUpdateHomework(a), http.MethodPut, staffAndTeachers...)
+	route("/v1/schools/{school_id}/homework/{homework_id}", handleDeleteHomework(a), http.MethodDelete, staffAndTeachers...)
 	route("/v1/schools/{school_id}/leave-requests", handleSubmitLeave(a), http.MethodPost, anyRole...)
 	route("/v1/schools/{school_id}/leave-requests", handleListLeave(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/leave-requests/{leave_id}/review", handleReviewLeave(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/announcements", handlePublishAnnouncement(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/announcements", handleListAnnouncements(a), http.MethodGet, anyRole...)
+	route("/v1/schools/{school_id}/announcements/{announcement_id}", handleUpdateAnnouncement(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/announcements/{announcement_id}", handleDeleteAnnouncement(a), http.MethodDelete, staff...)
 	route("/v1/schools/{school_id}/teacher-attendance", handleMarkTeacherAttendance(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/teacher-attendance", handleListTeacherAttendance(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/promotions", handleRecordPromotion(a), http.MethodPost, staff...)
@@ -211,6 +231,8 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// -------------------------------------------------------------- fees ---
 	route("/v1/schools/{school_id}/fee-items", handleCreateFeeItem(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/fee-items", handleListFeeItems(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/fee-items/{fee_item_id}", handleUpdateFeeItem(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/fee-items/{fee_item_id}", handleDeleteFeeItem(a), http.MethodDelete, staff...)
 	route("/v1/schools/{school_id}/student-fees", handleAssignStudentFee(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}/fees", handleListStudentFees(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/student-fees/{student_fee_id}/payments", handleRecordFeePayment(a), http.MethodPost, staff...)

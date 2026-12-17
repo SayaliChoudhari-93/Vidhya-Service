@@ -189,7 +189,11 @@ func TestHTTPTwoFactorSignIn(t *testing.T) {
 	require.Empty(t, ch.AccessToken, "no access token before the second factor")
 	require.Equal(t, 401, e.req("GET", "/v1/auth/me", ch.MFAToken, nil).Code, "challenge token is not an access token")
 	require.Equal(t, 401, e.req("POST", "/v1/auth/mfa/verify", "", map[string]string{"mfaToken": ch.MFAToken, "code": "123456"}).Code)
-	code, _ = util.TOTPCode(setup.Secret, time.Now())
+	// The code used to enable is spent: a code from the next 30-second step
+	// (accepted for clock drift) is needed.
+	require.Equal(t, 401, e.req("POST", "/v1/auth/mfa/verify", "", map[string]string{"mfaToken": ch.MFAToken, "code": code}).Code,
+		"a code cannot be used twice")
+	code, _ = util.TOTPCode(setup.Secret, time.Now().Add(30*time.Second))
 	e.must(200, "POST", "/v1/auth/mfa/verify", "", map[string]string{"mfaToken": ch.MFAToken, "code": code})
 
 	// 4. A principal cannot switch MFA off because the role requires it; admin can reset it.
@@ -229,4 +233,90 @@ func TestMFAMandatoryForStaffByDefault(t *testing.T) {
 		require.Equal(t, 200, r.Code)
 		require.NotEqual(t, true, r.m()["mfaSetupRequired"], email)
 	}
+}
+
+// Recovery codes over HTTP: shown once at enrolment, each signs in once,
+// can be regenerated with password + code, and the endpoint shares the
+// strict auth rate limit.
+func TestHTTPRecoveryCodes(t *testing.T) {
+	e := newTestEnv(t, map[string]string{"APP_MFA_REQUIRED_ROLES": "ADMIN,PRINCIPAL"})
+	w := e.seedSchool("REC")
+	const pass = "Strong#Pass2026"
+	e.must(200, "POST", "/v1/auth/password-reset/confirm", "", map[string]string{
+		"token": e.lastLinkTokenFor("principal@rec.test"), "newPassword": pass})
+
+	var lr struct{ AccessToken string }
+	e.must(200, "POST", "/v1/auth/login", "", map[string]string{"email": "principal@rec.test", "password": pass}).json(&lr)
+	// Before 2FA is on there is nothing to regenerate.
+	require.Equal(t, 400, e.req("POST", "/v1/auth/mfa/recovery-codes", lr.AccessToken,
+		map[string]string{"password": pass, "code": "123456"}).Code)
+
+	var setup struct{ Secret string }
+	e.must(200, "POST", "/v1/auth/mfa/setup", lr.AccessToken, nil).json(&setup)
+	code, _ := util.TOTPCode(setup.Secret, time.Now())
+	var enabled struct {
+		AccessToken   string
+		RecoveryCodes []string `json:"recoveryCodes"`
+	}
+	e.must(200, "POST", "/v1/auth/mfa/enable", lr.AccessToken, map[string]string{"code": code}).json(&enabled)
+	require.Len(t, enabled.RecoveryCodes, util.RecoveryCodeCount)
+
+	var st struct {
+		RecoveryCodesRemaining int `json:"recoveryCodesRemaining"`
+	}
+	e.must(200, "GET", "/v1/auth/mfa/status", enabled.AccessToken, nil).json(&st)
+	require.Equal(t, util.RecoveryCodeCount, st.RecoveryCodesRemaining)
+
+	challenge := func() string {
+		var ch struct{ MFAToken string }
+		e.must(200, "POST", "/v1/auth/login", "", map[string]string{"email": "principal@rec.test", "password": pass}).json(&ch)
+		return ch.MFAToken
+	}
+
+	// Sign in with a recovery code instead of the phone.
+	var signed struct {
+		AccessToken            string
+		RecoveryCodesRemaining *int `json:"recoveryCodesRemaining"`
+	}
+	e.must(200, "POST", "/v1/auth/mfa/verify", "", map[string]string{
+		"mfaToken": challenge(), "recoveryCode": enabled.RecoveryCodes[0]}).json(&signed)
+	require.NotNil(t, signed.RecoveryCodesRemaining)
+	require.Equal(t, util.RecoveryCodeCount-1, *signed.RecoveryCodesRemaining)
+	e.must(200, "GET", "/v1/schools/"+w.SchoolID+"/students", signed.AccessToken, nil)
+	require.Positive(t, e.count(&model.NotificationOutbox{}, "recipient = ? AND subject LIKE ?", "principal@rec.test", "%recovery code was used%"))
+
+	// The same code is refused the second time.
+	require.Equal(t, 401, e.req("POST", "/v1/auth/mfa/verify", "", map[string]string{
+		"mfaToken": challenge(), "recoveryCode": enabled.RecoveryCodes[0]}).Code)
+	// Code and recovery code together are rejected.
+	require.Equal(t, 400, e.req("POST", "/v1/auth/mfa/verify", "", map[string]string{
+		"mfaToken": challenge(), "code": "123456", "recoveryCode": enabled.RecoveryCodes[1]}).Code)
+
+	// Regenerate: wrong password and missing auth fail, then it works.
+	next, _ := util.TOTPCode(setup.Secret, time.Now().Add(30*time.Second))
+	require.Equal(t, 401, e.req("POST", "/v1/auth/mfa/recovery-codes", signed.AccessToken,
+		map[string]string{"password": "Wrong#Pass2026", "code": next}).Code)
+	require.Equal(t, 401, e.req("POST", "/v1/auth/mfa/recovery-codes", "",
+		map[string]string{"password": pass, "code": next}).Code)
+	var regen struct {
+		RecoveryCodes []string `json:"recoveryCodes"`
+	}
+	e.must(200, "POST", "/v1/auth/mfa/recovery-codes", signed.AccessToken,
+		map[string]string{"password": pass, "code": next}).json(&regen)
+	require.Len(t, regen.RecoveryCodes, util.RecoveryCodeCount)
+	require.Equal(t, 401, e.req("POST", "/v1/auth/mfa/verify", "", map[string]string{
+		"mfaToken": challenge(), "recoveryCode": enabled.RecoveryCodes[2]}).Code, "old codes stop working")
+	e.must(200, "POST", "/v1/auth/mfa/verify", "", map[string]string{
+		"mfaToken": challenge(), "recoveryCode": regen.RecoveryCodes[0]})
+}
+
+func TestRecoveryCodeEndpointIsRateLimited(t *testing.T) {
+	e := newTestEnv(t, map[string]string{"AUTH_RATE_LIMIT_PER_MINUTE": "3", "APP_MFA_REQUIRED_ROLES": "none"})
+	got429 := false
+	for i := 0; i < 6; i++ {
+		if e.req("POST", "/v1/auth/mfa/recovery-codes", e.admin, map[string]string{"password": "x", "code": "123456"}).Code == 429 {
+			got429 = true
+		}
+	}
+	require.True(t, got429, "password + code guessing is limited like login")
 }

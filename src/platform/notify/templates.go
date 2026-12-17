@@ -67,6 +67,27 @@ func MFAChangedEmail(firstName string, enabled bool) Message {
 	}
 }
 
+// RecoveryCodeUsedEmail warns that a recovery code was used to sign in.
+func RecoveryCodeUsedEmail(firstName string, remaining int) Message {
+	return Message{
+		Subject: "A recovery code was used to sign in",
+		Body: fmt.Sprintf("Hello %s,\n\nA two-factor recovery code was just used to sign in to your Vidhya account. "+
+			"You have %d recovery codes left. If your phone is lost, generate new codes or ask your school "+
+			"administrator to reset two-factor sign-in.\n"+
+			"If this was not you, contact your school administrator immediately.%s", firstName, remaining, signature),
+	}
+}
+
+// RecoveryCodesRegeneratedEmail confirms new recovery codes were created.
+func RecoveryCodesRegeneratedEmail(firstName string) Message {
+	return Message{
+		Subject: "New two-factor recovery codes were created",
+		Body: fmt.Sprintf("Hello %s,\n\nNew two-factor recovery codes were created for your Vidhya account. "+
+			"Your old codes no longer work.\n"+
+			"If this was not you, contact your school administrator immediately.%s", firstName, signature),
+	}
+}
+
 // AnnouncementEmail relays a school announcement.
 func AnnouncementEmail(schoolName, title, body string) Message {
 	return Message{

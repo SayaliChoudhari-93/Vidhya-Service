@@ -8,21 +8,21 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
 	"vidhya-service/src/platform/notify"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/auth"
+	"vidhya-service/src/testutil"
 	"vidhya-service/src/util"
 )
 
 const goodPassword = "Secret@12345"
 
 type fixture struct {
+	clock  *fakeClock
 	db     *gorm.DB
 	svc    *auth.Service
 	users  *repository.UserRepository
@@ -31,12 +31,8 @@ type fixture struct {
 
 func newFixture(t *testing.T, opts auth.Options) *fixture {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Discard})
-	require.NoError(t, err)
-	sqlDB, _ := db.DB()
-	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, db.AutoMigrate(&model.User{}, &model.RefreshToken{},
-		&model.PasswordResetToken{}, &model.NotificationOutbox{}))
+	db := testutil.NewDB(t)
+	testutil.Schools(t, db, "school-1")
 	users := repository.NewUserRepository(db)
 	issuer := util.NewJWTIssuer("test-secret-0123456789-0123456789", "vidhya-test", time.Hour)
 	if opts.MFAKey == "" {
@@ -45,9 +41,28 @@ func newFixture(t *testing.T, opts auth.Options) *fixture {
 	if opts.PublicAppURL == "" {
 		opts.PublicAppURL = "https://app.test"
 	}
+	clock := &fakeClock{t: time.Now()}
+	if opts.Now == nil {
+		opts.Now = clock.Now
+	}
 	svc, err := auth.NewService(users, repository.NewTokenRepository(db), issuer, notify.NewOutbox(db), opts)
 	require.NoError(t, err)
-	return &fixture{db: db, svc: svc, users: users, issuer: issuer}
+	return &fixture{clock: clock, db: db, svc: svc, users: users, issuer: issuer}
+}
+
+// fakeClock lets tests move time forward so each TOTP code is from a new
+// 30-second step (a code can be used only once).
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) Now() time.Time { return c.t }
+
+// code advances the clock one TOTP step and returns the code for it.
+func (f *fixture) code(t *testing.T, secret string) string {
+	t.Helper()
+	f.clock.t = f.clock.t.Add(30 * time.Second)
+	c, err := util.TOTPCode(secret, f.clock.t)
+	require.NoError(t, err)
+	return c
 }
 
 func (f *fixture) user(t *testing.T, email string, role model.Role, password string) *model.User {
@@ -265,7 +280,7 @@ func TestMFAEnrolmentAndLogin(t *testing.T) {
 
 	_, err = f.svc.EnableMFA(ctx, u.ID, "000000")
 	require.Error(t, err, "wrong code cannot enable")
-	code, _ := util.TOTPCode(setup.Secret, time.Now())
+	code := f.code(t, setup.Secret)
 	sess, err := f.svc.EnableMFA(ctx, u.ID, code)
 	require.NoError(t, err)
 	require.NotEmpty(t, sess.AccessToken)
@@ -282,7 +297,7 @@ func TestMFAEnrolmentAndLogin(t *testing.T) {
 
 	_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: resp.MFAToken, Code: "123456"})
 	require.Error(t, err)
-	code, _ = util.TOTPCode(setup.Secret, time.Now())
+	code = f.code(t, setup.Secret)
 	full, err := f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: resp.MFAToken, Code: code})
 	require.NoError(t, err)
 	require.NotEmpty(t, full.AccessToken)
@@ -313,10 +328,9 @@ func TestMandatoryMFAForRoleIssuesRestrictedToken(t *testing.T) {
 	require.True(t, claims.MFASetupRequired)
 
 	setup, _ := f.svc.SetupMFA(ctx, u.ID)
-	code, _ := util.TOTPCode(setup.Secret, time.Now())
-	_, err = f.svc.EnableMFA(ctx, u.ID, code)
+	_, err = f.svc.EnableMFA(ctx, u.ID, f.code(t, setup.Secret))
 	require.NoError(t, err)
-	code, _ = util.TOTPCode(setup.Secret, time.Now())
+	code := f.code(t, setup.Secret)
 	require.Equal(t, "FORBIDDEN", appCode(f.svc.DisableMFA(ctx, u.ID, auth.MFADisableRequest{Password: goodPassword, Code: code})),
 		"mandatory MFA cannot be switched off by the user")
 }
@@ -331,4 +345,209 @@ func TestLogoutRevokesAllSessions(t *testing.T) {
 	require.Error(t, err)
 	after, _ := f.users.GetByID(ctx, u.ID)
 	require.Equal(t, 1, after.TokenVersion)
+}
+
+// enrol turns on two-factor sign-in and returns the TOTP secret and the
+// recovery codes shown at enrolment.
+func (f *fixture) enrol(t *testing.T, u *model.User) (string, []string) {
+	t.Helper()
+	ctx := context.Background()
+	setup, err := f.svc.SetupMFA(ctx, u.ID)
+	require.NoError(t, err)
+	sess, err := f.svc.EnableMFA(ctx, u.ID, f.code(t, setup.Secret))
+	require.NoError(t, err)
+	return setup.Secret, sess.RecoveryCodes
+}
+
+func (f *fixture) challenge(t *testing.T, u *model.User) string {
+	t.Helper()
+	resp, err := f.svc.Login(context.Background(), auth.LoginRequest{Email: u.Email, Password: goodPassword})
+	require.NoError(t, err)
+	require.True(t, resp.MFARequired)
+	return resp.MFAToken
+}
+
+func TestTOTPCodeCannotBeReused(t *testing.T) {
+	f := newFixture(t, auth.Options{})
+	u := f.user(t, "replay@test.local", model.RoleParent, goodPassword)
+	ctx := context.Background()
+	secret, _ := f.enrol(t, u)
+
+	code := f.code(t, secret)
+	_, err := f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), Code: code})
+	require.NoError(t, err)
+
+	// Same code again, still inside its 90-second window: refused.
+	_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), Code: code})
+	require.Equal(t, "UNAUTHORIZED", appCode(err), "a code works only once")
+
+	// An older code that is still inside the drift window is refused too.
+	older, _ := util.TOTPCode(secret, f.clock.t.Add(-30*time.Second))
+	_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), Code: older})
+	require.Equal(t, "UNAUTHORIZED", appCode(err), "an older code cannot be used after a newer one")
+
+	// The next code works.
+	_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), Code: f.code(t, secret)})
+	require.NoError(t, err)
+
+	// The code used to enable cannot be replayed to sign in either.
+	f2 := newFixture(t, auth.Options{})
+	u2 := f2.user(t, "enrol@test.local", model.RoleParent, goodPassword)
+	setup, _ := f2.svc.SetupMFA(ctx, u2.ID)
+	enableCode := f2.code(t, setup.Secret)
+	_, err = f2.svc.EnableMFA(ctx, u2.ID, enableCode)
+	require.NoError(t, err)
+	_, err = f2.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f2.challenge(t, u2), Code: enableCode})
+	require.Equal(t, "UNAUTHORIZED", appCode(err))
+}
+
+func TestDisableMFACodeCannotBeReused(t *testing.T) {
+	f := newFixture(t, auth.Options{})
+	u := f.user(t, "dis@test.local", model.RoleStudent, goodPassword)
+	ctx := context.Background()
+	secret, _ := f.enrol(t, u)
+	code := f.code(t, secret)
+	_, err := f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), Code: code})
+	require.NoError(t, err)
+	err = f.svc.DisableMFA(ctx, u.ID, auth.MFADisableRequest{Password: goodPassword, Code: code})
+	require.Equal(t, "UNAUTHORIZED", appCode(err), "a code seen at sign-in cannot turn 2FA off")
+	require.NoError(t, f.svc.DisableMFA(ctx, u.ID, auth.MFADisableRequest{Password: goodPassword, Code: f.code(t, secret)}))
+	stored, _ := f.users.GetByID(ctx, u.ID)
+	require.False(t, stored.MFAEnabled)
+	require.Zero(t, stored.MFALastStep, "turning 2FA off resets replay state")
+}
+
+func TestClaimTOTPStepIsSingleUse(t *testing.T) {
+	f := newFixture(t, auth.Options{})
+	u := f.user(t, "claim@test.local", model.RoleParent, goodPassword)
+	ctx := context.Background()
+	ok, err := f.users.ClaimTOTPStep(ctx, u.ID, 100)
+	require.NoError(t, err)
+	require.True(t, ok)
+	for _, step := range []int64{100, 99, 1} {
+		ok, err = f.users.ClaimTOTPStep(ctx, u.ID, step)
+		require.NoError(t, err)
+		require.False(t, ok, "step %d is not newer than 100", step)
+	}
+	ok, _ = f.users.ClaimTOTPStep(ctx, u.ID, 101)
+	require.True(t, ok)
+}
+
+func TestRecoveryCodesSignInOnceEach(t *testing.T) {
+	f := newFixture(t, auth.Options{})
+	u := f.user(t, "rec@test.local", model.RolePrincipal, goodPassword)
+	ctx := context.Background()
+	_, codes := f.enrol(t, u)
+	require.Len(t, codes, util.RecoveryCodeCount, "codes are shown once, at enrolment")
+
+	// Only hashes are stored.
+	var rows []model.MFARecoveryCode
+	require.NoError(t, f.db.Where("user_id = ?", u.ID).Find(&rows).Error)
+	require.Len(t, rows, util.RecoveryCodeCount)
+	for _, r := range rows {
+		for _, c := range codes {
+			require.NotContains(t, r.CodeHash, util.NormalizeRecoveryCode(c))
+		}
+	}
+
+	st, err := f.svc.MFAStatus(ctx, u.ID)
+	require.NoError(t, err)
+	require.Equal(t, util.RecoveryCodeCount, st.RecoveryCodesRemaining)
+
+	// A recovery code signs in, typed in any case and without hyphens.
+	typed := strings.ToLower(strings.ReplaceAll(codes[0], "-", ""))
+	resp, err := f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), RecoveryCode: typed, RememberDevice: true})
+	require.NoError(t, err)
+	require.NotEmpty(t, resp.AccessToken)
+	require.NotEmpty(t, resp.RefreshToken)
+	require.NotNil(t, resp.RecoveryCodesRemaining)
+	require.Equal(t, util.RecoveryCodeCount-1, *resp.RecoveryCodesRemaining)
+	mail := f.lastEmail(t, u.Email)
+	require.Contains(t, mail.Subject, "recovery code was used")
+	require.Contains(t, mail.Body, "9 recovery codes left")
+	require.NotContains(t, mail.Body, codes[0], "the code itself is never emailed")
+
+	// The same code never works twice.
+	_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), RecoveryCode: codes[0]})
+	require.Equal(t, "UNAUTHORIZED", appCode(err))
+
+	// Made-up and malformed codes fail.
+	for _, bad := range []string{"AAAA-AAAA-AAAA-AAAA", "not-a-code", "1111-1111-1111-1111"} {
+		_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), RecoveryCode: bad})
+		require.Equal(t, "UNAUTHORIZED", appCode(err), bad)
+	}
+
+	st, _ = f.svc.MFAStatus(ctx, u.ID)
+	require.Equal(t, util.RecoveryCodeCount-1, st.RecoveryCodesRemaining)
+}
+
+func TestVerifyMFAWantsExactlyOneFactor(t *testing.T) {
+	f := newFixture(t, auth.Options{})
+	u := f.user(t, "one@test.local", model.RoleParent, goodPassword)
+	ctx := context.Background()
+	secret, codes := f.enrol(t, u)
+	tok := f.challenge(t, u)
+	_, err := f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: tok})
+	require.Equal(t, "INVALID_PAYLOAD", appCode(err))
+	_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: tok, Code: f.code(t, secret), RecoveryCode: codes[0]})
+	require.Equal(t, "INVALID_PAYLOAD", appCode(err))
+	// Nothing was spent by the rejected request.
+	_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: tok, RecoveryCode: codes[0]})
+	require.NoError(t, err)
+}
+
+func TestWrongRecoveryCodesLockTheAccount(t *testing.T) {
+	f := newFixture(t, auth.Options{MaxFailedLogins: 3, LockoutDuration: time.Hour})
+	u := f.user(t, "lockrec@test.local", model.RoleParent, goodPassword)
+	ctx := context.Background()
+	_, codes := f.enrol(t, u)
+	tok := f.challenge(t, u)
+	for i := 0; i < 3; i++ {
+		_, err := f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: tok, RecoveryCode: "AAAA-AAAA-AAAA-AAAA"})
+		require.Error(t, err)
+	}
+	// Locked: even a valid code is refused now.
+	_, err := f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: tok, RecoveryCode: codes[1]})
+	require.Equal(t, "UNAUTHORIZED", appCode(err))
+}
+
+func TestRegenerateRecoveryCodes(t *testing.T) {
+	f := newFixture(t, auth.Options{})
+	u := f.user(t, "regen@test.local", model.RoleTeacher, goodPassword)
+	ctx := context.Background()
+
+	// Not possible before 2FA is on.
+	_, err := f.svc.RegenerateRecoveryCodes(ctx, u.ID, auth.MFARecoveryCodesRequest{Password: goodPassword, Code: "123456"})
+	require.Equal(t, "INVALID_PAYLOAD", appCode(err))
+
+	secret, old := f.enrol(t, u)
+	_, err = f.svc.RegenerateRecoveryCodes(ctx, u.ID, auth.MFARecoveryCodesRequest{Password: "Wrong@12345", Code: f.code(t, secret)})
+	require.Equal(t, "UNAUTHORIZED", appCode(err), "password is required")
+	_, err = f.svc.RegenerateRecoveryCodes(ctx, u.ID, auth.MFARecoveryCodesRequest{Password: goodPassword, Code: "000000"})
+	require.Equal(t, "UNAUTHORIZED", appCode(err), "a current code is required")
+
+	resp, err := f.svc.RegenerateRecoveryCodes(ctx, u.ID, auth.MFARecoveryCodesRequest{Password: goodPassword, Code: f.code(t, secret)})
+	require.NoError(t, err)
+	require.Len(t, resp.RecoveryCodes, util.RecoveryCodeCount)
+	require.Contains(t, f.lastEmail(t, u.Email).Subject, "New two-factor recovery codes")
+
+	// Old codes stop working; new ones work.
+	_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), RecoveryCode: old[0]})
+	require.Equal(t, "UNAUTHORIZED", appCode(err))
+	_, err = f.svc.VerifyMFA(ctx, auth.MFAVerifyRequest{MFAToken: f.challenge(t, u), RecoveryCode: resp.RecoveryCodes[0]})
+	require.NoError(t, err)
+}
+
+func TestResetMFADeletesRecoveryCodes(t *testing.T) {
+	f := newFixture(t, auth.Options{})
+	u := f.user(t, "resetrec@test.local", model.RoleTeacher, goodPassword)
+	ctx := context.Background()
+	f.enrol(t, u)
+	require.NoError(t, f.svc.ResetMFA(ctx, u.ID))
+	var n int64
+	require.NoError(t, f.db.Model(&model.MFARecoveryCode{}).Where("user_id = ?", u.ID).Count(&n).Error)
+	require.Zero(t, n)
+	st, _ := f.svc.MFAStatus(ctx, u.ID)
+	require.False(t, st.Enabled)
+	require.Zero(t, st.RecoveryCodesRemaining)
 }

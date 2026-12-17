@@ -102,3 +102,44 @@ func (r *TokenRepository) ConsumeRefreshToken(ctx context.Context, id string) (b
 	}
 	return res.RowsAffected == 1, nil
 }
+
+// ReplaceRecoveryCodes deletes a user's recovery codes and stores new ones
+// (as hashes) in one transaction.
+func (r *TokenRepository) ReplaceRecoveryCodes(ctx context.Context, userID string, rows []model.MFARecoveryCode) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("user_id = ?", userID).Delete(&model.MFARecoveryCode{}).Error; err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		return tx.Create(&rows).Error
+	})
+	if err != nil {
+		return fmt.Errorf("TokenRepository.ReplaceRecoveryCodes: %w", err)
+	}
+	return nil
+}
+
+// ConsumeRecoveryCode marks an unused recovery code as used. It reports
+// false if no unused code with that hash exists for the user. The check and
+// the update are one statement, so a code works only once even under races.
+func (r *TokenRepository) ConsumeRecoveryCode(ctx context.Context, userID, codeHash string) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&model.MFARecoveryCode{}).
+		Where("user_id = ? AND code_hash = ? AND used_at IS NULL", userID, codeHash).
+		Update("used_at", time.Now())
+	if res.Error != nil {
+		return false, fmt.Errorf("TokenRepository.ConsumeRecoveryCode: %w", res.Error)
+	}
+	return res.RowsAffected == 1, nil
+}
+
+// CountUnusedRecoveryCodes returns how many recovery codes the user has left.
+func (r *TokenRepository) CountUnusedRecoveryCodes(ctx context.Context, userID string) (int, error) {
+	var n int64
+	if err := r.db.WithContext(ctx).Model(&model.MFARecoveryCode{}).
+		Where("user_id = ? AND used_at IS NULL", userID).Count(&n).Error; err != nil {
+		return 0, fmt.Errorf("TokenRepository.CountUnusedRecoveryCodes: %w", err)
+	}
+	return int(n), nil
+}
