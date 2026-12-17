@@ -86,6 +86,8 @@ type PromotionRequest struct {
 	ToClassID          *string `json:"toClassId,omitempty"`
 	FromAcademicYearID *string `json:"fromAcademicYearId,omitempty"`
 	ToAcademicYearID   *string `json:"toAcademicYearId,omitempty"`
+	// Graduate moves the student out of any class (they have passed out).
+	Graduate bool `json:"graduate,omitempty"`
 }
 
 // BulkImportResult summarizes a CSV student import.
@@ -334,25 +336,139 @@ func dateRange(fromStr, toStr string, now time.Time) (time.Time, time.Time, erro
 	return from, to, nil
 }
 
-// RecordPromotion records an end-of-year class promotion.
+// RecordPromotion moves one student to another class (or, with Graduate,
+// out of any class) and records the move in the promotion history. When
+// fromClassId is given it must be the student's current class, so a stale
+// screen cannot move a student twice.
 func (s *Service) RecordPromotion(ctx context.Context, schoolID, promotedBy string, req PromotionRequest) (*model.ClassPromotion, error) {
 	if req.StudentUserID == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "studentUserId is required")
 	}
-	p := &model.ClassPromotion{
+	if req.ToClassID == nil && !req.Graduate {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "toClassId is required unless graduate is true")
+	}
+	if req.ToClassID != nil && req.Graduate {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "send toClassId or graduate, not both")
+	}
+	current, err := s.repo.CurrentClassOf(ctx, schoolID, req.StudentUserID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperrors.WithMessage(apperrors.ErrNotFound, "student not found")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("operations.RecordPromotion: %w", err)
+	}
+	if req.FromClassID != nil && (current == nil || *current != *req.FromClassID) {
+		return nil, apperrors.WithMessage(apperrors.ErrConflict, "the student is no longer in fromClassId")
+	}
+	if req.ToClassID != nil && current != nil && *current == *req.ToClassID {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "the student is already in toClassId")
+	}
+	p := model.ClassPromotion{
 		ID:                 uuid.NewString(),
 		SchoolID:           schoolID,
 		StudentUserID:      req.StudentUserID,
-		FromClassID:        req.FromClassID,
+		FromClassID:        current,
 		ToClassID:          req.ToClassID,
 		FromAcademicYearID: req.FromAcademicYearID,
 		ToAcademicYearID:   req.ToAcademicYearID,
 		PromotedBy:         &promotedBy,
+		PromotedAt:         time.Now().UTC(),
 	}
-	if err := s.repo.CreatePromotion(ctx, p); err != nil {
-		return nil, fmt.Errorf("operations.RecordPromotion: %w", err)
+	rows := []model.ClassPromotion{p}
+	if err := s.repo.ApplyPromotions(ctx, schoolID, rows, true); err != nil {
+		return nil, promotionErr("operations.RecordPromotion", err)
 	}
-	return p, nil
+	return &rows[0], nil
+}
+
+// BulkPromotionRequest moves a whole class at year end.
+type BulkPromotionRequest struct {
+	FromClassID        string   `json:"fromClassId"`
+	ToClassID          *string  `json:"toClassId,omitempty"`
+	Graduate           bool     `json:"graduate,omitempty"`
+	FromAcademicYearID *string  `json:"fromAcademicYearId,omitempty"`
+	ToAcademicYearID   *string  `json:"toAcademicYearId,omitempty"`
+	HoldBack           []string `json:"holdBack,omitempty"`
+}
+
+// BulkPromotionResult says who moved and who stayed back.
+type BulkPromotionResult struct {
+	Promoted   int      `json:"promoted"`
+	HeldBack   int      `json:"heldBack"`
+	StudentIDs []string `json:"studentIds"`
+}
+
+// PromoteClass moves every active student of fromClassId to toClassId (or
+// out of any class when graduate is true), except the students listed in
+// holdBack, who stay in their class for another year. All moves and their
+// history rows are written in one transaction.
+func (s *Service) PromoteClass(ctx context.Context, schoolID, promotedBy string, req BulkPromotionRequest) (*BulkPromotionResult, error) {
+	if req.FromClassID == "" {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "fromClassId is required")
+	}
+	if req.ToClassID == nil && !req.Graduate {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "toClassId is required unless graduate is true")
+	}
+	if req.ToClassID != nil && req.Graduate {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "send toClassId or graduate, not both")
+	}
+	if req.ToClassID != nil && *req.ToClassID == req.FromClassID {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "toClassId must differ from fromClassId")
+	}
+	ids, err := s.repo.ActiveStudentIDsInClass(ctx, schoolID, req.FromClassID)
+	if err != nil {
+		return nil, fmt.Errorf("operations.PromoteClass: %w", err)
+	}
+	inClass := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		inClass[id] = true
+	}
+	hold := make(map[string]bool, len(req.HoldBack))
+	for _, id := range req.HoldBack {
+		if !inClass[id] {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "holdBack lists a student who is not an active student of fromClassId")
+		}
+		hold[id] = true
+	}
+	now := time.Now().UTC()
+	from := req.FromClassID
+	res := &BulkPromotionResult{HeldBack: len(hold), StudentIDs: []string{}}
+	rows := make([]model.ClassPromotion, 0, len(ids))
+	for _, id := range ids {
+		if hold[id] {
+			continue
+		}
+		rows = append(rows, model.ClassPromotion{
+			ID: uuid.NewString(), SchoolID: schoolID, StudentUserID: id,
+			FromClassID: &from, ToClassID: req.ToClassID,
+			FromAcademicYearID: req.FromAcademicYearID, ToAcademicYearID: req.ToAcademicYearID,
+			PromotedBy: &promotedBy, PromotedAt: now,
+		})
+		res.StudentIDs = append(res.StudentIDs, id)
+	}
+	if len(rows) == 0 {
+		return res, nil
+	}
+	if err := s.repo.ApplyPromotions(ctx, schoolID, rows, true); err != nil {
+		return nil, promotionErr("operations.PromoteClass", err)
+	}
+	res.Promoted = len(rows)
+	return res, nil
+}
+
+func promotionErr(op string, err error) error {
+	if errors.Is(err, repository.ErrStudentNotInSchool) {
+		return apperrors.WithMessage(apperrors.ErrNotFound, "student not found")
+	}
+	if errors.Is(err, gorm.ErrDuplicatedKey) || isUniqueViolation(err) {
+		return apperrors.WithMessage(apperrors.ErrConflict, "the move clashes with another record; try again")
+	}
+	return fmt.Errorf("%s: %w", op, err)
+}
+
+func isUniqueViolation(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unique") || strings.Contains(msg, "duplicate key")
 }
 
 // ListPromotions returns promotion history for a school.

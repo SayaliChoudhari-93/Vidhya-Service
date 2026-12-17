@@ -306,6 +306,42 @@ func handleRecordPromotion(a *app.App) http.HandlerFunc {
 	}
 }
 
+func handlePromoteClass(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		claims := ClaimsFromContext(r.Context())
+		var req operations.BulkPromotionRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if len(req.HoldBack) > 500 {
+			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrInvalidPayload, "holdBack lists too many students"))
+			return
+		}
+		refs := []ref{refOf(repository.ResClass, req.FromClassID), refPtr(repository.ResClass, req.ToClassID),
+			refPtr(repository.ResAcademicYear, req.FromAcademicYearID), refPtr(repository.ResAcademicYear, req.ToAcademicYearID)}
+		for _, id := range req.HoldBack {
+			refs = append(refs, refOf(repository.ResStudent, id))
+		}
+		if err := own(r.Context(), a, schoolID, refs...); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		res, err := a.OperationsService.PromoteClass(r.Context(), schoolID, claims.UserID, req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		recordAudit(r, a, "PROMOTE_CLASS", "class", req.FromClassID)
+		util.WriteOK(w, res)
+	}
+}
+
 func handleListPromotions(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)

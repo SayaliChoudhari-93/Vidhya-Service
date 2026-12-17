@@ -39,11 +39,13 @@ import (
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/services/grading"
 	"vidhya-service/src/services/me"
+	"vidhya-service/src/services/monitoring"
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/principal"
 	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/settings"
 	"vidhya-service/src/services/student"
 	"vidhya-service/src/services/teacher"
 )
@@ -266,8 +268,11 @@ var apiDocs = map[string]apiOp{
 	"PUT /v1/schools/{school_id}/announcements/{announcement_id}": {Tag: "Announcements", Summary: "Correct an announcement", Req: operations.UpdateAnnouncementRequest{}, Resp: model.Announcement{},
 		Desc: "Does not send the email again."},
 	"DELETE /v1/schools/{school_id}/announcements/{announcement_id}": {Tag: "Announcements", Summary: "Delete an announcement", Status: 204},
-	"POST /v1/schools/{school_id}/promotions":                        {Tag: "People", Summary: "Record a class promotion", Req: operations.PromotionRequest{}, Resp: model.ClassPromotion{}, Status: 201},
-	"GET /v1/schools/{school_id}/promotions":                         {Tag: "People", Summary: "Promotion history", Resp: []model.ClassPromotion{}, Paged: true},
+	"POST /v1/schools/{school_id}/promotions": {Tag: "People", Summary: "Move one student to another class", Req: operations.PromotionRequest{}, Resp: model.ClassPromotion{}, Status: 201,
+		Desc: "Moves the student and records the move in one transaction; the roll number is cleared for the new class. Send `graduate: true` instead of `toClassId` for a student who has passed out. When `fromClassId` is sent and the student is no longer in it, the answer is 409."},
+	"POST /v1/schools/{school_id}/promotions/bulk": {Tag: "People", Summary: "Promote a whole class", Req: operations.BulkPromotionRequest{}, Resp: operations.BulkPromotionResult{},
+		Desc: "Moves every active student of `fromClassId` to `toClassId` (or out of any class with `graduate: true`), except the students in `holdBack`, in one transaction. Send an `Idempotency-Key` header so a retry does not promote twice."},
+	"GET /v1/schools/{school_id}/promotions": {Tag: "People", Summary: "Promotion history", Resp: []model.ClassPromotion{}, Paged: true},
 
 	// --------------------------------------------------------------- fees
 	"POST /v1/schools/{school_id}/fee-items": {Tag: "Fees", Summary: "Define a fee item", Req: fees.CreateFeeItemRequest{}, Resp: model.FeeItem{}, Status: 201},
@@ -343,6 +348,15 @@ var apiDocs = map[string]apiOp{
 	"PUT /v1/schools/{school_id}/retention-policy":               {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
 	"GET /v1/schools/{school_id}/analytics/dashboard":            {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
 	"GET /v1/schools/{school_id}/audit-logs":                     {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true},
+	"GET /v1/schools/{school_id}/settings": {Tag: "Settings", Summary: "School settings and module switches", Resp: model.SchoolSettings{},
+		Desc: "Defaults when the school has saved none: every module on, 75% minimum attendance, an alert after 3 absent days in a row."},
+	"PUT /v1/schools/{school_id}/settings": {Tag: "Settings", Summary: "Change school settings", Req: settings.UpdateRequest{}, Resp: model.SchoolSettings{},
+		Desc: "Only the fields sent are changed. While a module is in `disabledModules` its routes answer 403 to everyone but the platform admin. Other server instances pick up a change within 30 seconds."},
+	"GET /v1/schools/{school_id}/alerts": {Tag: "Reports", Summary: "What needs the principal's attention today", Resp: monitoring.SchoolAlerts{},
+		Query: []string{"date:Day to report on, YYYY-MM-DD (default today)"},
+		Desc:  "Classes with no attendance marked (school days only), students absent several school days in a row, students below the minimum attendance this academic year, exams held 7 to 60 days ago with marks missing or unpublished, overdue fees and failed emails of the last 7 days. Sections of switched-off modules are empty. Each list holds at most 200 entries; `counts` gives the totals."},
+	"GET /v1/platform/health": {Tag: "System", Summary: "Platform health across all schools", Resp: monitoring.PlatformHealth{},
+		Desc: "`status` is `degraded` when an email has waited more than 30 minutes or any email failed in the last 24 hours; `problems` says why."},
 }
 
 // requiredFields lists request fields the server rejects when missing. It
@@ -390,6 +404,7 @@ var requiredFields = map[reflect.Type][]string{
 	reflect.TypeOf(operations.AnnouncementRequest{}):      {"title", "body"},
 	reflect.TypeOf(operations.TeacherAttendanceRequest{}): {"teacherUserId"},
 	reflect.TypeOf(operations.PromotionRequest{}):         {"studentUserId"},
+	reflect.TypeOf(operations.BulkPromotionRequest{}):     {"fromClassId"},
 	reflect.TypeOf(fees.CreateFeeItemRequest{}):           {"name", "amount"},
 	reflect.TypeOf(fees.AssignStudentFeeRequest{}):        {"studentUserId", "feeItemId"},
 	reflect.TypeOf(fees.RecordPaymentRequest{}):           {"amount"},

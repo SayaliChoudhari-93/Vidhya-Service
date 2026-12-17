@@ -41,7 +41,7 @@ func AllModels() []interface{} {
 		&model.RefreshToken{}, &model.PasswordResetToken{}, &model.AuditLog{}, &model.IdempotencyKey{},
 		&model.ParentStudent{}, &model.AcademicYear{}, &model.Term{}, &model.Holiday{}, &model.TimetableSlot{},
 		&model.Homework{}, &model.LeaveRequest{}, &model.Announcement{}, &model.TeacherAttendance{},
-		&model.GradingBand{}, &model.ClassPromotion{}, &model.NotificationOutbox{}, &model.FeeItem{},
+		&model.GradingBand{}, &model.ClassPromotion{}, &model.SchoolSettings{}, &model.NotificationOutbox{}, &model.FeeItem{},
 		&model.StudentFee{}, &model.ConsentRecord{}, &model.DataRetentionPolicy{}, &model.MFARecoveryCode{},
 		&model.FeePolicy{}, &model.FeePlan{}, &model.FeePlanClass{}, &model.FeeConcessionType{},
 		&model.StudentConcession{}, &model.FeePayment{}, &model.PaymentAllocation{}, &model.ReceiptCounter{}, &model.ReportCardRemark{},

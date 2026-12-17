@@ -86,7 +86,7 @@ Verify the schema landed:
 ```bash
 docker exec vidhya_postgres psql -U appuser -d vidhyadb -c '\dt'
 # schools, users, classes, subjects, students, teachers, attendance, exams,
-# exam_results, fee_items, audit_logs, mfa_recovery_codes, ... (40 app tables)
+# exam_results, fee_items, audit_logs, mfa_recovery_codes, ... (41 app tables)
 # plus databasechangelog and databasechangeloglock
 ```
 
@@ -278,6 +278,7 @@ The enforced table is `expectedRBAC` in
 |---|---|---|---|
 | GET | `/health` | public | Liveness and database check |
 | GET | `/metrics` | admin, or `METRICS_TOKEN` | In-process request and login counters (JSON) |
+| GET | `/v1/platform/health` | admin | Email queue (pending, oldest waiting, sent and failed in 24 h), locked accounts, active schools; `degraded` with reasons when emails are stuck or failing |
 | GET | `/version` | public | Build version |
 
 #### Auth
@@ -341,7 +342,8 @@ The enforced table is `expectedRBAC` in
 | DELETE | `…/parents/{parent_id}/children/{student_id}` | staff | Unlink a parent from a student |
 | POST | `…/principals` | admin | Create a principal (invited by email) |
 | GET | `…/promotions` | staff | Promotion history |
-| POST | `…/promotions` | staff | Record a class promotion |
+| POST | `…/promotions` | staff | Move one student to another class (`toClassId`), or out of school (`graduate: true`) |
+| POST | `…/promotions/bulk` | staff | Promote a whole class at year end, holding back the students listed in `holdBack` (idempotent) |
 | GET | `…/students` | staff, teachers, accountant | List students |
 | GET | `…/students/search?q=` | staff, teachers, accountant | Find a student by name, admission or roll number (teachers: their classes only) |
 | POST | `…/students` | staff | Create a student |
@@ -531,6 +533,21 @@ reports but cannot see marks or attendance, and always uses 2FA.
 |---|---|---|---|
 | GET | `…/analytics/dashboard` | staff | School dashboard numbers |
 | GET | `…/audit-logs` | staff | Audit log |
+| GET | `…/alerts?date=` | staff | Today's alerts: classes with no attendance, students absent several days in a row or below the minimum attendance, exams with marks missing or unpublished, overdue fees, failed emails |
+
+#### Settings
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/settings` | any | Module switches, attendance minimum, absence-alert days, board, affiliation number |
+| PUT | `…/settings` | staff | Change any of them; only the fields sent change |
+
+A school can switch off modules it does not use: `FEES`, `EXAMS`,
+`ATTENDANCE`, `TIMETABLE`, `HOMEWORK`, `ANNOUNCEMENTS`, `LEAVE`. Their routes
+then answer 403 to everyone in that school (the platform admin can still
+reach them); other server instances notice within 30 seconds. Promotions
+move the student and clear the roll number, so the new class numbers its
+students afresh.
 
 Grades are computed when marks are recorded or changed: from the school's
 grading bands (`…/grading-bands`) if it has any, else the default scale `A+`

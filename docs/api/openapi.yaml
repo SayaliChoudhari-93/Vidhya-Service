@@ -1469,6 +1469,28 @@ components:
           format: date-time
           type: string
       type: object
+    ModelSchoolSettings:
+      properties:
+        absenceAlertDays:
+          type: integer
+        affiliationNo:
+          type: string
+        attendanceMinPercent:
+          type: integer
+        board:
+          type: string
+        disabledModules:
+          items:
+            type: string
+          type: array
+        schoolId:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        updatedBy:
+          type: string
+      type: object
     ModelStudentConcession:
       properties:
         concessionTypeId:
@@ -1687,6 +1709,124 @@ components:
           format: date-time
           type: string
       type: object
+    MonitoringAbsenceAlert:
+      properties:
+        admissionNumber:
+          type: string
+        classId:
+          type: string
+        className:
+          type: string
+        consecutiveAbsentDays:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        since:
+          type: string
+        studentUserId:
+          type: string
+      type: object
+    MonitoringCounts:
+      properties:
+        classesWithoutAttendance:
+          type: integer
+        longAbsences:
+          type: integer
+        lowAttendance:
+          type: integer
+        pendingResults:
+          type: integer
+      type: object
+    MonitoringFeesOverdue:
+      properties:
+        amount:
+          type: number
+        students:
+          type: integer
+      type: object
+    MonitoringLowAttendanceAlert:
+      properties:
+        admissionNumber:
+          type: string
+        classId:
+          type: string
+        className:
+          type: string
+        daysMarked:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        percent:
+          type: number
+        studentUserId:
+          type: string
+      type: object
+    MonitoringOutboxHealth:
+      properties:
+        failedLast24h:
+          type: integer
+        oldestPendingMinutes:
+          type: integer
+        pending:
+          type: integer
+        sentLast24h:
+          type: integer
+      type: object
+    MonitoringPlatformHealth:
+      properties:
+        activeSchools:
+          type: integer
+        checkedAt:
+          format: date-time
+          type: string
+        lockedAccounts:
+          type: integer
+        outbox:
+          $ref: '#/components/schemas/MonitoringOutboxHealth'
+        problems:
+          items:
+            type: string
+          type: array
+        status:
+          type: string
+      type: object
+    MonitoringSchoolAlerts:
+      properties:
+        absenceAlertDays:
+          type: integer
+        attendanceMinPercent:
+          type: integer
+        classesWithoutAttendance:
+          items:
+            $ref: '#/components/schemas/RepositoryClassRef'
+          type: array
+        counts:
+          $ref: '#/components/schemas/MonitoringCounts'
+        date:
+          type: string
+        failedEmailsLast7Days:
+          type: integer
+        feesOverdue:
+          $ref: '#/components/schemas/MonitoringFeesOverdue'
+        longAbsences:
+          items:
+            $ref: '#/components/schemas/MonitoringAbsenceAlert'
+          type: array
+        lowAttendance:
+          items:
+            $ref: '#/components/schemas/MonitoringLowAttendanceAlert'
+          type: array
+        pendingResults:
+          items:
+            $ref: '#/components/schemas/RepositoryPendingExam'
+          type: array
+        schoolDay:
+          type: boolean
+      type: object
     Msg:
       properties:
         message:
@@ -1884,6 +2024,36 @@ components:
         imported:
           type: integer
       type: object
+    OperationsBulkPromotionRequest:
+      properties:
+        fromAcademicYearId:
+          type: string
+        fromClassId:
+          type: string
+        graduate:
+          type: boolean
+        holdBack:
+          items:
+            type: string
+          type: array
+        toAcademicYearId:
+          type: string
+        toClassId:
+          type: string
+      required:
+        - fromClassId
+      type: object
+    OperationsBulkPromotionResult:
+      properties:
+        heldBack:
+          type: integer
+        promoted:
+          type: integer
+        studentIds:
+          items:
+            type: string
+          type: array
+      type: object
     OperationsHomeworkRequest:
       properties:
         classId:
@@ -1924,6 +2094,8 @@ components:
           type: string
         fromClassId:
           type: string
+        graduate:
+          type: boolean
         studentUserId:
           type: string
         toAcademicYearId:
@@ -2023,6 +2195,13 @@ components:
         - email
         - phone
       type: object
+    RepositoryClassRef:
+      properties:
+        classId:
+          type: string
+        className:
+          type: string
+      type: object
     RepositoryMySlot:
       properties:
         classId:
@@ -2050,6 +2229,24 @@ components:
           type: string
         teacherId:
           type: string
+      type: object
+    RepositoryPendingExam:
+      properties:
+        className:
+          type: string
+        examDate:
+          format: date-time
+          type: string
+        examId:
+          type: string
+        name:
+          type: string
+        published:
+          type: boolean
+        results:
+          type: integer
+        students:
+          type: integer
       type: object
     RepositoryStudentInfo:
       properties:
@@ -2084,6 +2281,21 @@ components:
           type: string
         name:
           type: string
+      type: object
+    SettingsUpdateRequest:
+      properties:
+        absenceAlertDays:
+          type: integer
+        affiliationNo:
+          type: string
+        attendanceMinPercent:
+          type: integer
+        board:
+          type: string
+        disabledModules:
+          items:
+            type: string
+          type: array
       type: object
     StudentCreateRequest:
       properties:
@@ -2886,6 +3098,43 @@ paths:
         - Onboarding
       x-roles:
         - ADMIN
+  /v1/platform/health:
+    get:
+      description: |-
+        **Roles:** ADMIN.
+
+        `status` is `degraded` when an email has waited more than 30 minutes or any email failed in the last 24 hours; `problems` says why.
+      operationId: getPlatformHealth
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringPlatformHealth'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Platform health across all schools
+      tags:
+        - System
+      x-roles:
+        - ADMIN
   /v1/schools:
     get:
       description: '**Roles:** ADMIN.'
@@ -3568,6 +3817,67 @@ paths:
       summary: Create an accountant
       tags:
         - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/alerts:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Classes with no attendance marked (school days only), students absent several school days in a row, students below the minimum attendance this academic year, exams held 7 to 60 days ago with marks missing or unpublished, overdue fees and failed emails of the last 7 days. Sections of switched-off modules are empty. Each list holds at most 200 entries; `counts` gives the totals.
+      operationId: getSchoolsSchoolIdAlerts
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Day to report on, YYYY-MM-DD (default today)
+          in: query
+          name: date
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSchoolAlerts'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: What needs the principal's attention today
+      tags:
+        - Reports
       x-roles:
         - ADMIN
         - PRINCIPAL
@@ -8269,7 +8579,10 @@ paths:
         - ADMIN
         - PRINCIPAL
     post:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Moves the student and records the move in one transaction; the roll number is cleared for the new class. Send `graduate: true` instead of `toClassId` for a student who has passed out. When `fromClassId` is sent and the student is no longer in it, the answer is 409.
       operationId: postSchoolsSchoolIdPromotions
       parameters:
         - in: path
@@ -8326,7 +8639,69 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
-      summary: Record a class promotion
+      summary: Move one student to another class
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/promotions/bulk:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Moves every active student of `fromClassId` to `toClassId` (or out of any class with `graduate: true`), except the students in `holdBack`, in one transaction. Send an `Idempotency-Key` header so a retry does not promote twice.
+      operationId: postSchoolsSchoolIdPromotionsBulk
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationsBulkPromotionRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationsBulkPromotionResult'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Promote a whole class
       tags:
         - People
       x-roles:
@@ -8434,6 +8809,121 @@ paths:
       summary: Set the data retention policy
       tags:
         - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/settings:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+
+        Defaults when the school has saved none: every module on, 75% minimum attendance, an alert after 3 absent days in a row.
+      operationId: getSchoolsSchoolIdSettings
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelSchoolSettings'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: School settings and module switches
+      tags:
+        - Settings
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STUDENT
+        - TEACHER
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Only the fields sent are changed. While a module is in `disabledModules` its routes answer 403 to everyone but the platform admin. Other server instances pick up a change within 30 seconds.
+      operationId: putSchoolsSchoolIdSettings
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsUpdateRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelSchoolSettings'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Change school settings
+      tags:
+        - Settings
       x-roles:
         - ADMIN
         - PRINCIPAL

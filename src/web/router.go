@@ -87,9 +87,11 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	}
 
 	authed := AuthMiddleware(a.JWTIssuer, a.UserRepo)
+	// gate refuses routes of a module the caller's school has switched off.
+	gate := ModuleGate(a.SettingsService)
 
 	route := func(path string, handler http.Handler, method string, roles ...model.Role) {
-		api.Handle(path, Chain(handler, authed, RequireRoles(roles...))).Methods(method)
+		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), gate)).Methods(method)
 	}
 
 	// authRoute is route() behind the stricter auth limiter, for signed-in
@@ -99,7 +101,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	}
 
 	bulkRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
-		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
+		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
 
 	// ---------------------------------------------------------- public ---
@@ -133,6 +135,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// ------------------------------------------------------- onboarding ---
 	bulkRoute("/v1/onboarding/schools", handleOnboardSchool(a), http.MethodPost, adminOnly...)
+	route("/v1/platform/health", handlePlatformHealth(a), http.MethodGet, adminOnly...)
 
 	// ---------------------------------------------------------- schools ---
 	route("/v1/schools", handleCreateSchool(a), http.MethodPost, model.RoleAdmin)
@@ -252,6 +255,10 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/teacher-attendance", handleListTeacherAttendance(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/promotions", handleRecordPromotion(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/promotions", handleListPromotions(a), http.MethodGet, staff...)
+	bulkRoute("/v1/schools/{school_id}/promotions/bulk", handlePromoteClass(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/settings", handleGetSettings(a), http.MethodGet, allRoles...)
+	route("/v1/schools/{school_id}/settings", handleUpdateSettings(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/alerts", handleSchoolAlerts(a), http.MethodGet, staff...)
 
 	// -------------------------------------------------------------- fees ---
 	route("/v1/schools/{school_id}/fee-items", handleCreateFeeItem(a), http.MethodPost, staff...)
