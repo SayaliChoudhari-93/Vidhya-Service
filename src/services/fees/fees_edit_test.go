@@ -25,7 +25,7 @@ func newSvc(t *testing.T) *fees.Service {
 	db := testutil.NewDB(t)
 	testutil.Schools(t, db, "s1", "s2")
 	testutil.Users(t, db, "s1", model.RoleStudent, "st1")
-	return fees.NewService(repository.NewPilotRepository(db))
+	return fees.NewService(repository.NewPilotRepository(db), repository.NewFeeRepository(db))
 }
 
 func f64(v float64) *float64 { return &v }

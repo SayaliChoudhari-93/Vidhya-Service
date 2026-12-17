@@ -86,7 +86,7 @@ Verify the schema landed:
 ```bash
 docker exec vidhya_postgres psql -U appuser -d vidhyadb -c '\dt'
 # schools, users, classes, subjects, students, teachers, attendance, exams,
-# exam_results, fee_items, audit_logs, mfa_recovery_codes, ... (31 app tables)
+# exam_results, fee_items, audit_logs, mfa_recovery_codes, ... (39 app tables)
 # plus databasechangelog and databasechangeloglock
 ```
 
@@ -453,15 +453,47 @@ The enforced table is `expectedRBAC` in
 
 #### Fees
 
+Money is kept in a ledger: every payment has a receipt number, is applied
+to the student's dues (oldest first) and can be reversed but never edited.
+More than is due is refused. Each school sets its own rules per academic
+year in its **fee policy**: due day, late fee (flat or per day, grace days,
+cap), whether an instalment may be paid in part, accepted payment modes and
+the receipt prefix. **Fee plans** charge a fee item to classes MONTHLY,
+BI_MONTHLY, QUARTERLY, HALF_YEARLY, ANNUAL or ONE_TIME; generating a plan
+creates the instalments, with each student's **concessions** (sibling,
+staff ward, RTE...) applied. An **ACCOUNTANT** collects fees and runs fee
+reports but cannot see marks or attendance, and always uses 2FA.
+
 | Method | Path | Roles | What it does |
 |---|---|---|---|
-| GET | `…/fee-items` | staff | Fee items |
+| GET | `…/fee-items` | staff, accountant | Fee items |
 | POST | `…/fee-items` | staff | Define a fee item |
 | PUT | `…/fee-items/{fee_item_id}` | staff | Update a fee item |
 | DELETE | `…/fee-items/{fee_item_id}` | staff | Delete a fee item |
-| POST | `…/student-fees` | staff | Charge a fee to a student |
-| POST | `…/student-fees/{student_fee_id}/payments` | staff | Record a payment |
-| GET | `…/students/{student_id}/fees` | any | A student's fees |
+| GET | `…/fee-policy?academicYearId=` | staff, accountant | The school's fee rules for a year |
+| PUT | `…/fee-policy?academicYearId=` | staff | Save the fee rules |
+| GET | `…/fee-plans` | staff, accountant | Fee plans |
+| POST | `…/fee-plans` | staff | Charge an item to classes, per instalment |
+| DELETE | `…/fee-plans/{fee_plan_id}` | staff | Delete a plan (not once generated) |
+| POST | `…/fee-plans/{fee_plan_id}/generate` | staff | Create the instalments (safe to repeat) |
+| GET | `…/concession-types` | staff, accountant | Concessions |
+| POST | `…/concession-types` | staff | Define a concession (% off) |
+| DELETE | `…/concession-types/{concession_type_id}` | staff | Delete an unused concession |
+| GET | `…/students/{student_id}/concessions` | staff, accountant | A student's concessions |
+| POST | `…/students/{student_id}/concessions` | staff | Give a concession |
+| DELETE | `…/students/{student_id}/concessions/{concession_id}` | staff | Remove a concession |
+| POST | `…/student-fees` | staff | Charge one fee to one student |
+| GET | `…/students/{student_id}/fees` | any (own) | A student's fees with what is outstanding |
+| POST | `…/students/{student_id}/payments` | staff, accountant | Collect a payment (send `Idempotency-Key`) |
+| GET | `…/students/{student_id}/payments` | any (own) | A student's payments |
+| POST | `…/student-fees/{student_fee_id}/payments` | staff, accountant | Pay one fee row (older form) |
+| GET | `…/payments?from=&to=&mode=&collectedBy=` | staff, accountant | Day book with totals by mode |
+| GET | `…/payments/{payment_id}/receipt` | any (own) | Receipt, with the amount in words |
+| POST | `…/payments/{payment_id}/reverse` | staff | Reverse a payment (bounced cheque) |
+| POST | `…/student-fees/{student_fee_id}/waive` | staff | Waive a fee or only its late fee |
+| POST | `…/fees/late-fees/apply?asOf=` | staff | Update late fees (run daily) |
+| GET | `…/fees/outstanding?classId=&asOf=` | staff, accountant | Defaulters with ageing |
+| POST | `…/accountants` | staff | Create an accountant |
 
 #### Data protection
 
@@ -515,7 +547,7 @@ continues — **the service always runs on Postgres alone**.
 |----------|---------|-------|
 | `APP_ENV` | `local` | Anything except `local`/`test` enables strict start-up validation and HSTS |
 | `MFA_ENCRYPTION_KEY` | dev value | ≥ 32 chars, ≠ `JWT_SECRET`; required in production |
-| `APP_MFA_REQUIRED_ROLES` | `ADMIN,PRINCIPAL,TEACHER` | Roles that must use 2FA. Production refuses to drop any of the three; `none` is allowed only locally |
+| `APP_MFA_REQUIRED_ROLES` | `ADMIN,PRINCIPAL,TEACHER` | Roles that must use 2FA. Production refuses to drop any of the three. ACCOUNTANT is always added. `none` is allowed only locally |
 | `AUTH_MAX_FAILED_LOGINS` / `AUTH_LOCKOUT_DURATION` | `5` / `15m` | Account lockout |
 | `AUTH_RATE_LIMIT_PER_MINUTE` / `APP_RATE_LIMIT_PER_MINUTE` | `20` / `300` | Per client IP, per instance |
 | `APP_TRUST_PROXY_HEADERS` | `false` | Set `true` only behind the ALB |

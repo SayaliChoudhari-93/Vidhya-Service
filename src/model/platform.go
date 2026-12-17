@@ -286,8 +286,20 @@ type StudentFee struct {
 	AmountPaid    float64    `json:"amountPaid" gorm:"column:amount_paid"`
 	Status        string     `json:"status" gorm:"column:status"`
 	DueDate       *time.Time `json:"dueDate,omitempty" gorm:"column:due_date"`
-	CreatedAt     time.Time  `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt     time.Time  `json:"updatedAt" gorm:"column:updated_at"`
+	// FeePlanID and Period are set on instalments generated from a plan,
+	// e.g. Period "2026-04" (monthly) or "Q1" (quarterly).
+	FeePlanID        *string `json:"feePlanId,omitempty" gorm:"column:fee_plan_id"`
+	Period           string  `json:"period,omitempty" gorm:"column:period"`
+	ConcessionAmount float64 `json:"concessionAmount" gorm:"column:concession_amount"`
+	LateFeeAmount    float64 `json:"lateFeeAmount" gorm:"column:late_fee_amount"`
+	LateFeeWaived    bool    `json:"lateFeeWaived" gorm:"column:late_fee_waived"`
+	WaivedReason     string  `json:"waivedReason,omitempty" gorm:"column:waived_reason"`
+	WaivedBy         *string `json:"waivedBy,omitempty" gorm:"column:waived_by"`
+	// Outstanding is AmountDue - ConcessionAmount + LateFeeAmount - AmountPaid.
+	// It is computed, not stored.
+	Outstanding float64   `json:"outstanding" gorm:"-"`
+	CreatedAt   time.Time `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt   time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 func (StudentFee) TableName() string { return "student_fees" }

@@ -179,7 +179,7 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.PrincipalService = principal.NewService(a.SchoolService, a.AuthService)
 	a.CalendarService = calendar.NewService(pilotRepo)
 	a.OperationsService = operations.NewService(pilotRepo, studentRepo, a.StudentService, a.NotifyOutbox)
-	a.FeesService = fees.NewService(pilotRepo)
+	a.FeesService = fees.NewService(pilotRepo, repository.NewFeeRepository(gormDB))
 	a.ComplianceService = compliance.NewService(pilotRepo, attendanceRepo, examRepo, studentRepo)
 	a.AnalyticsService = analytics.NewService(pilotRepo)
 	a.OnboardingService = onboarding.NewService(gormDB, a.AuthService)

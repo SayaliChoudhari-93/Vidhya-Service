@@ -58,3 +58,23 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 func (s *Service) SetPrincipal(ctx context.Context, schoolID, principalUserID string) error {
 	return s.schoolSvc.SetPrincipal(ctx, schoolID, principalUserID)
 }
+
+// CreateAccountant provisions an ACCOUNTANT login for the school. Without a
+// password the user is sent an invitation, like teachers. Accountants always
+// sign in with two-factor authentication.
+func (s *Service) CreateAccountant(ctx context.Context, schoolID string, req CreateRequest) (*model.User, error) {
+	sch, err := s.schoolSvc.Get(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	return s.authSvc.CreateUser(ctx, auth.CreateUserRequest{
+		SchoolID:   &schoolID,
+		SchoolName: sch.Name,
+		Role:       model.RoleAccountant,
+		FirstName:  req.FirstName,
+		LastName:   req.LastName,
+		Email:      req.Email,
+		Phone:      req.Phone,
+		Password:   req.Password,
+	})
+}

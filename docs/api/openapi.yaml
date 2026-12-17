@@ -261,6 +261,7 @@ components:
             - TEACHER
             - STUDENT
             - PARENT
+            - ACCOUNTANT
           type: string
         schoolId:
           type: string
@@ -437,6 +438,40 @@ components:
         - studentUserId
         - feeItemId
       type: object
+    FeesCollectRequest:
+      properties:
+        amount:
+          type: number
+        mode:
+          type: string
+        note:
+          type: string
+        paidOn:
+          type: string
+        reference:
+          type: string
+        studentFeeIds:
+          items:
+            type: string
+          type: array
+      required:
+        - amount
+      type: object
+    FeesConcessionTypeRequest:
+      properties:
+        code:
+          type: string
+        feeItemId:
+          type: string
+        name:
+          type: string
+        percent:
+          type: number
+      required:
+        - code
+        - name
+        - percent
+      type: object
     FeesCreateFeeItemRequest:
       properties:
         academicYearId:
@@ -449,12 +484,223 @@ components:
         - name
         - amount
       type: object
+    FeesCreatePlanRequest:
+      properties:
+        academicYearId:
+          type: string
+        amount:
+          type: number
+        classIds:
+          items:
+            type: string
+          type: array
+        feeItemId:
+          type: string
+        frequency:
+          type: string
+      required:
+        - academicYearId
+        - feeItemId
+        - amount
+        - frequency
+        - classIds
+      type: object
+    FeesDayBook:
+      properties:
+        byMode:
+          additionalProperties:
+            type: number
+          type: object
+        count:
+          type: integer
+        from:
+          type: string
+        payments:
+          items:
+            $ref: '#/components/schemas/ModelFeePayment'
+          type: array
+        reversedCount:
+          type: integer
+        reversedTotal:
+          type: number
+        to:
+          type: string
+        total:
+          type: number
+      type: object
+    FeesGenerateResult:
+      properties:
+        alreadyExisted:
+          type: integer
+        instalmentsCreated:
+          type: integer
+        planId:
+          type: string
+        schedule:
+          items:
+            $ref: '#/components/schemas/FeesInstalment'
+          type: array
+        students:
+          type: integer
+      type: object
+    FeesGrantConcessionRequest:
+      properties:
+        concessionTypeId:
+          type: string
+        reason:
+          type: string
+      required:
+        - concessionTypeId
+      type: object
+    FeesInstalment:
+      properties:
+        dueDate:
+          format: date-time
+          type: string
+        period:
+          type: string
+      type: object
+    FeesLateFeeResult:
+      properties:
+        asOf:
+          type: string
+        rowsChanged:
+          type: integer
+        totalLateFee:
+          type: number
+      type: object
+    FeesOutstandingReport:
+      properties:
+        asOf:
+          type: string
+        students:
+          items:
+            $ref: '#/components/schemas/FeesStudentDues'
+          type: array
+        totalOutstanding:
+          type: number
+        totalOverdue:
+          type: number
+      type: object
+    FeesPolicyRequest:
+      properties:
+        dueDay:
+          type: integer
+        lateFeeAmount:
+          type: number
+        lateFeeGraceDays:
+          type: integer
+        lateFeeMax:
+          type: number
+        lateFeeType:
+          type: string
+        partialPaymentAllowed:
+          type: boolean
+        paymentModes:
+          items:
+            type: string
+          type: array
+        receiptPrefix:
+          type: string
+      required:
+        - dueDay
+        - lateFeeType
+        - partialPaymentAllowed
+        - paymentModes
+        - receiptPrefix
+      type: object
+    FeesReceipt:
+      properties:
+        amountInWords:
+          type: string
+        collectedBy:
+          type: string
+        lines:
+          items:
+            $ref: '#/components/schemas/FeesReceiptLine'
+          type: array
+        mode:
+          type: string
+        paidOn:
+          type: string
+        paymentId:
+          type: string
+        receiptNo:
+          type: string
+        reference:
+          type: string
+        reversalReason:
+          type: string
+        schoolAddress:
+          type: string
+        schoolName:
+          type: string
+        status:
+          type: string
+        student:
+          $ref: '#/components/schemas/RepositoryStudentInfo'
+        total:
+          type: number
+      type: object
+    FeesReceiptLine:
+      properties:
+        amount:
+          type: number
+        feeItem:
+          type: string
+        period:
+          type: string
+      type: object
     FeesRecordPaymentRequest:
       properties:
         amount:
           type: number
+        mode:
+          type: string
+        note:
+          type: string
+        paidOn:
+          type: string
+        reference:
+          type: string
       required:
         - amount
+      type: object
+    FeesReverseRequest:
+      properties:
+        reason:
+          type: string
+      required:
+        - reason
+      type: object
+    FeesStudentDues:
+      properties:
+        admissionNumber:
+          type: string
+        classId:
+          type: string
+        className:
+          type: string
+        days0To30:
+          type: number
+        days31To60:
+          type: number
+        days61To90:
+          type: number
+        firstName:
+          type: string
+        lastName:
+          type: string
+        oldestDueDate:
+          type: string
+        outstanding:
+          type: number
+        over90Days:
+          type: number
+        overdue:
+          type: number
+        studentUserId:
+          type: string
       type: object
     FeesUpdateFeeItemRequest:
       properties:
@@ -462,6 +708,15 @@ components:
           type: number
         name:
           type: string
+      type: object
+    FeesWaiveRequest:
+      properties:
+        lateFeeOnly:
+          type: boolean
+        reason:
+          type: string
+      required:
+        - reason
       type: object
     GradingCreateBandRequest:
       properties:
@@ -762,6 +1017,24 @@ components:
           format: date-time
           type: string
       type: object
+    ModelFeeConcessionType:
+      properties:
+        code:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        feeItemId:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        percent:
+          type: number
+        schoolId:
+          type: string
+      type: object
     ModelFeeItem:
       properties:
         academicYearId:
@@ -776,6 +1049,105 @@ components:
         name:
           type: string
         schoolId:
+          type: string
+      type: object
+    ModelFeePayment:
+      properties:
+        allocations:
+          items:
+            $ref: '#/components/schemas/ModelPaymentAllocation'
+          type: array
+        amount:
+          type: number
+        collectedBy:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        mode:
+          type: string
+        note:
+          type: string
+        paidOn:
+          format: date-time
+          type: string
+        receiptNo:
+          type: string
+        reference:
+          type: string
+        reversalReason:
+          type: string
+        reversedAt:
+          format: date-time
+          type: string
+        reversedBy:
+          type: string
+        schoolId:
+          type: string
+        status:
+          type: string
+        studentUserId:
+          type: string
+      type: object
+    ModelFeePlan:
+      properties:
+        academicYearId:
+          type: string
+        amount:
+          type: number
+        classIds:
+          items:
+            type: string
+          type: array
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        feeItemId:
+          type: string
+        frequency:
+          type: string
+        id:
+          type: string
+        schoolId:
+          type: string
+      type: object
+    ModelFeePolicy:
+      properties:
+        academicYearId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        dueDay:
+          type: integer
+        id:
+          type: string
+        lateFeeAmount:
+          type: number
+        lateFeeGraceDays:
+          type: integer
+        lateFeeMax:
+          type: number
+        lateFeeType:
+          type: string
+        partialPaymentAllowed:
+          type: boolean
+        paymentModes:
+          items:
+            type: string
+          type: array
+        receiptPrefix:
+          type: string
+        schoolId:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        updatedBy:
           type: string
       type: object
     ModelGradingBand:
@@ -907,6 +1279,17 @@ components:
         subjectName:
           type: string
       type: object
+    ModelPaymentAllocation:
+      properties:
+        amount:
+          type: number
+        id:
+          type: string
+        paymentId:
+          type: string
+        studentFeeId:
+          type: string
+      type: object
     ModelSchool:
       properties:
         address:
@@ -928,11 +1311,31 @@ components:
           format: date-time
           type: string
       type: object
+    ModelStudentConcession:
+      properties:
+        concessionTypeId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        grantedBy:
+          type: string
+        id:
+          type: string
+        reason:
+          type: string
+        schoolId:
+          type: string
+        studentUserId:
+          type: string
+      type: object
     ModelStudentFee:
       properties:
         amountDue:
           type: number
         amountPaid:
+          type: number
+        concessionAmount:
           type: number
         createdAt:
           format: date-time
@@ -942,7 +1345,17 @@ components:
           type: string
         feeItemId:
           type: string
+        feePlanId:
+          type: string
         id:
+          type: string
+        lateFeeAmount:
+          type: number
+        lateFeeWaived:
+          type: boolean
+        outstanding:
+          type: number
+        period:
           type: string
         schoolId:
           type: string
@@ -952,6 +1365,10 @@ components:
           type: string
         updatedAt:
           format: date-time
+          type: string
+        waivedBy:
+          type: string
+        waivedReason:
           type: string
       type: object
     ModelStudentWithUser:
@@ -1104,6 +1521,7 @@ components:
             - TEACHER
             - STUDENT
             - PARENT
+            - ACCOUNTANT
           type: string
         schoolId:
           type: string
@@ -1447,6 +1865,21 @@ components:
         - email
         - phone
       type: object
+    RepositoryStudentInfo:
+      properties:
+        admissionNumber:
+          type: string
+        classId:
+          type: string
+        className:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        studentUserId:
+          type: string
+      type: object
     SchoolCreateRequest:
       properties:
         address:
@@ -1600,6 +2033,7 @@ components:
             - TEACHER
             - STUDENT
             - PARENT
+            - ACCOUNTANT
           type: string
       type: object
     VersionInfo:
@@ -1719,7 +2153,7 @@ paths:
         - Auth
   /v1/auth/logout:
     post:
-      description: '**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
       operationId: postAuthLogout
       responses:
         "204":
@@ -1746,6 +2180,7 @@ paths:
       tags:
         - Auth
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -1753,7 +2188,7 @@ paths:
         - TEACHER
   /v1/auth/me:
     get:
-      description: '**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
       operationId: getAuthMe
       responses:
         "200":
@@ -1784,6 +2219,7 @@ paths:
       tags:
         - Auth
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -1792,7 +2228,7 @@ paths:
   /v1/auth/mfa/disable:
     post:
       description: |-
-        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
         403 for roles where 2FA is mandatory (ADMIN, PRINCIPAL, TEACHER by default).
       operationId: postAuthMfaDisable
@@ -1833,6 +2269,7 @@ paths:
       tags:
         - Two-factor sign-in
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -1841,7 +2278,7 @@ paths:
   /v1/auth/mfa/enable:
     post:
       description: |-
-        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
         Returns a fresh full session and 10 `recoveryCodes`. **Show the recovery codes once and ask the user to store them**; they are never shown again. All other sessions are signed out.
       operationId: postAuthMfaEnable
@@ -1886,6 +2323,7 @@ paths:
       tags:
         - Two-factor sign-in
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -1894,7 +2332,7 @@ paths:
   /v1/auth/mfa/recovery-codes:
     post:
       description: |-
-        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
         Needs the password and a current authenticator code. Old codes stop working at once. Strict rate limit.
       operationId: postAuthMfaRecoveryCodes
@@ -1939,6 +2377,7 @@ paths:
       tags:
         - Two-factor sign-in
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -1947,7 +2386,7 @@ paths:
   /v1/auth/mfa/setup:
     post:
       description: |-
-        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
         Show `provisioningUri` as a QR code. 2FA is not on until `/enable` succeeds.
       operationId: postAuthMfaSetup
@@ -1980,6 +2419,7 @@ paths:
       tags:
         - Two-factor sign-in
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -1987,7 +2427,7 @@ paths:
         - TEACHER
   /v1/auth/mfa/status:
     get:
-      description: '**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
       operationId: getAuthMfaStatus
       responses:
         "200":
@@ -2018,6 +2458,7 @@ paths:
       tags:
         - Two-factor sign-in
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -2124,7 +2565,7 @@ paths:
   /v1/auth/password/change:
     post:
       description: |-
-        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
         Signs you out on every other device.
       operationId: postAuthPasswordChange
@@ -2165,6 +2606,7 @@ paths:
       tags:
         - Auth
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -2399,7 +2841,7 @@ paths:
       x-roles:
         - ADMIN
     get:
-      description: '**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
       operationId: getSchoolsSchoolId
       parameters:
         - in: path
@@ -2442,6 +2884,7 @@ paths:
       tags:
         - Schools
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -2507,7 +2950,7 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/academic-years:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, TEACHER.'
       operationId: getSchoolsSchoolIdAcademicYears
       parameters:
         - in: path
@@ -2552,6 +2995,7 @@ paths:
       tags:
         - Calendar
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PRINCIPAL
         - TEACHER
@@ -2873,6 +3317,74 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/accountants:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        An accountant collects fees and runs fee reports, and cannot see marks or attendance. Without a password the accountant is invited by email. Accountants always sign in with two-factor authentication.
+      operationId: postSchoolsSchoolIdAccountants
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrincipalCreateRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelUser'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Create an accountant
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/analytics/dashboard:
     get:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -2922,7 +3434,7 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/announcements:
     get:
-      description: '**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
       operationId: getSchoolsSchoolIdAnnouncements
       parameters:
         - in: path
@@ -2988,6 +3500,7 @@ paths:
       tags:
         - Announcements
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -3424,7 +3937,7 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/classes:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, TEACHER.'
       operationId: getSchoolsSchoolIdClasses
       parameters:
         - in: path
@@ -3479,6 +3992,7 @@ paths:
       tags:
         - Classes and subjects
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PRINCIPAL
         - TEACHER
@@ -4145,6 +4659,180 @@ paths:
         - PRINCIPAL
         - STUDENT
         - TEACHER
+  /v1/schools/{school_id}/concession-types:
+    get:
+      description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdConcessionTypes
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelFeeConcessionType'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Concessions
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        A percentage off (e.g. SIBLING 10%, STAFF_WARD 50%, EWS 100%), on one fee item or on all.
+      operationId: postSchoolsSchoolIdConcessionTypes
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesConcessionTypeRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeeConcessionType'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Define a concession
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/concession-types/{concession_type_id}:
+    delete:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        409 while a student has it.
+      operationId: deleteSchoolsSchoolIdConcessionTypesConcessionTypeId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: concession_type_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Delete a concession
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/consents:
     post:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -4788,7 +5476,7 @@ paths:
         - TEACHER
   /v1/schools/{school_id}/fee-items:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.'
       operationId: getSchoolsSchoolIdFeeItems
       parameters:
         - in: path
@@ -4833,6 +5521,7 @@ paths:
       tags:
         - Fees
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PRINCIPAL
     post:
@@ -5020,6 +5709,502 @@ paths:
       tags:
         - Fees
       x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/fee-plans:
+    get:
+      description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdFeePlans
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Only plans of this academic year
+          in: query
+          name: academicYearId
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelFeePlan'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Fee plans
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Charges a fee item to classes for a year, per instalment: MONTHLY, BI_MONTHLY, QUARTERLY, HALF_YEARLY, ANNUAL or ONE_TIME. 409 if another plan of the same item and year covers one of the classes.
+      operationId: postSchoolsSchoolIdFeePlans
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesCreatePlanRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeePlan'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Create a fee plan
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/fee-plans/{fee_plan_id}:
+    delete:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        409 once instalments have been generated from it.
+      operationId: deleteSchoolsSchoolIdFeePlansFeePlanId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: fee_plan_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Delete a fee plan
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/fee-plans/{fee_plan_id}/generate:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Charges every active student of the plan's classes one row per instalment, with concessions applied. Safe to run again: it only adds what is missing (e.g. for students admitted later).
+      operationId: postSchoolsSchoolIdFeePlansFeePlanIdGenerate
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: fee_plan_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeesGenerateResult'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Generate instalments of a plan
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/fee-policy:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.
+
+        The school's rules: due day, late fee, partial payments, accepted payment modes, receipt prefix. A year with no saved policy gets the default.
+      operationId: getSchoolsSchoolIdFeePolicy
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: The academic year (required)
+          in: query
+          name: academicYearId
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeePolicy'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Fee policy of an academic year
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Replaces the whole policy. It applies to instalments generated and payments collected afterwards; amounts already charged do not change.
+      operationId: putSchoolsSchoolIdFeePolicy
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: The academic year (required)
+          in: query
+          name: academicYearId
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesPolicyRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeePolicy'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Save the fee policy of an academic year
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/fees/late-fees/apply:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Recomputes the late fee of every open fee row by the policy. Payments do this for the student automatically; run this daily so reports and parents see it.
+      operationId: postSchoolsSchoolIdFeesLateFeesApply
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Day to compute late fees for, YYYY-MM-DD (default today)
+          in: query
+          name: asOf
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeesLateFeeResult'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Update late fees
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/fees/outstanding:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.
+
+        Students with money due, most overdue first, with overdue amounts by age (0-30, 31-60, 61-90, over 90 days).
+      operationId: getSchoolsSchoolIdFeesOutstanding
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Only this class
+          in: query
+          name: classId
+          schema:
+            type: string
+        - description: Day, YYYY-MM-DD (default today)
+          in: query
+          name: asOf
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeesOutstandingReport'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Outstanding dues (defaulters)
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PRINCIPAL
   /v1/schools/{school_id}/grading-bands:
@@ -6179,6 +7364,209 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/payments:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.
+
+        Payments received in a period with totals by mode. Reversed payments are listed but not counted.
+      operationId: getSchoolsSchoolIdPayments
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: First day, YYYY-MM-DD (default today)
+          in: query
+          name: from
+          schema:
+            type: string
+        - description: Last day, YYYY-MM-DD (default from)
+          in: query
+          name: to
+          schema:
+            type: string
+        - description: Only this payment mode
+          in: query
+          name: mode
+          schema:
+            type: string
+        - description: Only payments collected by this user
+          in: query
+          name: collectedBy
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeesDayBook'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Day book
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/payments/{payment_id}/receipt:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+
+        Students and parents can fetch only their own (their child's) receipts.
+      operationId: getSchoolsSchoolIdPaymentsPaymentIdReceipt
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: payment_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeesReceipt'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Receipt of a payment
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/payments/{payment_id}/reverse:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        For a bounced cheque or a wrong entry. The payment stays on record as REVERSED and the dues it settled are open again.
+      operationId: postSchoolsSchoolIdPaymentsPaymentIdReverse
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: payment_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesReverseRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeePayment'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Reverse a payment
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/principals:
     post:
       description: '**Roles:** ADMIN.'
@@ -6538,7 +7926,10 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/student-fees/{student_fee_id}/payments:
     post:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.
+
+        Older form of collecting a payment, for one fee row. It issues a receipt like POST .../students/{student_id}/payments and refuses more than is due.
       operationId: postSchoolsSchoolIdStudentFeesStudentFeeIdPayments
       parameters:
         - in: path
@@ -6594,7 +7985,72 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
-      summary: Record a payment
+      summary: Pay one fee row
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/student-fees/{student_fee_id}/waive:
+    post:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: postSchoolsSchoolIdStudentFeesStudentFeeIdWaive
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_fee_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesWaiveRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelStudentFee'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Waive a fee or its late fee
       tags:
         - Fees
       x-roles:
@@ -6602,7 +8058,7 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/students:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, TEACHER.'
       operationId: getSchoolsSchoolIdStudents
       parameters:
         - in: path
@@ -6668,6 +8124,7 @@ paths:
       tags:
         - People
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PRINCIPAL
         - TEACHER
@@ -6785,7 +8242,7 @@ paths:
         - PRINCIPAL
     get:
       description: |-
-        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
         Students see only themselves, parents only their children.
       operationId: getSchoolsSchoolIdStudentsStudentId
@@ -6835,6 +8292,7 @@ paths:
       tags:
         - People
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -7102,6 +8560,186 @@ paths:
         - PRINCIPAL
         - STUDENT
         - TEACHER
+  /v1/schools/{school_id}/students/{student_id}/concessions:
+    get:
+      description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdStudentsStudentIdConcessions
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelStudentConcession'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: A student's concessions
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Applies to instalments generated afterwards.
+      operationId: postSchoolsSchoolIdStudentsStudentIdConcessions
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesGrantConcessionRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelStudentConcession'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Give a student a concession
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/students/{student_id}/concessions/{concession_id}:
+    delete:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: deleteSchoolsSchoolIdStudentsStudentIdConcessionsConcessionId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: concession_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Remove a student's concession
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/students/{student_id}/consents:
     get:
       description: '**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
@@ -7213,7 +8851,7 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/students/{student_id}/fees:
     get:
-      description: '**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
       operationId: getSchoolsSchoolIdStudentsStudentIdFees
       parameters:
         - in: path
@@ -7263,6 +8901,7 @@ paths:
       tags:
         - Fees
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -7489,6 +9128,137 @@ paths:
         - PRINCIPAL
         - STUDENT
         - TEACHER
+  /v1/schools/{school_id}/students/{student_id}/payments:
+    get:
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.'
+      operationId: getSchoolsSchoolIdStudentsStudentIdPayments
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelFeePayment'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: A student's payments
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STUDENT
+        - TEACHER
+    post:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.
+
+        Issues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice.
+      operationId: postSchoolsSchoolIdStudentsStudentIdPayments
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesCollectRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeePayment'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Collect a payment
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/students/bulk-import:
     post:
       description: |-
@@ -8297,7 +10067,7 @@ paths:
           name: offset
           schema:
             type: integer
-        - description: Filter by role (ADMIN, PRINCIPAL, TEACHER, STUDENT, PARENT)
+        - description: Filter by role (ADMIN, PRINCIPAL, TEACHER, STUDENT, PARENT, ACCOUNTANT)
           in: query
           name: role
           schema:
