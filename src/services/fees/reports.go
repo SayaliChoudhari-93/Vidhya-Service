@@ -300,3 +300,39 @@ func AmountInWords(p int64) string {
 	}
 	return w + " Only"
 }
+
+// Dues is what a student owes now and when the next instalment falls due.
+type Dues struct {
+	Outstanding float64    `json:"outstanding"`
+	Overdue     float64    `json:"overdue"`
+	NextDueDate *time.Time `json:"nextDueDate,omitempty"`
+	NextDue     float64    `json:"nextDue,omitempty"`
+}
+
+// StudentDues summarises a student's open fees as of a day (late fees as
+// last applied).
+func (s *Service) StudentDues(ctx context.Context, schoolID, studentID string, asOf time.Time) (*Dues, error) {
+	rows, err := s.fees.StudentFees(ctx, schoolID, studentID, nil, true)
+	if err != nil {
+		return nil, fmt.Errorf("fees.StudentDues: %w", err)
+	}
+	var out, over int64
+	d := &Dues{}
+	day := dateOf(asOf)
+	for i := range rows {
+		o := outstanding(&rows[i])
+		if o <= 0 {
+			continue
+		}
+		out += o
+		due := rows[i].DueDate
+		if due != nil && dateOf(*due).Before(day) {
+			over += o
+		} else if due != nil && (d.NextDueDate == nil || due.Before(*d.NextDueDate)) {
+			dd := *due
+			d.NextDueDate, d.NextDue = &dd, rupees(o)
+		}
+	}
+	d.Outstanding, d.Overdue = rupees(out), rupees(over)
+	return d, nil
+}

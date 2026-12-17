@@ -28,6 +28,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"vidhya-service/src/model"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/services/academic"
 	"vidhya-service/src/services/analytics"
 	"vidhya-service/src/services/attendance"
@@ -37,6 +38,7 @@ import (
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/services/grading"
+	"vidhya-service/src/services/me"
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
@@ -305,6 +307,19 @@ var apiDocs = map[string]apiOp{
 	"GET /v1/schools/{school_id}/fees/outstanding": {Tag: "Fees", Summary: "Outstanding dues (defaulters)", Resp: fees.OutstandingReport{},
 		Query: []string{"classId:Only this class", "asOf:Day, YYYY-MM-DD (default today)"},
 		Desc:  "Students with money due, most overdue first, with overdue amounts by age (0-30, 31-60, 61-90, over 90 days)."},
+
+	// ------------------------------------------------------------- me
+	"GET /v1/schools/{school_id}/me/classes": {Tag: "Me", Summary: "My classes (teacher)", Resp: []me.MyClass{},
+		Desc: "Classes the signed-in teacher is class teacher of or teaches a subject in, with those subjects."},
+	"GET /v1/schools/{school_id}/me/timetable": {Tag: "Me", Summary: "My timetable (teacher)", Resp: []repository.MySlot{},
+		Desc: "The signed-in teacher's periods for the week, by day and period."},
+	"GET /v1/schools/{school_id}/me/children": {Tag: "Me", Summary: "My children at a glance (parent)", Resp: []me.ChildSummary{},
+		Desc: "Each linked child with class, attendance over the last 30 days and fees due."},
+	"GET /v1/schools/{school_id}/me/leave-requests": {Tag: "Me", Summary: "My leave requests", Resp: []model.LeaveRequest{}, Paged: true,
+		Desc: "The signed-in user's leave requests and, for a parent, their children's; newest first."},
+	"GET /v1/schools/{school_id}/students/search": {Tag: "Students", Summary: "Find a student", Resp: []repository.StudentInfo{},
+		Query: []string{"q:Part of a name or admission number, or a roll number (2-100 characters)"},
+		Desc:  "At most 20 active students. A teacher finds only students of the classes they teach."},
 
 	// --------------------------------------------------------- compliance
 	"POST /v1/schools/{school_id}/consents":                      {Tag: "Data protection", Summary: "Record parental consent", Req: compliance.ConsentRequest{}, Resp: model.ConsentRecord{}, Status: 201},

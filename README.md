@@ -342,10 +342,11 @@ The enforced table is `expectedRBAC` in
 | POST | `…/principals` | admin | Create a principal (invited by email) |
 | GET | `…/promotions` | staff | Promotion history |
 | POST | `…/promotions` | staff | Record a class promotion |
-| GET | `…/students` | staff, teachers | List students |
+| GET | `…/students` | staff, teachers, accountant | List students |
+| GET | `…/students/search?q=` | staff, teachers, accountant | Find a student by name, admission or roll number (teachers: their classes only) |
 | POST | `…/students` | staff | Create a student |
 | POST | `…/students/bulk-import` | staff | Import students from CSV |
-| GET | `…/students/{student_id}` | any | Get a student |
+| GET | `…/students/{student_id}` | any (own) | Get a student |
 | PUT | `…/students/{student_id}` | staff | Update a student |
 | DELETE | `…/students/{student_id}` | staff | Deactivate a student |
 | GET | `…/teachers` | staff | List teachers |
@@ -353,6 +354,15 @@ The enforced table is `expectedRBAC` in
 | GET | `…/teachers/{teacher_id}` | staff | Get a teacher |
 | PUT | `…/teachers/{teacher_id}` | staff | Update a teacher |
 | DELETE | `…/teachers/{teacher_id}` | staff | Deactivate a teacher |
+
+#### Me (the signed-in user)
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/me/classes` | teacher | Classes I teach, with my subjects there |
+| GET | `…/me/timetable` | teacher | My periods this week |
+| GET | `…/me/children` | parent | Each child: class, attendance (30 days), fees due |
+| GET | `…/me/leave-requests` | any | My leave requests (a parent's include their children's) |
 
 #### Classes and subjects
 
