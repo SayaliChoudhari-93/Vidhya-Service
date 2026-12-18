@@ -19,6 +19,7 @@ import (
 	"vidhya-service/src/platform/notify"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/student"
+	"vidhya-service/src/util"
 )
 
 // TimetableSlotRequest is the payload for upserting a timetable slot.
@@ -188,6 +189,15 @@ func (s *Service) SubmitLeave(ctx context.Context, schoolID string, req LeaveReq
 	to, err := time.Parse("2006-01-02", req.ToDate)
 	if err != nil {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "toDate must be YYYY-MM-DD")
+	}
+	if to.Before(from) {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "toDate must not be before fromDate")
+	}
+	if to.Sub(from) > 366*24*time.Hour {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "a leave request may span at most one year")
+	}
+	if err := util.CheckLengths(util.Field{Name: "reason", Value: req.Reason, Max: 500}); err != nil {
+		return nil, err
 	}
 	lr := &model.LeaveRequest{
 		ID:       uuid.NewString(),

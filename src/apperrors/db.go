@@ -33,6 +33,14 @@ func TranslateDBError(err error) error {
 		return WithMessage(ErrInvalidPayload, "a required field is missing")
 	case "23514": // check_violation
 		return WithMessage(ErrInvalidPayload, "the request violates a data constraint")
+	case "22001": // string_data_right_truncation
+		return WithMessage(ErrInvalidPayload, "a value is longer than allowed")
+	case "22003": // numeric_value_out_of_range
+		return WithMessage(ErrInvalidPayload, "a number is out of range")
+	case "22007", "22008": // invalid_datetime_format, datetime_field_overflow
+		return WithMessage(ErrInvalidPayload, "a date or time is not valid")
+	case "22P02": // invalid_text_representation
+		return WithMessage(ErrInvalidPayload, "a value has the wrong format")
 	default:
 		return err
 	}

@@ -132,6 +132,10 @@ func handleRecordExamResult(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := requireStudentsInExamClass(r.Context(), a, mux.Vars(r)["exam_id"], req.StudentID); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		result, err := a.ExamService.RecordMarks(r.Context(), schoolID, mux.Vars(r)["exam_id"], claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -169,6 +173,14 @@ func handleRecordExamResultsBulk(a *app.App) http.HandlerFunc {
 			refs = append(refs, refOf(repository.ResStudent, res.StudentID))
 		}
 		if err := own(r.Context(), a, schoolID, refs...); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		ids := make([]string, 0, len(req.Results))
+		for _, res := range req.Results {
+			ids = append(ids, res.StudentID)
+		}
+		if err := requireStudentsInExamClass(r.Context(), a, mux.Vars(r)["exam_id"], ids...); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

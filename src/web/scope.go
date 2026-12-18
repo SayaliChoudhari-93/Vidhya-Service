@@ -95,6 +95,43 @@ func requireTeachesClass(ctx context.Context, a *app.App, classID string) error 
 	return nil
 }
 
+// requireStudentsInClass refuses a request that names a student who is not
+// currently in the division, so attendance and marks cannot be filed under
+// the wrong division.
+func requireStudentsInClass(ctx context.Context, a *app.App, classID string, studentIDs ...string) error {
+	uniq := map[string]bool{}
+	ids := make([]string, 0, len(studentIDs))
+	for _, id := range studentIDs {
+		if id != "" && !uniq[id] {
+			uniq[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	n, err := a.Tenant.StudentsInClass(ctx, classID, ids)
+	if err != nil {
+		return err
+	}
+	if n != int64(len(ids)) {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "every student must currently be in this class division")
+	}
+	return nil
+}
+
+// requireStudentsInExamClass applies requireStudentsInClass to an exam's division.
+func requireStudentsInExamClass(ctx context.Context, a *app.App, examID string, studentIDs ...string) error {
+	classID, err := a.Tenant.ClassOfExam(ctx, examID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperrors.ErrNotFound
+		}
+		return err
+	}
+	return requireStudentsInClass(ctx, a, classID, studentIDs...)
+}
+
 // requireTeachesExam applies requireTeachesClass to an exam's class.
 func requireTeachesExam(ctx context.Context, a *app.App, examID string) error {
 	claims := ClaimsFromContext(ctx)
