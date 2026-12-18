@@ -221,12 +221,18 @@ func handleListAnnouncements(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		var classID *string
-		if v := r.URL.Query().Get("classId"); v != "" {
-			classID = &v
+		scope, err := visibleDivisions(r.Context(), a, ClaimsFromContext(r.Context()))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		classID, err := divisionFilter(r, scope)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
 		}
 		page := util.ParsePagination(r)
-		rows, err := a.OperationsService.ListAnnouncements(r.Context(), schoolID, classID, page.Limit, page.Offset)
+		rows, err := a.OperationsService.ListAnnouncements(r.Context(), schoolID, classID, scope, page.Limit, page.Offset)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -389,7 +395,7 @@ func authorizeLeaveFor(r *http.Request, a *app.App, schoolID string, req *operat
 			return apperrors.WithMessage(apperrors.ErrForbidden, "you may only request leave for yourself")
 		}
 	case model.RoleParent:
-		if err := CanAccessStudent(r.Context(), a.ParentRepo, claims, req.UserID); err != nil {
+		if err := CanAccessStudent(r.Context(), a, claims, req.UserID); err != nil {
 			return err
 		}
 	}

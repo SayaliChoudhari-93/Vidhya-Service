@@ -142,6 +142,7 @@ var expectedRBAC = map[string]string{
 	"GET /v1/schools/{school_id}/me/leave-requests":                                    "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
 	"GET /v1/schools/{school_id}/students/search":                                      "ACCOUNTANT,ADMIN,PRINCIPAL,TEACHER",
 	"DELETE /v1/schools/{school_id}":                                                   "ADMIN",
+	"POST /v1/schools/{school_id}/activate":                                            "ADMIN",
 	"DELETE /v1/schools/{school_id}/academic-years/{year_id}/terms/{term_id}":          "ADMIN,PRINCIPAL",
 	"DELETE /v1/schools/{school_id}/announcements/{announcement_id}":                   "ADMIN,PRINCIPAL",
 	"DELETE /v1/schools/{school_id}/attendance/{attendance_id}":                        "ADMIN,PRINCIPAL,TEACHER",

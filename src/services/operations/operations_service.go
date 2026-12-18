@@ -273,8 +273,8 @@ func (s *Service) PublishAnnouncement(ctx context.Context, schoolID, publishedBy
 }
 
 // ListAnnouncements returns announcements for a school.
-func (s *Service) ListAnnouncements(ctx context.Context, schoolID string, classID *string, limit, offset int) ([]model.Announcement, error) {
-	return s.repo.ListAnnouncements(ctx, schoolID, classID, limit, offset)
+func (s *Service) ListAnnouncements(ctx context.Context, schoolID string, classID *string, scope repository.DivisionScope, limit, offset int) ([]model.Announcement, error) {
+	return s.repo.ListAnnouncements(ctx, schoolID, classID, scope, limit, offset)
 }
 
 // MarkTeacherAttendance records staff attendance for a day.

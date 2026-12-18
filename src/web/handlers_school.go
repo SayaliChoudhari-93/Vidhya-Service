@@ -84,6 +84,23 @@ func handleDeleteSchool(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "DEACTIVATE_SCHOOL", "school", id)
+		util.WriteNoContent(w)
+	}
+}
+
+func handleActivateSchool(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := a.SchoolService.Activate(r.Context(), id); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		recordAudit(r, a, "ACTIVATE_SCHOOL", "school", id)
 		util.WriteNoContent(w)
 	}
 }

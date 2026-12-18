@@ -40,9 +40,9 @@ func (r *AcademicRepository) GetClassByID(ctx context.Context, id string) (*mode
 }
 
 // ListClassesBySchool lists classes for a school.
-func (r *AcademicRepository) ListClassesBySchool(ctx context.Context, schoolID string, limit, offset int) ([]model.Class, error) {
+func (r *AcademicRepository) ListClassesBySchool(ctx context.Context, schoolID string, scope DivisionScope, limit, offset int) ([]model.Class, error) {
 	var classes []model.Class
-	if err := r.db.WithContext(ctx).Where("school_id = ?", schoolID).
+	if err := scope.apply(r.db.WithContext(ctx).Where("school_id = ?", schoolID), "id").
 		Order("name, section").Limit(limit).Offset(offset).Find(&classes).Error; err != nil {
 		return nil, fmt.Errorf("AcademicRepository.ListClassesBySchool: %w", err)
 	}

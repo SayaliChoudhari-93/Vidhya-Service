@@ -125,11 +125,13 @@ var apiDocs = map[string]apiOp{
 			"and emails invitations (no passwords are accepted). Send an `Idempotency-Key` header so a retry does not create a second school."},
 
 	// ------------------------------------------------------------ schools
-	"POST /v1/schools":               {Tag: "Schools", Summary: "Create a school", Req: school.CreateRequest{}, Resp: model.School{}, Status: 201},
-	"GET /v1/schools":                {Tag: "Schools", Summary: "List schools", Resp: []model.School{}, Paged: true},
-	"GET /v1/schools/{school_id}":    {Tag: "Schools", Summary: "Get a school", Resp: model.School{}},
-	"PUT /v1/schools/{school_id}":    {Tag: "Schools", Summary: "Update a school", Req: school.UpdateRequest{}, Resp: model.School{}},
-	"DELETE /v1/schools/{school_id}": {Tag: "Schools", Summary: "Delete a school", Status: 204},
+	"POST /v1/schools":            {Tag: "Schools", Summary: "Create a school", Req: school.CreateRequest{}, Resp: model.School{}, Status: 201},
+	"GET /v1/schools":             {Tag: "Schools", Summary: "List schools", Resp: []model.School{}, Paged: true},
+	"GET /v1/schools/{school_id}": {Tag: "Schools", Summary: "Get a school", Resp: model.School{}},
+	"PUT /v1/schools/{school_id}": {Tag: "Schools", Summary: "Update a school", Req: school.UpdateRequest{}, Resp: model.School{}},
+	"DELETE /v1/schools/{school_id}": {Tag: "Schools", Summary: "Deactivate a school", Status: 204,
+		Desc: "Soft delete: no data is removed. Every session of the school's users ends at once, and no one in the school can sign in until the school is reactivated."},
+	"POST /v1/schools/{school_id}/activate": {Tag: "Schools", Summary: "Reactivate a deactivated school", Status: 204},
 	"GET /v1/schools/{school_id}/users": {Tag: "Users", Summary: "List the school's accounts", Resp: []userAdminView{}, Paged: true,
 		Query: []string{"role:Filter by role (ADMIN, PRINCIPAL, TEACHER, STUDENT, PARENT, ACCOUNTANT)"}},
 	"POST /v1/schools/{school_id}/users/{user_id}/deactivate": {Tag: "Users", Summary: "Deactivate an account (signs it out everywhere)", Status: 204,

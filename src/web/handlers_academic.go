@@ -45,8 +45,13 @@ func handleListClasses(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		scope, err := visibleDivisions(r.Context(), a, ClaimsFromContext(r.Context()))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		page := util.ParsePagination(r)
-		classes, err := a.AcademicService.ListClasses(r.Context(), schoolID, page.Limit, page.Offset)
+		classes, err := a.AcademicService.ListClasses(r.Context(), schoolID, scope, page.Limit, page.Offset)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -228,6 +233,10 @@ func handleListClassSubjects(a *app.App) http.HandlerFunc {
 			return
 		}
 		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, mux.Vars(r)["class_id"])); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := requireClassVisible(r.Context(), a, mux.Vars(r)["class_id"]); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

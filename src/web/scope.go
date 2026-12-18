@@ -111,15 +111,18 @@ func requireTeachesExam(ctx context.Context, a *app.App, examID string) error {
 	return requireTeachesClass(ctx, a, classID)
 }
 
-// requireClassVisible lets STUDENT/PARENT callers read class-level data
-// (timetable, homework, exam schedule) only for their own / their child's
-// class. Staff and teachers pass.
+// requireClassVisible lets callers read division-level data (timetable,
+// homework, exam schedule, subjects) only for divisions they belong to:
+// students their own, parents their children's, teachers those they are
+// allocated to. Staff pass.
 func requireClassVisible(ctx context.Context, a *app.App, classID string) error {
 	claims := ClaimsFromContext(ctx)
 	if claims == nil {
 		return apperrors.ErrUnauthorized
 	}
 	switch claims.Role {
+	case model.RoleTeacher:
+		return requireTeachesClass(ctx, a, classID)
 	case model.RoleStudent:
 		mine, err := a.Tenant.ClassOfStudent(ctx, claims.UserID)
 		if err != nil || mine != classID {

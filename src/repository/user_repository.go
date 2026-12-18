@@ -81,6 +81,17 @@ func (r *UserRepository) SetActive(ctx context.Context, id string, active bool) 
 	return nil
 }
 
+// SchoolActive reports whether the school exists and is active. Platform
+// users (no school) are not checked by callers.
+func (r *UserRepository) SchoolActive(ctx context.Context, schoolID string) (bool, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&model.School{}).Where("id = ? AND is_active = ?", schoolID, true).Count(&n).Error
+	if err != nil {
+		return false, fmt.Errorf("UserRepository.SchoolActive: %w", err)
+	}
+	return n == 1, nil
+}
+
 // UpdateColumns updates the given columns (including zero values, which
 // Update/Updates with a struct would silently skip).
 func (r *UserRepository) UpdateColumns(ctx context.Context, id string, cols map[string]interface{}) error {

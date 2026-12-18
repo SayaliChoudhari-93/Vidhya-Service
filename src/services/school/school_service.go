@@ -121,6 +121,17 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// Activate reactivates a deactivated school.
+func (s *Service) Activate(ctx context.Context, id string) error {
+	if _, err := s.Get(ctx, id); err != nil {
+		return err
+	}
+	if err := s.schoolRepo.Activate(ctx, id); err != nil {
+		return fmt.Errorf("school.Activate: %w", err)
+	}
+	return nil
+}
+
 // SetPrincipal links a school to its principal user.
 func (s *Service) SetPrincipal(ctx context.Context, schoolID, principalUserID string) error {
 	school, err := s.Get(ctx, schoolID)
