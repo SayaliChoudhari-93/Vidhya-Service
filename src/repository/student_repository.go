@@ -64,7 +64,7 @@ func (r *StudentRepository) Delete(ctx context.Context, userID string) error {
 }
 
 // ListBySchool lists students for a school, optionally filtered by class.
-func (r *StudentRepository) ListBySchool(ctx context.Context, schoolID string, classID *string, limit, offset int) ([]model.StudentWithUser, error) {
+func (r *StudentRepository) ListBySchool(ctx context.Context, schoolID string, classID *string, scope DivisionScope, limit, offset int) ([]model.StudentWithUser, error) {
 	var out []model.StudentWithUser
 	q := r.db.WithContext(ctx).
 		Table("students s").
@@ -74,6 +74,7 @@ func (r *StudentRepository) ListBySchool(ctx context.Context, schoolID string, c
 	if classID != nil {
 		q = q.Where("s.class_id = ?", *classID)
 	}
+	q = scope.apply(q, "s.class_id")
 	if err := q.Order("u.first_name, u.last_name").Limit(limit).Offset(offset).Scan(&out).Error; err != nil {
 		return nil, fmt.Errorf("StudentRepository.ListBySchool: %w", err)
 	}

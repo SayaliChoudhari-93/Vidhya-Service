@@ -105,6 +105,6 @@ func TestUpdateAndDeleteAnnouncement(t *testing.T) {
 	require.Equal(t, "NOT_FOUND", code(svc.DeleteAnnouncement(ctx, "s2", id)))
 	require.NoError(t, svc.DeleteAnnouncement(ctx, "s1", id))
 	require.Equal(t, "NOT_FOUND", code(svc.DeleteAnnouncement(ctx, "s1", id)))
-	list, _ := svc.ListAnnouncements(ctx, "s1", nil, 50, 0)
+	list, _ := svc.ListAnnouncements(ctx, "s1", nil, repository.AllDivisions, 50, 0)
 	require.Empty(t, list)
 }

@@ -77,6 +77,25 @@ func handleListParentChildren(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if claims.Role == model.RoleTeacher {
+			// A teacher sees a parent only through children they teach.
+			mine := children[:0]
+			for _, c := range children {
+				ok, err := a.Tenant.TeacherTeachesStudent(r.Context(), claims.UserID, c.UserID)
+				if err != nil {
+					util.WriteError(w, r, err)
+					return
+				}
+				if ok {
+					mine = append(mine, c)
+				}
+			}
+			if len(mine) == 0 {
+				util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrForbidden, "teachers may only view parents of students they teach"))
+				return
+			}
+			children = mine
+		}
 		util.WriteOK(w, children)
 	}
 }

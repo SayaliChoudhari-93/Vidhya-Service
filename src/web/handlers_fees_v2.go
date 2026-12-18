@@ -409,7 +409,7 @@ func handleGetReceipt(a *app.App, asPDF bool) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		if err := CanAccessStudent(r.Context(), a.ParentRepo, ClaimsFromContext(r.Context()), p.StudentUserID); err != nil {
+		if err := CanAccessStudent(r.Context(), a, ClaimsFromContext(r.Context()), p.StudentUserID); err != nil {
 			// Do not reveal that the payment exists.
 			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrNotFound, "payment not found"))
 			return

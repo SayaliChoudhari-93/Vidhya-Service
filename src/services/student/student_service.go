@@ -155,8 +155,8 @@ func (s *Service) Get(ctx context.Context, userID string) (*model.StudentWithUse
 }
 
 // List lists students in a school, optionally filtered by class.
-func (s *Service) List(ctx context.Context, schoolID string, classID *string, limit, offset int) ([]model.StudentWithUser, error) {
-	students, err := s.studentRepo.ListBySchool(ctx, schoolID, classID, limit, offset)
+func (s *Service) List(ctx context.Context, schoolID string, classID *string, scope repository.DivisionScope, limit, offset int) ([]model.StudentWithUser, error) {
+	students, err := s.studentRepo.ListBySchool(ctx, schoolID, classID, scope, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("student.List: %w", err)
 	}

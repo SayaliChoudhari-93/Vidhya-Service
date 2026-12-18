@@ -47,12 +47,18 @@ func handleListStudents(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		var classID *string
-		if v := r.URL.Query().Get("classId"); v != "" {
-			classID = &v
+		scope, err := visibleDivisions(r.Context(), a, ClaimsFromContext(r.Context()))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		classID, err := divisionFilter(r, scope)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
 		}
 		page := util.ParsePagination(r)
-		students, err := a.StudentService.List(r.Context(), schoolID, classID, page.Limit, page.Offset)
+		students, err := a.StudentService.List(r.Context(), schoolID, classID, scope, page.Limit, page.Offset)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return

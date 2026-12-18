@@ -79,8 +79,8 @@ func (s *Service) GetClass(ctx context.Context, schoolID, id string) (*model.Cla
 }
 
 // ListClasses lists classes for a school.
-func (s *Service) ListClasses(ctx context.Context, schoolID string, limit, offset int) ([]model.Class, error) {
-	classes, err := s.repo.ListClassesBySchool(ctx, schoolID, limit, offset)
+func (s *Service) ListClasses(ctx context.Context, schoolID string, scope repository.DivisionScope, limit, offset int) ([]model.Class, error) {
+	classes, err := s.repo.ListClassesBySchool(ctx, schoolID, scope, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("academic.ListClasses: %w", err)
 	}

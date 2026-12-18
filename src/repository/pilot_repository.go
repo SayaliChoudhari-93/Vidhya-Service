@@ -190,11 +190,20 @@ func (r *PilotRepository) CreateAnnouncement(ctx context.Context, a *model.Annou
 	return nil
 }
 
-func (r *PilotRepository) ListAnnouncements(ctx context.Context, schoolID string, classID *string, limit, offset int) ([]model.Announcement, error) {
+// School-wide announcements (no class) are always included; division
+// announcements only for divisions in the scope.
+func (r *PilotRepository) ListAnnouncements(ctx context.Context, schoolID string, classID *string, scope DivisionScope, limit, offset int) ([]model.Announcement, error) {
 	var rows []model.Announcement
 	q := r.db.WithContext(ctx).Where("school_id = ?", schoolID)
 	if classID != nil {
 		q = q.Where("class_id = ? OR class_id IS NULL", *classID)
+	}
+	if !scope.All {
+		if len(scope.ClassIDs) == 0 {
+			q = q.Where("class_id IS NULL")
+		} else {
+			q = q.Where("class_id IS NULL OR class_id IN ?", scope.ClassIDs)
+		}
 	}
 	err := q.Order("published_at DESC").Limit(limit).Offset(offset).Find(&rows).Error
 	if err != nil {

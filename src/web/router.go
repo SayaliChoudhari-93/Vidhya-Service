@@ -143,6 +143,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}", handleGetSchool(a), http.MethodGet, allRoles...)
 	route("/v1/schools/{school_id}", handleUpdateSchool(a), http.MethodPut, model.RoleAdmin, model.RolePrincipal)
 	route("/v1/schools/{school_id}", handleDeleteSchool(a), http.MethodDelete, model.RoleAdmin)
+	route("/v1/schools/{school_id}/activate", handleActivateSchool(a), http.MethodPost, model.RoleAdmin)
 
 	// ------------------------------------------------------------- users ---
 	route("/v1/schools/{school_id}/users", handleListUsers(a), http.MethodGet, staff...)
