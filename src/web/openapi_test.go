@@ -168,7 +168,14 @@ var apiDocs = map[string]apiOp{
 	"DELETE /v1/schools/{school_id}/students/{student_id}": {Tag: "People", Summary: "Deactivate a student", Status: 204},
 
 	// ----------------------------------------------------------- academic
-	"POST /v1/schools/{school_id}/classes":                 {Tag: "Classes and subjects", Summary: "Create a class", Req: academic.CreateClassRequest{}, Resp: model.Class{}, Status: 201},
+	"POST /v1/schools/{school_id}/classes": {Tag: "Classes and subjects", Summary: "Create a class", Req: academic.CreateClassRequest{}, Resp: model.Class{}, Status: 201},
+	"POST /v1/schools/{school_id}/classes/divisions": {Tag: "Classes and subjects", Summary: "Create several divisions of one standard",
+		Desc: "Creates every listed division (e.g. 6-A to 6-J) in one transaction: if any section is duplicated or already exists, none is created. At most 30 divisions.",
+		Req:  academic.CreateDivisionsRequest{}, Resp: []model.Class{}, Status: 201},
+	"GET /v1/schools/{school_id}/grades": {Tag: "Classes and subjects", Summary: "List standards with their divisions",
+		Desc:  "Divisions are grouped under their standard, ordered by grade level then section. Each caller sees only the divisions their role allows: a teacher those they teach, a student their own, a parent their children's.",
+		Resp:  []academic.Grade{},
+		Query: []string{"academicYear:Only this academic year"}},
 	"GET /v1/schools/{school_id}/classes":                  {Tag: "Classes and subjects", Summary: "List classes", Resp: []model.Class{}, Paged: true},
 	"GET /v1/schools/{school_id}/classes/{class_id}":       {Tag: "Classes and subjects", Summary: "Get a class", Resp: model.Class{}},
 	"PUT /v1/schools/{school_id}/classes/{class_id}":       {Tag: "Classes and subjects", Summary: "Update a class", Req: academic.UpdateClassRequest{}, Resp: model.Class{}},
