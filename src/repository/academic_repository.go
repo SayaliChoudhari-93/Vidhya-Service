@@ -77,6 +77,25 @@ func (r *AcademicRepository) CreateClasses(ctx context.Context, classes []model.
 	return nil
 }
 
+// ClassUsage counts what still refers to a class division.
+type ClassUsage struct{ Students, Attendance, Exams, Homework int64 }
+
+// ClassUsage counts the students and records that deleting the class
+// would orphan or cascade away.
+func (r *AcademicRepository) ClassUsage(ctx context.Context, classID string) (ClassUsage, error) {
+	var u ClassUsage
+	db := r.db.WithContext(ctx)
+	for _, c := range []struct {
+		table string
+		n     *int64
+	}{{"students", &u.Students}, {"attendance", &u.Attendance}, {"exams", &u.Exams}, {"homework", &u.Homework}} {
+		if err := db.Table(c.table).Where("class_id = ?", classID).Count(c.n).Error; err != nil {
+			return u, fmt.Errorf("AcademicRepository.ClassUsage %s: %w", c.table, err)
+		}
+	}
+	return u, nil
+}
+
 // ExistsClass reports whether a class with the same name/section/academic
 // year already exists in the school, optionally excluding one ID (used when
 // checking on update, so a class doesn't collide with itself).

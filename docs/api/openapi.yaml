@@ -4684,7 +4684,10 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/classes/{class_id}:
     delete:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        409 while the division still has students, attendance, exams or homework: deleting it would erase that history. Move the students and keep the division.
       operationId: deleteSchoolsSchoolIdClassesClassId
       parameters:
         - in: path
@@ -4718,13 +4721,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
         "429":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
-      summary: Delete a class
+      summary: Delete a class division
       tags:
         - Classes and subjects
       x-roles:
