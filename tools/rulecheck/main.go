@@ -44,6 +44,8 @@ func (f Finding) String() string {
 // (rule SEC-01). Adding to it requires a security review.
 var publicRoutes = map[string]bool{
 	"/health":                         true,
+	"/livez":                          true,
+	"/readyz":                         true,
 	"/version":                        true,
 	"/v1/auth/login":                  true,
 	"/v1/auth/mfa/verify":             true,

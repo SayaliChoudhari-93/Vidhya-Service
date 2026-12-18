@@ -89,8 +89,10 @@ var apiDocs = map[string]apiOp{
 	// ------------------------------------------------------------ system
 	"GET /health":  {Tag: "System", Summary: "Liveness and database check", Resp: healthStatus{}, Desc: "503 with status DOWN when the database is unreachable."},
 	"GET /version": {Tag: "System", Summary: "Build version", Resp: versionInfo{}},
-	"GET /metrics": {Tag: "System", Summary: "In-process request and login counters (JSON)", Resp: map[string]interface{}{},
-		Desc: "Send `Authorization: Bearer <METRICS_TOKEN>` (scrapers) or an ADMIN access token."},
+	"GET /livez":   {Tag: "System", Summary: "Liveness probe", Resp: healthStatus{}, Desc: "200 while the process serves HTTP. Does not check the database."},
+	"GET /readyz":  {Tag: "System", Summary: "Readiness probe", Resp: healthStatus{}, Desc: "503 with status DOWN when the database does not answer within 2 seconds; the load balancer then stops sending traffic to this instance."},
+	"GET /metrics": {Tag: "System", Summary: "Request, latency, database pool and email outbox metrics", Resp: map[string]interface{}{},
+		Desc: "JSON counters by default. With `?format=prometheus` or `Accept: text/plain`, the Prometheus text format: request counts and latency histograms per route, in-flight requests, database pool use, email outbox backlog. Send `Authorization: Bearer <METRICS_TOKEN>` (scrapers) or an ADMIN access token."},
 
 	// -------------------------------------------------------------- auth
 	"POST /v1/auth/login": {Tag: "Auth", Summary: "Sign in with email and password", Req: auth.LoginRequest{}, Resp: auth.LoginResponse{},

@@ -107,6 +107,8 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// ---------------------------------------------------------- public ---
 	public("/health", handleHealth(a), http.MethodGet)
 	public("/version", http.HandlerFunc(handleVersion), http.MethodGet)
+	public("/livez", http.HandlerFunc(handleLivez), http.MethodGet)
+	public("/readyz", handleReadyz(a), http.MethodGet)
 	publicAuth("/v1/auth/login", handleLogin(a), http.MethodPost)
 	publicAuth("/v1/auth/mfa/verify", handleMFAVerify(a), http.MethodPost)
 	publicAuth("/v1/auth/refresh", handleRefresh(a), http.MethodPost)
@@ -115,7 +117,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// /metrics: METRICS_TOKEN bearer for scrapers, else ADMIN JWT.
 	api.Handle("/metrics", requireMetricsAccess(cfg.Security.MetricsToken,
-		Chain(handleMetrics(), authed, RequireRoles(adminOnly...)), handleMetrics())).Methods(http.MethodGet)
+		Chain(handleMetrics(a), authed, RequireRoles(adminOnly...)), handleMetrics(a))).Methods(http.MethodGet)
 
 	// -------------------------------------------------------------- me ---
 	route("/v1/auth/me", handleMe(a), http.MethodGet, allRoles...)

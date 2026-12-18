@@ -2517,12 +2517,33 @@ paths:
       summary: Liveness and database check
       tags:
         - System
+  /livez:
+    get:
+      description: 200 while the process serves HTTP. Does not check the database.
+      operationId: getLivez
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+          description: OK
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      security: []
+      summary: Liveness probe
+      tags:
+        - System
   /metrics:
     get:
       description: |-
         **Roles:** ADMIN.
 
-        Send `Authorization: Bearer <METRICS_TOKEN>` (scrapers) or an ADMIN access token.
+        JSON counters by default. With `?format=prometheus` or `Accept: text/plain`, the Prometheus text format: request counts and latency histograms per route, in-flight requests, database pool use, email outbox backlog. Send `Authorization: Bearer <METRICS_TOKEN>` (scrapers) or an ADMIN access token.
       operationId: getMetrics
       responses:
         "200":
@@ -2550,11 +2571,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
-      summary: In-process request and login counters (JSON)
+      summary: Request, latency, database pool and email outbox metrics
       tags:
         - System
       x-roles:
         - ADMIN
+  /readyz:
+    get:
+      description: 503 with status DOWN when the database does not answer within 2 seconds; the load balancer then stops sending traffic to this instance.
+      operationId: getReadyz
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+          description: OK
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      security: []
+      summary: Readiness probe
+      tags:
+        - System
   /v1/auth/login:
     post:
       description: 'If the user has two-factor sign-in, the response has `mfaRequired: true` and an `mfaToken` instead of an access token: send it to `/v1/auth/mfa/verify`. If 2FA is mandatory for the role and not set up yet, `mfaSetupRequired: true` and the access token works only for `/v1/auth/*` until enrolment. Strict rate limit; accounts lock after repeated failures.'
