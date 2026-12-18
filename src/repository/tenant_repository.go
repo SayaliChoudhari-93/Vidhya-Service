@@ -129,6 +129,18 @@ func (r *TenantRepository) TeacherTeachesStudent(ctx context.Context, teacherID,
 	return n > 0, nil
 }
 
+// StudentsInClass counts how many of the given students are currently in
+// the division.
+func (r *TenantRepository) StudentsInClass(ctx context.Context, classID string, studentIDs []string) (int64, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&model.Student{}).
+		Where("class_id = ? AND user_id IN ?", classID, studentIDs).Count(&n).Error
+	if err != nil {
+		return 0, fmt.Errorf("TenantRepository.StudentsInClass: %w", err)
+	}
+	return n, nil
+}
+
 // ClassOfAttendance returns the class ID of an attendance row.
 func (r *TenantRepository) ClassOfAttendance(ctx context.Context, attendanceID string) (string, error) {
 	var a model.Attendance

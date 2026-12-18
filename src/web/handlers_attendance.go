@@ -38,6 +38,10 @@ func handleMarkAttendance(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := requireStudentsInClass(r.Context(), a, req.ClassID, req.StudentID); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		record, err := a.AttendanceService.Mark(r.Context(), schoolID, claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -75,6 +79,14 @@ func handleMarkAttendanceBulk(a *app.App) http.HandlerFunc {
 			return
 		}
 		if err := requireTeachesClass(r.Context(), a, req.ClassID); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		ids := make([]string, 0, len(req.Entries))
+		for _, e := range req.Entries {
+			ids = append(ids, e.StudentID)
+		}
+		if err := requireStudentsInClass(r.Context(), a, req.ClassID, ids...); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

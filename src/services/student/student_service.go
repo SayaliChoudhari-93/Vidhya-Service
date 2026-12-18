@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/auth"
+	"vidhya-service/src/util"
 )
 
 // CreateRequest is the payload for POST /students - creates the login and
@@ -71,6 +73,27 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 	if req.AdmissionNumber == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "admissionNumber is required")
 	}
+	if err := util.CheckLengths(
+		util.Field{Name: "admissionNumber", Value: req.AdmissionNumber, Max: 50},
+		util.Field{Name: "rollNumber", Value: req.RollNumber, Max: 20},
+		util.Field{Name: "gender", Value: req.Gender, Max: 20},
+		util.Field{Name: "address", Value: req.Address, Max: 500},
+		util.Field{Name: "bloodGroup", Value: req.BloodGroup, Max: 10},
+	); err != nil {
+		return nil, err
+	}
+
+	var dob *time.Time
+	if req.DateOfBirth != nil && *req.DateOfBirth != "" {
+		parsed, parseErr := time.Parse("2006-01-02", *req.DateOfBirth)
+		if parseErr != nil {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be in YYYY-MM-DD format")
+		}
+		if parsed.After(time.Now()) || parsed.Year() < 1900 {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be a past date")
+		}
+		dob = &parsed
+	}
 
 	admissionExists, err := s.studentRepo.ExistsByAdmissionNumber(ctx, schoolID, req.AdmissionNumber)
 	if err != nil {
@@ -112,15 +135,6 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 	})
 	if err != nil {
 		return nil, err
-	}
-
-	var dob *time.Time
-	if req.DateOfBirth != nil && *req.DateOfBirth != "" {
-		parsed, parseErr := time.Parse("2006-01-02", *req.DateOfBirth)
-		if parseErr != nil {
-			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be in YYYY-MM-DD format")
-		}
-		dob = &parsed
 	}
 
 	studentRow := &model.Student{
@@ -165,6 +179,9 @@ func (s *Service) List(ctx context.Context, schoolID string, classID *string, sc
 
 // Update applies a partial update across the student and user rows.
 func (s *Service) Update(ctx context.Context, userID string, req UpdateRequest) (*model.StudentWithUser, error) {
+	if err := validateUpdate(req); err != nil {
+		return nil, err
+	}
 	existing, err := s.Get(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -248,4 +265,27 @@ func (s *Service) Delete(ctx context.Context, userID string) error {
 // pre-generate a student's user ID before other writes.
 func NewStudentID() string {
 	return uuid.NewString()
+}
+
+func validateUpdate(req UpdateRequest) error {
+	str := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	if req.FirstName != nil && strings.TrimSpace(*req.FirstName) == "" {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "firstName must not be empty")
+	}
+	if req.Phone != nil && !util.IsValidPhone(*req.Phone) {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "phone is not a valid phone number")
+	}
+	return util.CheckLengths(
+		util.Field{Name: "firstName", Value: str(req.FirstName), Max: 150},
+		util.Field{Name: "lastName", Value: str(req.LastName), Max: 150},
+		util.Field{Name: "rollNumber", Value: str(req.RollNumber), Max: 20},
+		util.Field{Name: "gender", Value: str(req.Gender), Max: 20},
+		util.Field{Name: "address", Value: str(req.Address), Max: 500},
+		util.Field{Name: "bloodGroup", Value: str(req.BloodGroup), Max: 10},
+	)
 }
