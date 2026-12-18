@@ -68,6 +68,8 @@ A rule may be waived only on a single line, with a reason, using
 | SQL-01 | SQL is parameterised (`?` placeholders). Never build SQL with `+` or `fmt.Sprintf`. | [auto] rulecheck |
 | DB-01 | Liquibase changelogs in `sql/changelogs/` are append-only. Never edit or delete an applied file; add `NNN-description.sql`. | [auto] rulecheck `-base` (CI) |
 | DB-02 | Multi-row writes that must succeed together run in one transaction (see `onboarding.Service`). | [review] |
+| DB-03 | Every changeset from `020` on has a `--rollback`. CI rolls them all back and re-applies them (`scripts/test-postgres.sh`). Changesets 001-019 predate the rule and are recovered by point-in-time restore ([runbook](../operations/database-changes.md)). | [auto] rulecheck + CI round trip |
+| DB-04 | A column that names another tenant-owned row also carries `school_id`, and a composite foreign key `(col, school_id)` points at the parent's `UNIQUE (id, school_id)` (changelog 021), so the database refuses cross-school links. | [review] + `TestDatabaseRefusesCrossSchoolLinks` |
 | API-01 | Request bodies are decoded with `util.DecodeJSON` (size-limited); list endpoints are paginated; bulk endpoints are capped and accept `Idempotency-Key`. | [review] |
 | API-02 | Every API change updates `apiDocs` in `src/web/openapi_test.go` and regenerates `docs/api/openapi.yaml` (`UPDATE_OPENAPI=1 go test ./src/web -run TestOpenAPIFileIsUpToDate`); add core flows to the Postman collection. | [auto] `TestOpenAPIDocumentsEveryRoute` + `TestOpenAPIFileIsUpToDate` |
 | NOTIF-01 | Emails are only sent through the transactional outbox (`notify.Outbox`), never inline from a request. | [review] |

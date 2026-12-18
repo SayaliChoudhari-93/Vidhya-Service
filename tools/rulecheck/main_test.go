@@ -83,6 +83,7 @@ func TestCurrentTreeIsClean(t *testing.T) {
 		c.checkGoFile(f)
 	}
 	c.checkHandlersScoping()
+	c.checkMigrationRollbacks()
 	for _, f := range c.findings {
 		t.Error(f)
 	}
@@ -117,5 +118,23 @@ func NewRouter() {
 	}
 	if sec01 != 0 || sec02 != 1 {
 		t.Errorf("want 0 SEC-01 and 1 SEC-02, got %d and %d: %v", sec01, sec02, c.findings)
+	}
+}
+
+func TestChangesetWithoutRollbackIsFlagged(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "sql/changelogs/019-old.sql", "--liquibase formatted sql\n--changeset v:019a\nCREATE TABLE a (id INT);\n")
+	write(t, root, "sql/changelogs/020-new.sql", `--liquibase formatted sql
+--changeset v:020a
+ALTER TABLE a ADD COLUMN b INT;
+--rollback ALTER TABLE a DROP COLUMN b;
+
+--changeset v:020b
+ALTER TABLE a ADD COLUMN c INT;
+`)
+	c := &checker{root: root, fset: token.NewFileSet(), lines: map[string][]string{}}
+	c.checkMigrationRollbacks()
+	if len(c.findings) != 1 || c.findings[0].Rule != "DB-03" || !strings.Contains(c.findings[0].Msg, "v:020b") {
+		t.Fatalf("want one DB-03 finding for v:020b, got %v", c.findings)
 	}
 }
