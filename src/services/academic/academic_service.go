@@ -157,6 +157,18 @@ func (s *Service) DeleteClass(ctx context.Context, schoolID, id string) error {
 	if _, err := s.GetClass(ctx, schoolID, id); err != nil {
 		return err
 	}
+	// Deleting a division cascades to its attendance, exams (and their
+	// marks) and homework. Refuse while any of that history, or any
+	// student, is still there: one mis-click must not erase a year of records.
+	use, err := s.repo.ClassUsage(ctx, id)
+	if err != nil {
+		return fmt.Errorf("academic.DeleteClass: %w", err)
+	}
+	if use.Students+use.Attendance+use.Exams+use.Homework > 0 {
+		return apperrors.WithMessage(apperrors.ErrConflict, fmt.Sprintf(
+			"this division still has %d students, %d attendance records, %d exams and %d homework items; move the students and keep the division for its history",
+			use.Students, use.Attendance, use.Exams, use.Homework))
+	}
 	if err := s.repo.DeleteClass(ctx, id); err != nil {
 		return fmt.Errorf("academic.DeleteClass: %w", err)
 	}

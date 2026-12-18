@@ -101,6 +101,10 @@ func handleUpdateClass(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if req.ClassTeacherID != nil {
+			// Who is class teacher decides who sees the division's children.
+			recordAudit(r, a, "ASSIGN_CLASS_TEACHER", "class", updated.ID)
+		}
 		util.WriteOK(w, updated)
 	}
 }
@@ -116,6 +120,7 @@ func handleDeleteClass(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "DELETE_CLASS", "class", mux.Vars(r)["class_id"])
 		util.WriteNoContent(w)
 	}
 }
@@ -217,6 +222,9 @@ func handleAssignSubjectToClass(a *app.App) http.HandlerFunc {
 			return
 		}
 		created, err := a.AcademicService.AssignSubjectToClass(r.Context(), classID, req)
+		if err == nil {
+			recordAudit(r, a, "ALLOCATE_SUBJECT_TEACHER", "class", classID)
+		}
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -265,6 +273,7 @@ func handleRemoveClassSubject(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "REMOVE_SUBJECT_TEACHER", "class", mux.Vars(r)["class_id"])
 		util.WriteNoContent(w)
 	}
 }
@@ -295,6 +304,9 @@ func handleCreateDivisions(a *app.App) http.HandlerFunc {
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
+		}
+		for _, c := range created {
+			recordAudit(r, a, "CREATE_DIVISION", "class", c.ID)
 		}
 		util.WriteCreated(w, created)
 	}

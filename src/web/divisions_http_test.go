@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"vidhya-service/src/model"
 )
 
 type gradeOut struct {
@@ -156,4 +158,52 @@ func TestCreateDivisionsIsAllOrNothing(t *testing.T) {
 			require.Len(t, g.Divisions, 1)
 		}
 	}
+}
+
+// Deleting a division would cascade away its attendance and exams, so it
+// is refused while it holds students or history; an empty one can go.
+func TestDivisionWithHistoryCannotBeDeleted(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedSchool("DEL")
+	base := "/v1/schools/" + w.SchoolID
+
+	r := e.req("DELETE", base+"/classes/"+w.Class1, w.PrincipalTok, nil)
+	require.Equal(t, 409, r.Code, r.Body.String())
+	require.Contains(t, r.Body.String(), "attendance records")
+	e.must(200, "GET", base+"/exams/"+w.Exam1, w.PrincipalTok, nil)
+	e.must(200, "GET", base+"/classes/"+w.Class1+"/attendance?date=2026-07-01", w.PrincipalTok, nil)
+
+	empty := e.createDivisions(w, "3", []map[string]interface{}{{"section": "Z"}})
+	e.must(204, "DELETE", base+"/classes/"+empty["Z"], w.PrincipalTok, nil)
+	require.Equal(t, 404, e.req("GET", base+"/classes/"+empty["Z"], w.PrincipalTok, nil).Code)
+}
+
+// Giving a teacher a division gives them its children's data, so every
+// allocation change is audited.
+func TestDivisionAllocationChangesAreAudited(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedSchool("AUD")
+	base := "/v1/schools/" + w.SchoolID
+	audited := func(action, classID string) {
+		t.Helper()
+		require.Positive(t, e.count(&model.AuditLog{}, "action = ? AND entity_id = ?", action, classID), action)
+	}
+
+	c := e.createDivisions(w, "7", []map[string]interface{}{{"section": "A"}})
+	audited("CREATE_DIVISION", c["A"])
+
+	e.must(200, "PUT", base+"/classes/"+c["A"], w.PrincipalTok, map[string]string{"classTeacherId": w.Teacher2})
+	audited("ASSIGN_CLASS_TEACHER", c["A"])
+
+	var cs struct {
+		ID string `json:"id"`
+	}
+	e.must(201, "POST", base+"/classes/"+c["A"]+"/subjects", w.PrincipalTok, map[string]string{
+		"subjectId": w.Maths, "teacherId": w.Teacher1}).json(&cs)
+	audited("ALLOCATE_SUBJECT_TEACHER", c["A"])
+	e.must(204, "DELETE", base+"/classes/"+c["A"]+"/subjects/"+cs.ID, w.PrincipalTok, nil)
+	audited("REMOVE_SUBJECT_TEACHER", c["A"])
+
+	e.must(204, "DELETE", base+"/classes/"+c["A"], w.PrincipalTok, nil)
+	audited("DELETE_CLASS", c["A"])
 }

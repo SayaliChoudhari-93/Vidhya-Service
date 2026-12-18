@@ -41,7 +41,7 @@ apply tenant and row-level checks.
 |------|--------|
 | **ADMIN** | Everything, for every school (see §3) |
 | **PRINCIPAL** | Everything inside their own school: classes, subjects, teachers, students, parents, fees, attendance, exams, calendar, announcements, compliance, analytics, audit, and user administration for teachers, students and parents. Cannot create schools or principals, or manage admins, principals or their own account. |
-| **TEACHER** | Lists for their school. Marks attendance, creates exams, records marks and sets homework **only for classes they teach** (as class teacher or subject teacher). |
+| **TEACHER** | Sees and changes data **only of the class divisions they are allocated to** (class teacher, or teacher of a subject there): students and their records, attendance, exams and marks, homework, timetable, announcements. Lists (students, classes, grades, announcements) are filtered to those divisions; other students and divisions return 403. |
 | **STUDENT** | Their own profile, attendance, marks, report card, fees and consents. Timetable, homework and exams of their own class. Announcements. Can file leave for themselves. |
 | **PARENT** | The same as a student, but for each **linked child**. Can file leave for a linked child. |
 
@@ -166,6 +166,23 @@ grading bands. Tests: `src/web/onboarding_test.go`.
   The PR template and CODEOWNERS complete the process.
 - **To make it binding:** in GitHub, go to Settings → Branches → protect
   `main` and require the `ci / verify` check and one review (code owners).
+
+## 11. Divisions and data separation (December 2026)
+
+A class row is one division (2-A, 2-B, 2-C are three rows). Before this
+change, divisions existed as rows but a teacher could read every student
+of the school. Now:
+
+- every role's access is computed per division (`visibleDivisions`) and
+  applied to every list and every record (rules RBAC-02, RBAC-03);
+- attendance and marks must name students in that division;
+- the database refuses rows that link two schools (changelog 021);
+- a deactivated school is locked out at once: sign-in, refresh and every
+  token already issued.
+
+Tested by `division_isolation_http_test.go` (35 teacher routes against
+another division), `divisions_http_test.go` (2-B class teacher plus 4-C
+subject teacher sees only those) and `TestDatabaseRefusesCrossSchoolLinks`.
 
 ## Remaining recommendations (not yet done)
 

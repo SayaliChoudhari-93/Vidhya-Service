@@ -557,6 +557,32 @@ Rules: [`docs/engineering/RULES.md`](docs/engineering/RULES.md) ·
 Security model: [`docs/architecture/security-review.md`](docs/architecture/security-review.md) ·
 Errors: [`docs/api/error-catalog.md`](docs/api/error-catalog.md).
 
+### Classes and divisions
+
+A **class row is one division** of a standard: name `2`, section `B` is 2-B.
+A standard may have any number of divisions (up to 30), and each division
+has its own students, class teacher, subjects, timetable, attendance and
+exams.
+
+- `POST /v1/schools/{id}/classes/divisions` creates every division of a
+  standard in one go (`{"name":"6","academicYear":"2026-27","divisions":[{"section":"A","classTeacherId":"..."}, ...]}`);
+  all or nothing.
+- `GET /v1/schools/{id}/grades` lists standards with their divisions,
+  ordered by grade level (Nursery, LKG, UKG, 1 … 12) then section.
+- **Who sees what**: principal, admin and accountant see all divisions. A
+  teacher sees only the divisions where they are the class teacher or teach
+  a subject. A student sees their own division, a parent their children's.
+  This applies to every list and every record, not only to `/grades`.
+
+### Health and metrics
+
+- `GET /livez`: the process is up (no database check).
+- `GET /readyz`: the database answers within 2 s; 503 otherwise.
+- `GET /health`: kept for existing monitors (same as `/readyz`).
+- `GET /metrics?format=prometheus`: per-route request counts and latency
+  histograms, database pool, email outbox backlog (needs `METRICS_TOKEN`
+  or an ADMIN token).
+
 ## 6. Configuration reference
 
 All configuration is via environment variables (see `.env.example` for the
@@ -620,6 +646,10 @@ same tests on the real thing:
    sizes, types and unique indexes behave as in production.
 3. Extra tests check that every Go model field has a column and that every
    changeset was applied (`src/testutil/schema_test.go`).
+4. Before the tests, every changeset from 020 on is rolled back and applied
+   again, which proves each `--rollback` works (rule DB-03).
+5. A backup of the migrated database is dumped, restored into a scratch
+   database and compared table by table (`scripts/backup-verify.sh`).
 
 CI runs this on every push. To use a database you already have, give
 `PG_URL=postgres://user@host:5432/empty_db scripts/test-postgres.sh`.
