@@ -73,6 +73,7 @@ func main() {
 	}
 	c.checkHandlersScoping()
 	c.checkSecrets()
+	c.checkMigrationRollbacks()
 	if *base != "" {
 		c.checkMigrationsImmutable(*base)
 	}
@@ -452,5 +453,39 @@ func (c *checker) checkMigrationsImmutable(base string) {
 		if strings.HasPrefix(st, "M") || strings.HasPrefix(st, "D") || strings.HasPrefix(st, "R") {
 			c.report("DB-01", filepath.Join(c.root, fields[1]), 1, "existing changelog %s was %s; changelogs are append-only - add a new numbered file", fields[1], map[byte]string{'M': "modified", 'D': "deleted", 'R': "renamed"}[st[0]])
 		}
+	}
+}
+
+// ---------------------------------------------------------------- DB-03 --
+// Every changeset from 020 on carries a --rollback, so a bad release can be
+// undone with "liquibase rollback-count". 001-019 predate the rule and,
+// being immutable (DB-01), are restored from a point-in-time backup instead.
+
+// firstChangelogNeedingRollback is the first numbered file DB-03 covers.
+const firstChangelogNeedingRollback = 20
+
+func (c *checker) checkMigrationRollbacks() {
+	files, _ := filepath.Glob(filepath.Join(c.root, "sql/changelogs/*.sql"))
+	for _, f := range files {
+		var num int
+		if _, err := fmt.Sscanf(filepath.Base(f), "%d-", &num); err != nil || num < firstChangelogNeedingRollback {
+			continue
+		}
+		name, start, hasRollback := "", 0, false
+		flush := func() {
+			if name != "" && !hasRollback {
+				c.report("DB-03", f, start, "changeset %s has no --rollback; every changeset from %03d on must be reversible", name, firstChangelogNeedingRollback)
+			}
+		}
+		for i, l := range c.fileLines(f) {
+			t := strings.TrimSpace(l)
+			if rest, ok := strings.CutPrefix(t, "--changeset "); ok {
+				flush()
+				name, start, hasRollback = strings.Fields(rest)[0], i+1, false
+			} else if strings.HasPrefix(t, "--rollback ") {
+				hasRollback = true
+			}
+		}
+		flush()
 	}
 }

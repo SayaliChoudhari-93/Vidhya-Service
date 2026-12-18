@@ -52,17 +52,31 @@ hostport="${hostpart%%/*}"
 db="${hostpart#*/}"
 db="${db%%\?*}"
 
+liquibase() {
+  docker run --rm --network host \
+    -v "$PWD/sql:/liquibase/changelog:ro" \
+    -e LIQUIBASE_ANALYTICS_ENABLED=false \
+    "$LIQUIBASE_IMAGE" \
+    --show-banner=false \
+    --search-path=/liquibase/changelog \
+    --changelog-file=dbchangelog.xml \
+    --url="jdbc:postgresql://${hostport}/${db}" \
+    "${auth[@]}" \
+    "$@"
+}
+
 echo "Applying sql/changelogs to $db with Liquibase..."
-docker run --rm --network host \
-  -v "$PWD/sql:/liquibase/changelog:ro" \
-  -e LIQUIBASE_ANALYTICS_ENABLED=false \
-  "$LIQUIBASE_IMAGE" \
-  --show-banner=false \
-  --search-path=/liquibase/changelog \
-  --changelog-file=dbchangelog.xml \
-  --url="jdbc:postgresql://${hostport}/${db}" \
-  "${auth[@]}" \
-  update
+liquibase update
+
+# Rollback round trip (rule DB-03): undo every changeset from 020 on, then
+# apply them again. A rollback that fails, or leaves something behind that
+# the re-apply trips over, fails the run here instead of during an incident.
+reversible=$(cat sql/changelogs/0[2-9][0-9]-*.sql sql/changelogs/[1-9][0-9][0-9]-*.sql 2>/dev/null | grep -c '^--changeset ' || true)
+if [ "$reversible" -gt 0 ]; then
+  echo "Rolling back the last $reversible changesets and re-applying them..."
+  liquibase rollback-count --count="$reversible"
+  liquibase update
+fi
 
 if [ "$#" -eq 0 ]; then set -- -race -count=1 ./...; fi
 echo "go test $* (on Postgres)"
