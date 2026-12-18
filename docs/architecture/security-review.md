@@ -129,8 +129,17 @@ grading bands. Tests: `src/web/onboarding_test.go`.
   Until a user enrols, their token works only for the `/v1/auth/*`
   enrolment endpoints. Students and parents can opt in, and can be added to
   the list.
+- **A code works only once.** The last accepted time step is stored per
+  user and claimed in a single SQL update, so a code (or an older one) cannot
+  be replayed, even by two requests racing each other.
+- **Recovery codes.** Enabling 2FA returns 10 one-time backup codes
+  (80 bits each, stored only as SHA-256 hashes). Each signs in once in place
+  of the authenticator code; using one sends an email with the number left.
+  `POST /v1/auth/mfa/recovery-codes` (password + current code, strict rate
+  limit) replaces them. Wrong recovery codes count towards account lockout.
 - Turning 2FA on or off sends an email. An admin or principal can reset a
-  lost device, which also revokes that user's sessions.
+  lost device, which also revokes that user's sessions and deletes the
+  recovery codes.
 
 ## 8. Test coverage
 

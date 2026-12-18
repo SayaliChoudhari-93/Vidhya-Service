@@ -25,6 +25,20 @@ var staffTeachersAndParents = []model.Role{model.RoleAdmin, model.RolePrincipal,
 // anyRole includes every role for read endpoints with handler-level narrowing.
 var anyRole = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleStudent, model.RoleParent}
 
+// allRoles is anyRole plus ACCOUNTANT: sign-in, profile and school-wide
+// notices that every signed-in user of a school may use.
+var allRoles = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleStudent, model.RoleParent, model.RoleAccountant}
+
+// staffTeachersAndAccountant may read class and student lists.
+var staffTeachersAndAccountant = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleAccountant}
+
+// staffAndAccountant may collect fees and read fee reports.
+var staffAndAccountant = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleAccountant}
+
+// feeReaders may read a student's fees, payments and receipts; the handler
+// narrows students and parents to their own records.
+var feeReaders = allRoles
+
 // adminOnly is the platform administrator role.
 var adminOnly = []model.Role{model.RoleAdmin}
 
@@ -73,13 +87,21 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	}
 
 	authed := AuthMiddleware(a.JWTIssuer, a.UserRepo)
+	// gate refuses routes of a module the caller's school has switched off.
+	gate := ModuleGate(a.SettingsService)
 
 	route := func(path string, handler http.Handler, method string, roles ...model.Role) {
-		api.Handle(path, Chain(handler, authed, RequireRoles(roles...))).Methods(method)
+		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), gate)).Methods(method)
+	}
+
+	// authRoute is route() behind the stricter auth limiter, for signed-in
+	// endpoints that check a password or code (guessing surfaces).
+	authRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
+		api.Handle(path, Chain(handler, authLimiter, authed, RequireRoles(roles...))).Methods(method)
 	}
 
 	bulkRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
-		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
+		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
 
 	// ---------------------------------------------------------- public ---
@@ -96,21 +118,29 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 		Chain(handleMetrics(), authed, RequireRoles(adminOnly...)), handleMetrics())).Methods(http.MethodGet)
 
 	// -------------------------------------------------------------- me ---
-	route("/v1/auth/me", handleMe(a), http.MethodGet, anyRole...)
-	route("/v1/auth/password/change", handleChangePassword(a), http.MethodPost, anyRole...)
-	route("/v1/auth/logout", handleLogout(a), http.MethodPost, anyRole...)
-	route("/v1/auth/mfa/status", handleMFAStatus(a), http.MethodGet, anyRole...)
-	route("/v1/auth/mfa/setup", handleMFASetup(a), http.MethodPost, anyRole...)
-	route("/v1/auth/mfa/enable", handleMFAEnable(a), http.MethodPost, anyRole...)
-	route("/v1/auth/mfa/disable", handleMFADisable(a), http.MethodPost, anyRole...)
+	route("/v1/auth/me", handleMe(a), http.MethodGet, allRoles...)
+	route("/v1/auth/password/change", handleChangePassword(a), http.MethodPost, allRoles...)
+	route("/v1/auth/logout", handleLogout(a), http.MethodPost, allRoles...)
+	route("/v1/auth/mfa/status", handleMFAStatus(a), http.MethodGet, allRoles...)
+	route("/v1/auth/mfa/setup", handleMFASetup(a), http.MethodPost, allRoles...)
+	route("/v1/auth/mfa/enable", handleMFAEnable(a), http.MethodPost, allRoles...)
+	route("/v1/auth/mfa/disable", handleMFADisable(a), http.MethodPost, allRoles...)
+	authRoute("/v1/auth/mfa/recovery-codes", handleMFARecoveryCodes(a), http.MethodPost, allRoles...)
+
+	// ---------------------------------------------- my school (signed-in user) ---
+	route("/v1/schools/{school_id}/me/classes", handleMyClasses(a), http.MethodGet, model.RoleAdmin, model.RoleTeacher)
+	route("/v1/schools/{school_id}/me/timetable", handleMyTimetable(a), http.MethodGet, model.RoleAdmin, model.RoleTeacher)
+	route("/v1/schools/{school_id}/me/children", handleMyChildren(a), http.MethodGet, model.RoleAdmin, model.RoleParent)
+	route("/v1/schools/{school_id}/me/leave-requests", handleMyLeave(a), http.MethodGet, allRoles...)
 
 	// ------------------------------------------------------- onboarding ---
 	bulkRoute("/v1/onboarding/schools", handleOnboardSchool(a), http.MethodPost, adminOnly...)
+	route("/v1/platform/health", handlePlatformHealth(a), http.MethodGet, adminOnly...)
 
 	// ---------------------------------------------------------- schools ---
 	route("/v1/schools", handleCreateSchool(a), http.MethodPost, model.RoleAdmin)
 	route("/v1/schools", handleListSchools(a), http.MethodGet, model.RoleAdmin)
-	route("/v1/schools/{school_id}", handleGetSchool(a), http.MethodGet, anyRole...)
+	route("/v1/schools/{school_id}", handleGetSchool(a), http.MethodGet, allRoles...)
 	route("/v1/schools/{school_id}", handleUpdateSchool(a), http.MethodPut, model.RoleAdmin, model.RolePrincipal)
 	route("/v1/schools/{school_id}", handleDeleteSchool(a), http.MethodDelete, model.RoleAdmin)
 
@@ -125,15 +155,17 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// -------------------------------------------------------- principals ---
 	route("/v1/schools/{school_id}/principals", handleCreatePrincipal(a), http.MethodPost, model.RoleAdmin)
+	route("/v1/schools/{school_id}/accountants", handleCreateAccountant(a), http.MethodPost, staff...)
 
 	// ----------------------------------------------------------- parents ---
 	route("/v1/schools/{school_id}/parents", handleCreateParent(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children", handleListParentChildren(a), http.MethodGet, staffTeachersAndParents...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleLinkParentChild(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleUnlinkParentChild(a), http.MethodDelete, staff...)
 
 	// ----------------------------------------------------------- classes ---
 	route("/v1/schools/{school_id}/classes", handleCreateClass(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/classes", handleListClasses(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/classes", handleListClasses(a), http.MethodGet, staffTeachersAndAccountant...)
 	route("/v1/schools/{school_id}/classes/{class_id}", handleGetClass(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/classes/{class_id}", handleUpdateClass(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/classes/{class_id}", handleDeleteClass(a), http.MethodDelete, staff...)
@@ -153,13 +185,15 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/teachers", handleCreateTeacher(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/teachers", handleListTeachers(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleGetTeacher(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleUpdateTeacher(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleDeleteTeacher(a), http.MethodDelete, staff...)
 
 	// ---------------------------------------------------------- students ---
 	route("/v1/schools/{school_id}/students", handleCreateStudent(a), http.MethodPost, staff...)
 	bulkRoute("/v1/schools/{school_id}/students/bulk-import", handleBulkImportStudents(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/students", handleListStudents(a), http.MethodGet, staffAndTeachers...)
-	route("/v1/schools/{school_id}/students/{student_id}", handleGetStudent(a), http.MethodGet, anyRole...)
+	route("/v1/schools/{school_id}/students/search", handleSearchStudents(a), http.MethodGet, staffTeachersAndAccountant...)
+	route("/v1/schools/{school_id}/students", handleListStudents(a), http.MethodGet, staffTeachersAndAccountant...)
+	route("/v1/schools/{school_id}/students/{student_id}", handleGetStudent(a), http.MethodGet, allRoles...)
 	route("/v1/schools/{school_id}/students/{student_id}", handleUpdateStudent(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}", handleDeleteStudent(a), http.MethodDelete, staff...)
 
@@ -177,9 +211,15 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/classes/{class_id}/exams", handleListClassExams(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/exams/{exam_id}", handleGetExam(a), http.MethodGet, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}", handleDeleteExam(a), http.MethodDelete, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams/{exam_id}", handleUpdateExam(a), http.MethodPut, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}/results", handleRecordExamResult(a), http.MethodPost, staffAndTeachers...)
 	bulkRoute("/v1/schools/{school_id}/exams/{exam_id}/results/bulk", handleRecordExamResultsBulk(a), http.MethodPost, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}/results", handleListExamResults(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}", handleUpdateExamResult(a), http.MethodPut, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}", handleDeleteExamResult(a), http.MethodDelete, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams/{exam_id}/publish", handlePublishExam(a, true), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/exams/{exam_id}/unpublish", handlePublishExam(a, false), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/students/{student_id}/remarks", handleSaveRemark(a), http.MethodPut, staffAndTeachers...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet", handleGetMarksheet(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet/report", handleGetMarksheetReport(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet/pdf", handleGetMarksheetPDF(a), http.MethodGet, anyRole...)
@@ -187,33 +227,69 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// ---------------------------------------------------------- calendar ---
 	route("/v1/schools/{school_id}/academic-years", handleCreateAcademicYear(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/academic-years", handleListAcademicYears(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/academic-years", handleListAcademicYears(a), http.MethodGet, staffTeachersAndAccountant...)
 	route("/v1/schools/{school_id}/academic-years/{year_id}/terms", handleCreateTerm(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/academic-years/{year_id}/terms", handleListTerms(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/academic-years/{year_id}/terms/{term_id}", handleUpdateTerm(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/academic-years/{year_id}/terms/{term_id}", handleDeleteTerm(a), http.MethodDelete, staff...)
 	route("/v1/schools/{school_id}/holidays", handleCreateHoliday(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/holidays", handleListHolidays(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/holidays/{holiday_id}", handleUpdateHoliday(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/holidays/{holiday_id}", handleDeleteHoliday(a), http.MethodDelete, staff...)
 
 	// -------------------------------------------------------- operations ---
 	route("/v1/schools/{school_id}/timetable", handleUpsertTimetable(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/classes/{class_id}/timetable", handleListTimetable(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/homework", handleCreateHomework(a), http.MethodPost, staffAndTeachers...)
 	route("/v1/schools/{school_id}/classes/{class_id}/homework", handleListHomework(a), http.MethodGet, anyRole...)
+	route("/v1/schools/{school_id}/homework/{homework_id}", handleUpdateHomework(a), http.MethodPut, staffAndTeachers...)
+	route("/v1/schools/{school_id}/homework/{homework_id}", handleDeleteHomework(a), http.MethodDelete, staffAndTeachers...)
 	route("/v1/schools/{school_id}/leave-requests", handleSubmitLeave(a), http.MethodPost, anyRole...)
 	route("/v1/schools/{school_id}/leave-requests", handleListLeave(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/leave-requests/{leave_id}/review", handleReviewLeave(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/announcements", handlePublishAnnouncement(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/announcements", handleListAnnouncements(a), http.MethodGet, anyRole...)
+	route("/v1/schools/{school_id}/announcements", handleListAnnouncements(a), http.MethodGet, allRoles...)
+	route("/v1/schools/{school_id}/announcements/{announcement_id}", handleUpdateAnnouncement(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/announcements/{announcement_id}", handleDeleteAnnouncement(a), http.MethodDelete, staff...)
 	route("/v1/schools/{school_id}/teacher-attendance", handleMarkTeacherAttendance(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/teacher-attendance", handleListTeacherAttendance(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/promotions", handleRecordPromotion(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/promotions", handleListPromotions(a), http.MethodGet, staff...)
+	bulkRoute("/v1/schools/{school_id}/promotions/bulk", handlePromoteClass(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/settings", handleGetSettings(a), http.MethodGet, allRoles...)
+	route("/v1/schools/{school_id}/settings", handleUpdateSettings(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/alerts", handleSchoolAlerts(a), http.MethodGet, staff...)
 
 	// -------------------------------------------------------------- fees ---
 	route("/v1/schools/{school_id}/fee-items", handleCreateFeeItem(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/fee-items", handleListFeeItems(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/fee-items", handleListFeeItems(a), http.MethodGet, staffAndAccountant...)
+	route("/v1/schools/{school_id}/fee-items/{fee_item_id}", handleUpdateFeeItem(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/fee-items/{fee_item_id}", handleDeleteFeeItem(a), http.MethodDelete, staff...)
 	route("/v1/schools/{school_id}/student-fees", handleAssignStudentFee(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/students/{student_id}/fees", handleListStudentFees(a), http.MethodGet, anyRole...)
-	route("/v1/schools/{school_id}/student-fees/{student_fee_id}/payments", handleRecordFeePayment(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/students/{student_id}/fees", handleListStudentFees(a), http.MethodGet, feeReaders...)
+	route("/v1/schools/{school_id}/student-fees/{student_fee_id}/payments", handleRecordFeePayment(a), http.MethodPost, staffAndAccountant...)
+
+	route("/v1/schools/{school_id}/fee-policy", handleGetFeePolicy(a), http.MethodGet, staffAndAccountant...)
+	route("/v1/schools/{school_id}/fee-policy", handlePutFeePolicy(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/fee-plans", handleCreateFeePlan(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/fee-plans", handleListFeePlans(a), http.MethodGet, staffAndAccountant...)
+	route("/v1/schools/{school_id}/fee-plans/{fee_plan_id}", handleDeleteFeePlan(a), http.MethodDelete, staff...)
+	bulkRoute("/v1/schools/{school_id}/fee-plans/{fee_plan_id}/generate", handleGenerateFeePlan(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/concession-types", handleCreateConcessionType(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/concession-types", handleListConcessionTypes(a), http.MethodGet, staffAndAccountant...)
+	route("/v1/schools/{school_id}/concession-types/{concession_type_id}", handleDeleteConcessionType(a), http.MethodDelete, staff...)
+	route("/v1/schools/{school_id}/students/{student_id}/concessions", handleGrantConcession(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/students/{student_id}/concessions", handleListStudentConcessions(a), http.MethodGet, staffAndAccountant...)
+	route("/v1/schools/{school_id}/students/{student_id}/concessions/{concession_id}", handleRevokeConcession(a), http.MethodDelete, staff...)
+	bulkRoute("/v1/schools/{school_id}/students/{student_id}/payments", handleCollectPayment(a), http.MethodPost, staffAndAccountant...)
+	route("/v1/schools/{school_id}/students/{student_id}/payments", handleListStudentPayments(a), http.MethodGet, feeReaders...)
+	route("/v1/schools/{school_id}/payments", handleDayBook(a), http.MethodGet, staffAndAccountant...)
+	route("/v1/schools/{school_id}/payments/{payment_id}/receipt", handleGetReceipt(a, false), http.MethodGet, feeReaders...)
+	route("/v1/schools/{school_id}/payments/{payment_id}/receipt.pdf", handleGetReceipt(a, true), http.MethodGet, feeReaders...)
+	route("/v1/schools/{school_id}/payments/{payment_id}/reverse", handleReversePayment(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/student-fees/{student_fee_id}/waive", handleWaiveFee(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/fees/late-fees/apply", handleApplyLateFees(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/fees/outstanding", handleOutstanding(a), http.MethodGet, staffAndAccountant...)
 
 	// --------------------------------------------------------- compliance ---
 	route("/v1/schools/{school_id}/consents", handleRecordConsent(a), http.MethodPost, staff...)

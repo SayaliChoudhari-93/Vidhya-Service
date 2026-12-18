@@ -7,7 +7,17 @@ Import these files into Postman to test the API without writing curl commands.
 | File | Purpose |
 |------|---------|
 | `vidhya-service-local.postman_environment.json` | Local variables (`baseUrl`, tokens, IDs) |
-| `vidhya-service.postman_collection.json` | All 45 API requests in folders |
+| `vidhya-service.postman_collection.json` | 45 core requests in folders, with scripts that save tokens and IDs |
+
+For **every** endpoint (123 operations), import `docs/api/openapi.yaml`
+instead: Postman → **Import** → select the file → it builds a collection
+from the spec, which is generated from the code and always up to date.
+
+**Two-factor sign-in:** ADMIN, PRINCIPAL and TEACHER must use 2FA by default,
+so **Login (admin)** returns `mfaSetupRequired` and a token that only works
+for `/v1/auth/*`. For local testing, run the service with
+`APP_MFA_REQUIRED_ROLES=none` (local only), or enrol with
+`/v1/auth/mfa/setup` and `/v1/auth/mfa/enable` first (see the main README, 3.2).
 
 ## Import steps
 

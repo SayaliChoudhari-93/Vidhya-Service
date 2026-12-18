@@ -174,6 +174,24 @@ func handleMFADisable(a *app.App) http.HandlerFunc {
 	}
 }
 
+// handleMFARecoveryCodes replaces the caller's recovery codes (password and
+// a current authenticator code required). The new codes are shown once.
+func handleMFARecoveryCodes(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req auth.MFARecoveryCodesRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		resp, err := a.AuthService.RegenerateRecoveryCodes(r.Context(), ClaimsFromContext(r.Context()).UserID, req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, resp)
+	}
+}
+
 func handleMe(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims := ClaimsFromContext(r.Context())

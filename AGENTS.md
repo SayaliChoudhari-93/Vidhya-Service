@@ -28,5 +28,6 @@ One deployment serves many schools. Most of the data belongs to children.
 - Register routes with `route()`/`bulkRoute()` and an explicit role list. Update `expectedRBAC` if roles change.
 - In `/v1/schools/{school_id}` handlers, call `resolveSchoolID(r)` and prove that every ID belongs to the school (`own(...)`).
 - Add tests for the happy path, the wrong role and access from another school.
-- Run `make check` (gofmt, vet, `tools/rulecheck`, tests) before pushing. CI runs the same checks plus govulncheck.
+- Run `make check` (gofmt, vet, `tools/rulecheck`, tests) before pushing. CI runs the same checks plus govulncheck, and the tests again on Postgres migrated by Liquibase (`make test-postgres`).
+- New or changed route: add it to `apiDocs` in `src/web/openapi_test.go` and regenerate `docs/api/openapi.yaml`.
 - Never commit secrets. Never log passwords, tokens or OTPs. Never edit an existing changelog.

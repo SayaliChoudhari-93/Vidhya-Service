@@ -55,3 +55,15 @@ func (r *ParentRepository) ListChildren(ctx context.Context, parentUserID, schoo
 	}
 	return out, nil
 }
+
+// DeleteLink removes a parent-student link within a school and reports
+// whether a link existed.
+func (r *ParentRepository) DeleteLink(ctx context.Context, schoolID, parentUserID, studentUserID string) (bool, error) {
+	res := r.db.WithContext(ctx).
+		Where("school_id = ? AND parent_user_id = ? AND student_user_id = ?", schoolID, parentUserID, studentUserID).
+		Delete(&model.ParentStudent{})
+	if res.Error != nil {
+		return false, fmt.Errorf("ParentRepository.DeleteLink: %w", res.Error)
+	}
+	return res.RowsAffected > 0, nil
+}

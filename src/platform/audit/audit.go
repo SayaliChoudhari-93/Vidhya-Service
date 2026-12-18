@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"vidhya-service/src/logger"
 	"vidhya-service/src/model"
 )
 
@@ -40,7 +41,13 @@ func (r *Recorder) Record(ctx context.Context, schoolID, actorID, action, entity
 	if actorID != "" {
 		row.ActorID = &actorID
 	}
-	return r.db.WithContext(ctx).Create(row).Error
+	if err := r.db.WithContext(ctx).Create(row).Error; err != nil {
+		// Callers treat auditing as best effort; a lost entry must still be
+		// visible in the logs. Only the action and entity type are logged.
+		logger.Log.Error(requestID, "AUDIT_WRITE_FAILED", "audit %s on %s not recorded: %s", action, entityType, err)
+		return err
+	}
+	return nil
 }
 
 // List returns recent audit entries for a school.

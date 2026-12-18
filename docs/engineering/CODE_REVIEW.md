@@ -39,7 +39,8 @@ security (see `.github/CODEOWNERS`).
 
 ### Behaviour
 - [ ] Tests: happy path, wrong role, cross-school, and the bug's regression test (TEST-01, TEST-02).
-- [ ] OpenAPI + Postman updated for API changes (API-02).
+- [ ] OpenAPI regenerated for API changes; Postman updated for core flows (API-02).
+- [ ] Schema changes are a new changelog file, and `make test-postgres` passes (DB-01).
 - [ ] New config has a safe default and, if security-relevant, a production check in `config.validate()` (SEC-09).
 - [ ] Emails go through the outbox (NOTIF-01).
 - [ ] Backwards compatible for existing mobile/web clients, or versioned.

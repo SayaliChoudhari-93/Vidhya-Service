@@ -30,20 +30,41 @@ type AssignStudentFeeRequest struct {
 	DueDate       *string `json:"dueDate,omitempty"`
 }
 
-// RecordPaymentRequest records a payment against a student fee.
+// RecordPaymentRequest records a payment against one student fee row. It is
+// kept for existing clients; new clients use Collect, which can pay several
+// rows with one receipt.
 type RecordPaymentRequest struct {
-	Amount float64 `json:"amount"`
+	Amount    float64 `json:"amount"`
+	Mode      string  `json:"mode,omitempty"`
+	Reference string  `json:"reference,omitempty"`
+	PaidOn    string  `json:"paidOn,omitempty"`
+	Note      string  `json:"note,omitempty"`
 }
+
+type feeRepo = repository.FeeRepository
 
 // Service implements fee management.
 type Service struct {
 	repo *repository.PilotRepository
+	fees *repository.FeeRepository
+	now  func() time.Time
 }
 
 // NewService creates a fees Service.
-func NewService(repo *repository.PilotRepository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *repository.PilotRepository, fees *repository.FeeRepository) *Service {
+	return &Service{repo: repo, fees: fees, now: time.Now}
 }
+
+// in returns a copy of the service that reads and writes through tx, so
+// helpers called inside a transaction do not use a second connection.
+func (s *Service) in(tx *feeRepo) *Service {
+	c := *s
+	c.fees = tx
+	return &c
+}
+
+// SetClock replaces the clock; for tests.
+func (s *Service) SetClock(now func() time.Time) { s.now = now }
 
 // CreateFeeItem defines a new fee category.
 func (s *Service) CreateFeeItem(ctx context.Context, schoolID string, req CreateFeeItemRequest) (*model.FeeItem, error) {
@@ -111,35 +132,37 @@ func (s *Service) AssignStudentFee(ctx context.Context, schoolID string, req Ass
 	return sf, nil
 }
 
-// ListStudentFees returns fees assigned to a student.
-func (s *Service) ListStudentFees(ctx context.Context, studentUserID string) ([]model.StudentFee, error) {
-	return s.repo.ListStudentFees(ctx, studentUserID)
+// ListStudentFees returns the fees of a student of the school, oldest due
+// first, with what is still outstanding on each.
+func (s *Service) ListStudentFees(ctx context.Context, schoolID, studentUserID string) ([]model.StudentFee, error) {
+	rows, err := s.fees.StudentFees(ctx, schoolID, studentUserID, nil, false)
+	if err != nil {
+		return nil, fmt.Errorf("fees.ListStudentFees: %w", err)
+	}
+	for i := range rows {
+		rows[i].Outstanding = rupees(outstanding(&rows[i]))
+	}
+	return rows, nil
 }
 
-// RecordPayment applies a payment to a student fee row.
-func (s *Service) RecordPayment(ctx context.Context, schoolID, studentFeeID string, req RecordPaymentRequest) (*model.StudentFee, error) {
-	if req.Amount <= 0 {
-		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "amount must be positive")
-	}
-	sf, err := s.repo.GetStudentFee(ctx, studentFeeID)
-	if err != nil {
+// RecordPayment pays one student fee row. It goes through the same ledger as
+// Collect, so it issues a receipt and refuses overpayment.
+func (s *Service) RecordPayment(ctx context.Context, schoolID, studentFeeID, actorID string, req RecordPaymentRequest) (*model.StudentFee, error) {
+	var sf model.StudentFee
+	if err := s.fees.GetInSchool(ctx, &sf, studentFeeID, schoolID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, apperrors.ErrNotFound
 		}
 		return nil, fmt.Errorf("fees.RecordPayment: %w", err)
 	}
-	if sf.SchoolID != schoolID {
-		return nil, apperrors.ErrNotFound
+	if _, err := s.Collect(ctx, schoolID, sf.StudentUserID, actorID, CollectRequest{
+		Amount: req.Amount, Mode: req.Mode, Reference: req.Reference, PaidOn: req.PaidOn,
+		Note: req.Note, StudentFeeIDs: []string{studentFeeID}}); err != nil {
+		return nil, err
 	}
-	sf.AmountPaid += req.Amount
-	switch {
-	case sf.AmountPaid >= sf.AmountDue:
-		sf.Status = "PAID"
-	case sf.AmountPaid > 0:
-		sf.Status = "PARTIAL"
-	}
-	if err := s.repo.UpdateStudentFee(ctx, sf); err != nil {
+	if err := s.fees.GetInSchool(ctx, &sf, studentFeeID, schoolID); err != nil {
 		return nil, fmt.Errorf("fees.RecordPayment: %w", err)
 	}
-	return sf, nil
+	sf.Outstanding = rupees(outstanding(&sf))
+	return &sf, nil
 }

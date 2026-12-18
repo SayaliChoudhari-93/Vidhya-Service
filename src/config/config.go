@@ -254,22 +254,37 @@ const defaultSeedPassword = "Vidhya@Local1"
 // left out. STUDENT and PARENT may be added; they can always opt in.
 var MandatoryMFARoles = []string{"ADMIN", "PRINCIPAL", "TEACHER"}
 
-var knownRoles = map[string]bool{"ADMIN": true, "PRINCIPAL": true, "TEACHER": true, "STUDENT": true, "PARENT": true}
+var knownRoles = map[string]bool{"ADMIN": true, "PRINCIPAL": true, "TEACHER": true, "STUDENT": true, "PARENT": true, "ACCOUNTANT": true}
+
+// AlwaysMFARoles always use two-factor sign-in, whatever
+// APP_MFA_REQUIRED_ROLES lists (except "none" in local/test): roles that
+// handle money. They are added to the list so existing settings keep working.
+var AlwaysMFARoles = []string{"ACCOUNTANT"}
 
 // mfaRoles parses APP_MFA_REQUIRED_ROLES. Unset means MandatoryMFARoles;
 // "none" switches mandatory MFA off (accepted only in local/test).
 func mfaRoles(v string) []string {
 	v = strings.TrimSpace(v)
-	if v == "" {
-		return append([]string(nil), MandatoryMFARoles...)
-	}
 	if strings.EqualFold(v, "none") {
 		return []string{}
 	}
 	var out []string
+	if v == "" {
+		out = append(out, MandatoryMFARoles...)
+	}
+	seen := map[string]bool{}
 	for _, p := range strings.Split(v, ",") {
-		if p = strings.ToUpper(strings.TrimSpace(p)); p != "" {
+		if p = strings.ToUpper(strings.TrimSpace(p)); p != "" && !seen[p] {
+			seen[p] = true
 			out = append(out, p)
+		}
+	}
+	for _, r := range out {
+		seen[r] = true
+	}
+	for _, r := range AlwaysMFARoles {
+		if !seen[r] {
+			out = append(out, r)
 		}
 	}
 	return out
@@ -323,7 +338,7 @@ func (c *Configuration) validate() error {
 	}
 	for _, r := range c.Security.MFARequiredRoles {
 		if !knownRoles[r] {
-			return fmt.Errorf("APP_MFA_REQUIRED_ROLES: unknown role %q (use ADMIN, PRINCIPAL, TEACHER, STUDENT, PARENT or 'none')", r)
+			return fmt.Errorf("APP_MFA_REQUIRED_ROLES: unknown role %q (use ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT, STUDENT, PARENT or 'none')", r)
 		}
 	}
 	if !c.IsProduction() {

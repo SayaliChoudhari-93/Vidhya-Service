@@ -28,7 +28,7 @@ A rule may be waived only on a single line, with a reason, using
 | SEC-06 | Security randomness comes from `crypto/rand` only. | [auto] rulecheck |
 | SEC-07 | Credential-guessing surfaces (login, MFA verify, refresh, reset) stay behind the stricter auth rate limiter; accounts lock after repeated failures; login errors are identical for "no such user" and "wrong password". | [auto] `TestRateLimits`, `TestHTTPLockoutAndUnlock` |
 | SEC-08 | Error responses never contain stack traces, SQL, driver errors or internal messages. Return `apperrors` values; unexpected errors become a generic 500. | [auto] `TestErrorsNeverLeakInternals` · [review] |
-| SEC-10 | Two-factor sign-in is **mandatory for `ADMIN`, `PRINCIPAL` and `TEACHER`**. It is the default for `APP_MFA_REQUIRED_ROLES`, and production refuses to start if any of these roles is removed. Until they enrol, these users can call only the `/v1/auth/*` enrolment endpoints and get no refresh token. Students and parents can opt in. | [auto] `TestMFAMandatoryForStaffByDefault`, `src/config/config_test.go` |
+| SEC-10 | Two-factor sign-in is **mandatory for `ADMIN`, `PRINCIPAL` and `TEACHER`**. It is the default for `APP_MFA_REQUIRED_ROLES`, and production refuses to start if any of these roles is removed. Until they enrol, these users can call only the `/v1/auth/*` enrolment endpoints and get no refresh token. Students and parents can opt in. A TOTP code is accepted only once; recovery codes are one-time and stored only as hashes. | [auto] `TestMFAMandatoryForStaffByDefault`, `TestTOTPCodeCannotBeReused`, `TestRecoveryCodesSignInOnceEach`, `src/config/config_test.go` |
 | SEC-09 | Production config is validated at start-up (strong JWT and MFA keys, no `*` CORS origin, DB TLS on, real SMTP, default seed password changed). Do not weaken `config.validate()`. | [review] |
 
 ## 2. Role-based access control
@@ -69,7 +69,7 @@ A rule may be waived only on a single line, with a reason, using
 | DB-01 | Liquibase changelogs in `sql/changelogs/` are append-only. Never edit or delete an applied file; add `NNN-description.sql`. | [auto] rulecheck `-base` (CI) |
 | DB-02 | Multi-row writes that must succeed together run in one transaction (see `onboarding.Service`). | [review] |
 | API-01 | Request bodies are decoded with `util.DecodeJSON` (size-limited); list endpoints are paginated; bulk endpoints are capped and accept `Idempotency-Key`. | [review] |
-| API-02 | Every API change updates `docs/api/openapi.yaml` and the Postman collection. | [review] |
+| API-02 | Every API change updates `apiDocs` in `src/web/openapi_test.go` and regenerates `docs/api/openapi.yaml` (`UPDATE_OPENAPI=1 go test ./src/web -run TestOpenAPIFileIsUpToDate`); add core flows to the Postman collection. | [auto] `TestOpenAPIDocumentsEveryRoute` + `TestOpenAPIFileIsUpToDate` |
 | NOTIF-01 | Emails are only sent through the transactional outbox (`notify.Outbox`), never inline from a request. | [review] |
 | NOTIF-02 | All email is sent from `MAIL_FROM` on a domain we own with SPF, DKIM and DMARC ([setup](../operations/email-domain.md)). Production refuses a missing, invalid or non-deliverable sender domain. | [auto] `src/config/config_test.go` |
 

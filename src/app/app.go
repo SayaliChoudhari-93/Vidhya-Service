@@ -27,11 +27,14 @@ import (
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/services/grading"
+	"vidhya-service/src/services/me"
+	"vidhya-service/src/services/monitoring"
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/principal"
 	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/settings"
 	"vidhya-service/src/services/student"
 	"vidhya-service/src/services/teacher"
 	"vidhya-service/src/util"
@@ -64,6 +67,9 @@ type App struct {
 	CalendarService   *calendar.Service
 	OperationsService *operations.Service
 	FeesService       *fees.Service
+	MeService         *me.Service
+	SettingsService   *settings.Service
+	MonitoringService *monitoring.Service
 	ComplianceService *compliance.Service
 	AnalyticsService  *analytics.Service
 	GradingService    *grading.Service
@@ -179,7 +185,11 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.PrincipalService = principal.NewService(a.SchoolService, a.AuthService)
 	a.CalendarService = calendar.NewService(pilotRepo)
 	a.OperationsService = operations.NewService(pilotRepo, studentRepo, a.StudentService, a.NotifyOutbox)
-	a.FeesService = fees.NewService(pilotRepo)
+	feeRepo := repository.NewFeeRepository(gormDB)
+	a.FeesService = fees.NewService(pilotRepo, feeRepo)
+	a.SettingsService = settings.NewService(repository.NewSettingsRepository(gormDB))
+	a.MonitoringService = monitoring.NewService(repository.NewAlertsRepository(gormDB), feeRepo, a.FeesService, a.SettingsService)
+	a.MeService = me.NewService(repository.NewMeRepository(gormDB), feeRepo, a.FeesService)
 	a.ComplianceService = compliance.NewService(pilotRepo, attendanceRepo, examRepo, studentRepo)
 	a.AnalyticsService = analytics.NewService(pilotRepo)
 	a.OnboardingService = onboarding.NewService(gormDB, a.AuthService)

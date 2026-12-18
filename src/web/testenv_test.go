@@ -13,14 +13,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	"vidhya-service/src/app"
 	"vidhya-service/src/config"
 	"vidhya-service/src/model"
 	"vidhya-service/src/services/auth"
+	"vidhya-service/src/testutil"
 	"vidhya-service/src/util"
 )
 
@@ -47,17 +45,7 @@ type testEnv struct {
 	admin   string // bearer token
 }
 
-func allModels() []interface{} {
-	return []interface{}{
-		&model.School{}, &model.User{}, &model.Class{}, &model.Subject{}, &model.ClassSubject{},
-		&model.Student{}, &model.Teacher{}, &model.Attendance{}, &model.Exam{}, &model.ExamResult{},
-		&model.RefreshToken{}, &model.PasswordResetToken{}, &model.AuditLog{}, &model.IdempotencyKey{},
-		&model.ParentStudent{}, &model.AcademicYear{}, &model.Term{}, &model.Holiday{}, &model.TimetableSlot{},
-		&model.Homework{}, &model.LeaveRequest{}, &model.Announcement{}, &model.TeacherAttendance{},
-		&model.GradingBand{}, &model.ClassPromotion{}, &model.NotificationOutbox{}, &model.FeeItem{},
-		&model.StudentFee{}, &model.ConsentRecord{}, &model.DataRetentionPolicy{},
-	}
-}
+func allModels() []interface{} { return testutil.AllModels() }
 
 func newTestEnv(t *testing.T, env map[string]string) *testEnv {
 	t.Helper()
@@ -80,11 +68,7 @@ func newTestEnv(t *testing.T, env map[string]string) *testEnv {
 	cfg, err := config.Read()
 	require.NoError(t, err)
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Discard})
-	require.NoError(t, err)
-	sqlDB, _ := db.DB()
-	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, db.AutoMigrate(allModels()...))
+	db := testutil.NewDB(t)
 
 	a, err := app.New(context.Background(), cfg, db)
 	require.NoError(t, err)
@@ -187,6 +171,7 @@ type world struct {
 	PrincipalTok, Teacher1Tok     string
 	Teacher2Tok, Student1Tok      string
 	Student2Tok, Parent1Tok       string
+	Accountant, AccountantTok     string
 }
 
 // seedSchool onboards a school through the real one-call onboarding API and
@@ -289,6 +274,15 @@ func (e *testEnv) seedSchool(code string) *world {
 	w.Student1Tok = e.tokenFor(w.Student1)
 	w.Student2Tok = e.tokenFor(w.Student2)
 	w.Parent1Tok = e.tokenFor(w.Parent1)
+
+	var acc struct {
+		ID string `json:"id"`
+	}
+	e.must(201, "POST", base+"/accountants", w.PrincipalTok, map[string]string{
+		"firstName": "Acc", "lastName": "Ount" + code, "email": "acc@" + lc + ".test", "phone": nextPhone(), "password": testPass,
+	}).json(&acc)
+	w.Accountant = acc.ID
+	w.AccountantTok = e.tokenFor(w.Accountant)
 	return w
 }
 

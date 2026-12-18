@@ -127,7 +127,7 @@ func (s *Service) ListExamsByClass(ctx context.Context, classID string, limit, o
 
 // DeleteExam removes an exam by ID.
 func (s *Service) DeleteExam(ctx context.Context, schoolID, id string) error {
-	if _, err := s.GetExam(ctx, schoolID, id); err != nil {
+	if _, err := s.editableExam(ctx, schoolID, id); err != nil {
 		return err
 	}
 	if err := s.repo.DeleteExam(ctx, id); err != nil {
@@ -138,7 +138,7 @@ func (s *Service) DeleteExam(ctx context.Context, schoolID, id string) error {
 
 // RecordMarks records (or corrects) one student's marks for an exam.
 func (s *Service) RecordMarks(ctx context.Context, schoolID, examID, evaluatedBy string, req RecordMarksRequest) (*model.ExamResult, error) {
-	exam, err := s.GetExam(ctx, schoolID, examID)
+	exam, err := s.editableExam(ctx, schoolID, examID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,8 +193,9 @@ func (s *Service) ListResultsForExam(ctx context.Context, schoolID, examID strin
 }
 
 // Marksheet builds a student's full consolidated marksheet across all exams.
-func (s *Service) Marksheet(ctx context.Context, studentID string) (*model.Marksheet, error) {
-	entries, err := s.repo.ListResultsForStudent(ctx, studentID)
+// With publishedOnly (students and parents), unpublished results are left out.
+func (s *Service) Marksheet(ctx context.Context, studentID string, publishedOnly bool) (*model.Marksheet, error) {
+	entries, err := s.repo.ListResultsForStudent(ctx, studentID, publishedOnly)
 	if err != nil {
 		return nil, fmt.Errorf("exam.Marksheet: %w", err)
 	}

@@ -97,3 +97,16 @@ func (s *Service) ListChildren(ctx context.Context, schoolID, parentUserID strin
 
 // EnsureParentID is a helper for tests/seeding.
 func EnsureParentID() string { return uuid.NewString() }
+
+// UnlinkChild removes a parent-student link. The parent immediately loses
+// access to that child's records. Returns 404 if they were not linked.
+func (s *Service) UnlinkChild(ctx context.Context, schoolID, parentUserID, studentUserID string) error {
+	ok, err := s.parentRepo.DeleteLink(ctx, schoolID, parentUserID, studentUserID)
+	if err != nil {
+		return fmt.Errorf("parent.UnlinkChild: %w", err)
+	}
+	if !ok {
+		return apperrors.WithMessage(apperrors.ErrNotFound, "this parent is not linked to this student")
+	}
+	return nil
+}

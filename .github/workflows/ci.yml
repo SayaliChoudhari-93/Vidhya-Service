@@ -77,3 +77,37 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
           govulncheck ./...
+
+  # The same tests on real Postgres. The schema comes from the Liquibase
+  # changelogs (sql/), not from the Go models, so a broken or missing
+  # migration, a foreign key, a column length or a type mismatch fails here.
+  # Also checks that every model field has a column (src/testutil/schema_test.go).
+  postgres:
+    name: tests on Postgres (real migrations)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic ${auth}"
+          refs=("+refs/heads/*:refs/remotes/origin/*")
+          if [ -n "$PR_NUMBER" ]; then refs+=("+refs/pull/${PR_NUMBER}/head:refs/remotes/pull/head"); fi
+          git fetch --no-tags --prune origin "${refs[@]}"
+          git checkout -q --detach "$SHA"
+          git log --oneline -1
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Migrate with Liquibase, then run the tests
+        run: scripts/test-postgres.sh -race -count=1 ./...

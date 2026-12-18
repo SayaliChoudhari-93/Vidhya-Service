@@ -8,12 +8,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	"vidhya-service/src/model"
 	"vidhya-service/src/platform/notify"
+	"vidhya-service/src/testutil"
 )
 
 type fakeSender struct {
@@ -33,12 +32,7 @@ func (f *fakeSender) Send(_ context.Context, to, subject, _ string) error {
 }
 
 func openDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Discard})
-	require.NoError(t, err)
-	sqlDB, _ := db.DB()
-	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, db.AutoMigrate(&model.NotificationOutbox{}))
-	return db
+	return testutil.NewDB(t)
 }
 
 func TestDispatcherDeliversAndClearsBody(t *testing.T) {

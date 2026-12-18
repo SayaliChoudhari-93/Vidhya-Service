@@ -21,6 +21,10 @@ func CanAccessStudent(ctx context.Context, parentRepo *repository.ParentReposito
 	switch claims.Role {
 	case model.RoleAdmin, model.RolePrincipal, model.RoleTeacher:
 		return nil
+	case model.RoleAccountant:
+		// Accountants reach only the routes that list them (profile, fees,
+		// payments); marks and attendance routes do not.
+		return nil
 	case model.RoleStudent:
 		if claims.UserID != studentID {
 			return apperrors.WithMessage(apperrors.ErrForbidden, "students may only view their own record")

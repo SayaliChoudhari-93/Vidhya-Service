@@ -126,7 +126,13 @@ func TestFeatureHappyPaths(t *testing.T) {
 		require.NotEmpty(t, listOf(t, e.must(200, "GET", base+"/announcements", w.Student1Tok, nil)))
 		r = e.req("POST", base+"/teacher-attendance", P, map[string]string{"teacherUserId": w.Teacher1, "date": "2026-07-01", "status": "PRESENT"})
 		require.Contains(t, []int{200, 201}, r.Code, r.Body.String())
-		e.must(200, "GET", base+"/teacher-attendance", P, nil)
+		e.must(200, "GET", base+"/teacher-attendance", P, nil) // month-to-date default
+		ta := base + "/teacher-attendance"
+		require.Len(t, listOf(t, e.must(200, "GET", ta+"?from=2026-07-01&to=2026-07-01", P, nil)), 1, "to is inclusive")
+		require.Len(t, listOf(t, e.must(200, "GET", ta+"?from=2026-06-01&to=2026-06-30", P, nil)), 0)
+		require.Len(t, listOf(t, e.must(200, "GET", ta+"?from=2026-07-02&to=2026-07-31", P, nil)), 0)
+		require.Equal(t, 400, e.req("GET", ta+"?from=1-7-2026", P, nil).Code)
+		require.Equal(t, 400, e.req("GET", ta+"?from=2026-07-02&to=2026-07-01", P, nil).Code)
 		e.must(201, "POST", base+"/promotions", P, map[string]interface{}{"studentUserId": w.Student2, "fromClassId": w.Class2, "toClassId": w.Class1})
 		e.must(200, "GET", base+"/promotions", P, nil)
 	})

@@ -25,12 +25,31 @@ type Exam struct {
 	ExamDate  time.Time `json:"examDate" gorm:"column:exam_date"`
 	MaxMarks  float64   `json:"maxMarks" gorm:"column:max_marks"`
 	CreatedBy string    `json:"createdBy" gorm:"column:created_by"`
-	CreatedAt time.Time `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt time.Time `json:"updatedAt" gorm:"column:updated_at"`
+	// PublishedAt is set when results are released to students and parents.
+	PublishedAt *time.Time `json:"publishedAt,omitempty" gorm:"column:published_at"`
+	PublishedBy *string    `json:"publishedBy,omitempty" gorm:"column:published_by"`
+	CreatedAt   time.Time  `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt   time.Time  `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the GORM table name explicitly.
 func (Exam) TableName() string { return "exams" }
+
+// ReportCardRemark is a teacher's remark on a student's report card for one
+// academic year.
+type ReportCardRemark struct {
+	ID             string    `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID       string    `json:"schoolId" gorm:"column:school_id"`
+	StudentUserID  string    `json:"studentUserId" gorm:"column:student_user_id"`
+	AcademicYearID string    `json:"academicYearId" gorm:"column:academic_year_id"`
+	Remark         string    `json:"remark" gorm:"column:remark"`
+	WrittenBy      *string   `json:"writtenBy,omitempty" gorm:"column:written_by"`
+	CreatedAt      time.Time `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt      time.Time `json:"updatedAt" gorm:"column:updated_at"`
+}
+
+// TableName pins the GORM table name explicitly.
+func (ReportCardRemark) TableName() string { return "report_card_remarks" }
 
 // ExamResult records one student's marks for one exam. Grade is derived and
 // stored for fast reads (see services/exam for the grading rule).

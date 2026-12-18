@@ -80,12 +80,12 @@ func handleAssignStudentFee(a *app.App) http.HandlerFunc {
 
 func handleListStudentFees(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, studentID, err := studentScope(r, a)
+		schoolID, studentID, err := studentScope(r, a)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
-		rows, err := a.FeesService.ListStudentFees(r.Context(), studentID)
+		rows, err := a.FeesService.ListStudentFees(r.Context(), schoolID, studentID)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -106,7 +106,7 @@ func handleRecordFeePayment(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		sf, err := a.FeesService.RecordPayment(r.Context(), schoolID, mux.Vars(r)["student_fee_id"], req)
+		sf, err := a.FeesService.RecordPayment(r.Context(), schoolID, mux.Vars(r)["student_fee_id"], ClaimsFromContext(r.Context()).UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return

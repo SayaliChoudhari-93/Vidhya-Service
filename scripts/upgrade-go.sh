@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Upgrade the system Go install at /usr/local/go to match go.mod (1.25.11).
+# Upgrade the system Go install at /usr/local/go to match go.mod (1.26.12).
 # Run manually when you see:
-#   compile: version "go1.24.5" does not match go tool version "go1.25.11"
+#   compile: version "go1.24.5" does not match go tool version "go1.26.12"
 #
 # Requires: curl, sudo. Does not run automatically from Makefile.
 
 set -euo pipefail
 
-VERSION="1.25.11"
+VERSION="1.26.12"
 ARCH="linux-amd64"
 TARBALL="go${VERSION}.${ARCH}.tar.gz"
 URL="https://go.dev/dl/${TARBALL}"

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -64,6 +65,27 @@ func (r *TeacherRepository) ListBySchool(ctx context.Context, schoolID string, l
 func (r *TeacherRepository) Delete(ctx context.Context, userID string) error {
 	if err := r.db.WithContext(ctx).Delete(&model.Teacher{}, "user_id = ?", userID).Error; err != nil {
 		return fmt.Errorf("TeacherRepository.Delete: %w", err)
+	}
+	return nil
+}
+
+// ExistsOtherEmployeeNumber reports whether another teacher in the school
+// already uses this employee number.
+func (r *TeacherRepository) ExistsOtherEmployeeNumber(ctx context.Context, schoolID, employeeNumber, exceptUserID string) (bool, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&model.Teacher{}).
+		Where("school_id = ? AND employee_number = ? AND user_id <> ?", schoolID, employeeNumber, exceptUserID).
+		Count(&count).Error; err != nil {
+		return false, fmt.Errorf("TeacherRepository.ExistsOtherEmployeeNumber: %w", err)
+	}
+	return count > 0, nil
+}
+
+// SetEmployeeNumber changes a teacher's employee number.
+func (r *TeacherRepository) SetEmployeeNumber(ctx context.Context, userID, employeeNumber string) error {
+	if err := r.db.WithContext(ctx).Model(&model.Teacher{}).Where("user_id = ?", userID).
+		Updates(map[string]interface{}{"employee_number": employeeNumber, "updated_at": time.Now()}).Error; err != nil {
+		return fmt.Errorf("TeacherRepository.SetEmployeeNumber: %w", err)
 	}
 	return nil
 }
