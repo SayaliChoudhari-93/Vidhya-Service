@@ -231,6 +231,8 @@ var expectedRBAC = map[string]string{
 	"POST /v1/schools/{school_id}/attendance":                                 "ADMIN,PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/attendance/bulk":                            "ADMIN,PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/classes":                                    "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/classes/divisions":                          "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/grades":                                      "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
 	"POST /v1/schools/{school_id}/classes/{class_id}/subjects":                "ADMIN,PRINCIPAL",
 	"POST /v1/schools/{school_id}/concession-types":                           "ADMIN,PRINCIPAL",
 	"POST /v1/schools/{school_id}/consents":                                   "ADMIN,PRINCIPAL",

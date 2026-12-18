@@ -268,3 +268,58 @@ func handleRemoveClassSubject(a *app.App) http.HandlerFunc {
 		util.WriteNoContent(w)
 	}
 }
+
+// handleCreateDivisions creates several divisions of one standard at once
+// (e.g. 6-A to 6-J), each with an optional class teacher of this school.
+func handleCreateDivisions(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req academic.CreateDivisionsRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		refs := make([]ref, 0, len(req.Divisions))
+		for _, d := range req.Divisions {
+			refs = append(refs, refPtr(repository.ResTeacher, d.ClassTeacherID))
+		}
+		if err := own(r.Context(), a, schoolID, refs...); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		created, err := a.AcademicService.CreateDivisions(r.Context(), schoolID, req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteCreated(w, created)
+	}
+}
+
+// handleListGrades lists standards with their divisions, showing each
+// caller only the divisions their role lets them see: a teacher the
+// divisions they teach, a student their own, a parent their children's.
+func handleListGrades(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		scope, err := visibleDivisions(r.Context(), a, ClaimsFromContext(r.Context()))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		grades, err := a.AcademicService.ListGrades(r.Context(), schoolID, r.URL.Query().Get("academicYear"), scope)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, grades)
+	}
+}

@@ -167,6 +167,8 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// ----------------------------------------------------------- classes ---
 	route("/v1/schools/{school_id}/classes", handleCreateClass(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/classes", handleListClasses(a), http.MethodGet, staffTeachersAndAccountant...)
+	bulkRoute("/v1/schools/{school_id}/classes/divisions", handleCreateDivisions(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/grades", handleListGrades(a), http.MethodGet, allRoles...)
 	route("/v1/schools/{school_id}/classes/{class_id}", handleGetClass(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/classes/{class_id}", handleUpdateClass(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/classes/{class_id}", handleDeleteClass(a), http.MethodDelete, staff...)

@@ -43,10 +43,38 @@ func (r *AcademicRepository) GetClassByID(ctx context.Context, id string) (*mode
 func (r *AcademicRepository) ListClassesBySchool(ctx context.Context, schoolID string, scope DivisionScope, limit, offset int) ([]model.Class, error) {
 	var classes []model.Class
 	if err := scope.apply(r.db.WithContext(ctx).Where("school_id = ?", schoolID), "id").
-		Order("name, section").Limit(limit).Offset(offset).Find(&classes).Error; err != nil {
+		Order(classOrder).Limit(limit).Offset(offset).Find(&classes).Error; err != nil {
 		return nil, fmt.Errorf("AcademicRepository.ListClassesBySchool: %w", err)
 	}
 	return classes, nil
+}
+
+// classOrder sorts divisions by standard (numerically), then division.
+// Standards with no grade level come last, by name.
+const classOrder = "CASE WHEN grade_level IS NULL THEN 1 ELSE 0 END, grade_level, name, section"
+
+// ListClassesForYear returns every division the scope allows, for one
+// academic year (all years when academicYear is empty), in standard order.
+func (r *AcademicRepository) ListClassesForYear(ctx context.Context, schoolID, academicYear string, scope DivisionScope) ([]model.Class, error) {
+	q := r.db.WithContext(ctx).Where("school_id = ?", schoolID)
+	if academicYear != "" {
+		q = q.Where("academic_year = ?", academicYear)
+	}
+	var classes []model.Class
+	if err := scope.apply(q, "id").Order(classOrder).Limit(2000).Find(&classes).Error; err != nil {
+		return nil, fmt.Errorf("AcademicRepository.ListClassesForYear: %w", err)
+	}
+	return classes, nil
+}
+
+// CreateClasses inserts several divisions in one transaction: all or none.
+func (r *AcademicRepository) CreateClasses(ctx context.Context, classes []model.Class) error {
+	if err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return tx.Create(&classes).Error
+	}); err != nil {
+		return fmt.Errorf("AcademicRepository.CreateClasses: %w", err)
+	}
+	return nil
 }
 
 // ExistsClass reports whether a class with the same name/section/academic
