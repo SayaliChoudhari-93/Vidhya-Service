@@ -78,6 +78,21 @@ if [ "$reversible" -gt 0 ]; then
   liquibase update
 fi
 
+# Backup check (A4): dump the migrated database, restore it into a scratch
+# database and compare row counts and schema version.
+# pg_dump must be at least the server's major version.
+if command -v pg_dump >/dev/null && command -v pg_restore >/dev/null && command -v psql >/dev/null; then
+  client_major=$(pg_dump --version | grep -oE '[0-9]+' | head -1)
+  server_major=$(psql "$PG_URL" -qtAc "SHOW server_version_num" | cut -c1-2)
+  if [ "$client_major" -ge "$server_major" ]; then
+    SOURCE_URL="$PG_URL" scripts/backup-verify.sh
+  else
+    echo "pg_dump $client_major is older than server $server_major: skipping scripts/backup-verify.sh"
+  fi
+else
+  echo "pg_dump/pg_restore/psql not installed: skipping scripts/backup-verify.sh"
+fi
+
 if [ "$#" -eq 0 ]; then set -- -race -count=1 ./...; fi
 echo "go test $* (on Postgres)"
 VIDHYA_TEST_DATABASE_URL="$PG_URL" go test "$@"
