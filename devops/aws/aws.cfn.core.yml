@@ -46,8 +46,27 @@ Parameters:
       - "false"
     Default: "false"
 
+  GitHubRepository:
+    Type: String
+    Description: >
+      owner/name of the GitHub repository allowed to deploy with OIDC (no
+      stored keys). Leave empty to skip the OIDC roles.
+    Default: ""
+
+  CreateGitHubOidcProvider:
+    Type: String
+    Description: >
+      An AWS account has one GitHub OIDC provider. Set "true" in the first
+      stack of the account, "false" in the others.
+    AllowedValues: ["true", "false"]
+    Default: "true"
+
 Conditions:
   ShouldCreateDeployerUser: !Equals [!Ref CreateDeployerUser, "true"]
+  UseGitHubOidc: !Not [!Equals [!Ref GitHubRepository, ""]]
+  ShouldCreateOidcProvider: !And
+    - !Condition UseGitHubOidc
+    - !Equals [!Ref CreateGitHubOidcProvider, "true"]
 
 Resources:
   # ------------------------------------------------------ access: deployment ---
@@ -108,6 +127,91 @@ Resources:
       ManagedPolicyArns:
         - !Ref DeploymentIamManagedPolicy
 
+  # GitHub Actions deploys with short-lived OIDC credentials instead of an
+  # IAM user's access keys. Only workflows of GitHubRepository running in
+  # the GitHub environment named like this stack's Environment (where
+  # required reviewers can gate prod) may assume the role.
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: ShouldCreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1]
+
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Condition: UseGitHubOidc
+    Properties:
+      RoleName: !Sub ${ServiceName}-${Environment}-github-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:${Environment}
+      ManagedPolicyArns:
+        - !Ref DeploymentIamManagedPolicy
+
+  # Monthly restore drill (scripts/rds-restore-drill.sh): may restore the
+  # database to a point in time under a "-restore-drill-" name and delete
+  # only instances with that name. It cannot touch the live database.
+  GitHubRestoreDrillRole:
+    Type: AWS::IAM::Role
+    Condition: UseGitHubOidc
+    Properties:
+      RoleName: !Sub ${ServiceName}-${Environment}-restore-drill
+      MaxSessionDuration: 7200
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:${Environment}-drill
+      Policies:
+        - PolicyName: restore-drill
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - rds:DescribeDBInstances
+                  - rds:DescribeDBSnapshots
+                  - rds:ListTagsForResource
+                Resource: "*"
+              - Effect: Allow
+                Action: rds:RestoreDBInstanceToPointInTime
+                Resource:
+                  - !Sub arn:aws:rds:${AWS::Region}:${AWS::AccountId}:db:${ServiceName}-${Environment}
+                  - !Sub arn:aws:rds:${AWS::Region}:${AWS::AccountId}:db:${ServiceName}-${Environment}-restore-drill-*
+                  - !Sub arn:aws:rds:${AWS::Region}:${AWS::AccountId}:subgrp:*
+                  - !Sub arn:aws:rds:${AWS::Region}:${AWS::AccountId}:pg:*
+                  - !Sub arn:aws:rds:${AWS::Region}:${AWS::AccountId}:og:*
+              - Effect: Allow
+                Action:
+                  - rds:DeleteDBInstance
+                  - rds:AddTagsToResource
+                Resource: !Sub arn:aws:rds:${AWS::Region}:${AWS::AccountId}:db:${ServiceName}-${Environment}-restore-drill-*
+              - Effect: Allow
+                Action:
+                  - kms:CreateGrant
+                  - kms:DescribeKey
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub rds.${AWS::Region}.amazonaws.com
+
   # --------------------------------------------------------- access: service ---
 
   # ECS task EXECUTION role: what the ECS agent itself needs to pull the
@@ -135,6 +239,8 @@ Resources:
               - logs:CreateLogStream
               - logs:PutLogEvents
             Resource:
+              # The app's log group is named exactly ${ServiceName}-${Environment}.
+              - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ServiceName}-${Environment}:log-stream:*
               - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ServiceName}-${Environment}-*:log-stream:*
           - Effect: Allow
             Action:
@@ -323,3 +429,11 @@ Outputs:
     Value: !Ref ArtifactsS3Bucket
     Export:
       Name: !Sub ${ServiceName}-${Environment}-core-ArtifactsS3BucketName
+  GitHubDeployRoleArn:
+    Condition: UseGitHubOidc
+    Description: Put in the GitHub environment as AWS_DEPLOY_ROLE_ARN.
+    Value: !GetAtt GitHubDeployRole.Arn
+  GitHubRestoreDrillRoleArn:
+    Condition: UseGitHubOidc
+    Description: Put in the GitHub environment <env>-drill as AWS_DRILL_ROLE_ARN.
+    Value: !GetAtt GitHubRestoreDrillRole.Arn
