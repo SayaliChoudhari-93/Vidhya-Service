@@ -18,6 +18,8 @@ import (
 var publicRoutes = map[string]bool{
 	"GET /health":                          true,
 	"GET /version":                         true,
+	"GET /livez":                           true,
+	"GET /readyz":                          true,
 	"POST /v1/auth/login":                  true,
 	"POST /v1/auth/mfa/verify":             true,
 	"POST /v1/auth/refresh":                true,

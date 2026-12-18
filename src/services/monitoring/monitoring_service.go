@@ -310,3 +310,19 @@ func (s *Service) PlatformHealth(ctx context.Context) (*PlatformHealth, error) {
 	}
 	return h, nil
 }
+
+// OutboxBacklog reports how many emails are waiting and how long the oldest
+// has waited, for the metrics endpoint.
+func (s *Service) OutboxBacklog(ctx context.Context) (pending int64, oldestAge time.Duration, err error) {
+	if pending, err = s.repo.OutboxCount(ctx, "", model.OutboxPending, time.Time{}); err != nil {
+		return 0, 0, err
+	}
+	oldest, err := s.repo.OldestPending(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	if oldest != nil {
+		oldestAge = time.Since(*oldest)
+	}
+	return pending, oldestAge, nil
+}
