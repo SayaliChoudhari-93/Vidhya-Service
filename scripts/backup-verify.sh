@@ -35,6 +35,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# A dump made by a newer pg_dump can contain settings an older server
+# rejects on restore (e.g. 17's transaction_timeout on 16). Use the
+# server's own major version, as production backups do.
+client_major=$(pg_dump --version | grep -oE '[0-9]+' | head -1)
+server_major=$(psql "$SOURCE_URL" -qtAc "SHOW server_version_num" | cut -c1-2)
+if [ "$client_major" != "$server_major" ]; then
+  echo "pg_dump is version $client_major but the server is $server_major; run with the server's version" >&2
+  echo "(e.g. docker run --rm --network host -v \"\$PWD:/w\" -w /w -e SOURCE_URL postgres:$server_major scripts/backup-verify.sh)" >&2
+  exit 2
+fi
+
 started=$(date +%s)
 echo "1/4 dumping source..."
 pg_dump --format=custom --no-owner --no-privileges --file="$dump" "$SOURCE_URL"
