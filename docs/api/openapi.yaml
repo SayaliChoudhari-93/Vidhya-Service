@@ -2623,6 +2623,8 @@ components:
           type: string
         classId:
           type: string
+        dateOfBirth:
+          type: string
         firstName:
           type: string
         gender:

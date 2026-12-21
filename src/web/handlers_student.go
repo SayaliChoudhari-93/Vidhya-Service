@@ -63,9 +63,7 @@ func handleListStudents(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		for i := range students {
-			redactForStaff(r.Context(), &students[i])
-		}
+		limitStudentList(r.Context(), students)
 		util.WriteOK(w, students)
 	}
 }
@@ -84,7 +82,7 @@ func handleGetStudent(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		redactForStaff(r.Context(), s)
+		limitStudentFields(r.Context(), s)
 		util.WriteOK(w, s)
 	}
 }

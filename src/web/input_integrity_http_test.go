@@ -75,6 +75,7 @@ func TestStudentFieldsAreValidatedBeforeTheDatabase(t *testing.T) {
 	for _, body := range []map[string]interface{}{
 		{"firstName": long}, {"firstName": "  "}, {"lastName": long}, {"address": long},
 		{"phone": "not-a-phone"}, {"bloodGroup": long},
+		{"dateOfBirth": "2999-01-01"}, {"dateOfBirth": "14-02-2013"},
 	} {
 		r := e.req("PUT", base+"/students/"+w.Student1, w.PrincipalTok, body)
 		require.Equal(t, 400, r.Code, "%v: %s", body, r.Body.String())

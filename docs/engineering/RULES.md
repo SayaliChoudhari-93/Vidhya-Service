@@ -63,6 +63,7 @@ A rule may be waived only on a single line, with a reason, using
 | DATA-03 | Personal-data exports, consents and deletions go through the compliance service and are audited. | [review] |
 | DATA-04 | Sensitive admin actions (user (de)activation, MFA reset, unlock, onboarding, role changes) write an audit record. | [review] |
 | DATA-05 | **Every write is audited.** Each POST/PUT/PATCH/DELETE route goes through `AuditWrites` (wired inside `route`/`permRoute`/`bulkRoute`/`publicAuth`), which records who (user id and role), what (route template, method, entity, created id), where (school, path ids, query keys), when, request id and outcome (SUCCESS, DENIED, REJECTED, ERROR). Refused attempts are recorded too. Request bodies are **never** stored, so passwords and personal data stay out of the log. A new write route is covered automatically; `TestEveryWriteRouteIsAudited` fails if one is not. | [auto] `audit_writes_test.go` |
+| DATA-06 | **Date of birth and other restricted (S3) fields** are returned only to ADMIN, PRINCIPAL, the person themselves and their parent (`docs/architecture/sensitive-data.md`). Every handler that returns a student record passes it through `limitStudentFields`/`limitStudentList`. TEACHER, ACCOUNTANT and STAFF never receive a date of birth. | [auto] `sensitive_test.go` |
 
 ## 5. Code structure
 

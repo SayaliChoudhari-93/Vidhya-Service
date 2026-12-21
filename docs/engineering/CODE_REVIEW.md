@@ -31,6 +31,7 @@ security (see `.github/CODEOWNERS`).
 - [ ] Responses use view structs; no new field exposes hashes, secrets or another user's PII (DATA-01).
 - [ ] Error messages are generic to the caller; details go to logs with the request id (SEC-08).
 - [ ] Admin/sensitive actions are audited (DATA-04); new write routes are registered through the route helpers so `AuditWrites` records them (DATA-05). Nothing from a request body goes into the audit log.
+- [ ] A response that returns student records passes them through `limitStudentFields` (DATA-06); no new field classed S3 in `docs/architecture/sensitive-data.md` reaches teachers, accountants or STAFF.
 
 ### Database
 - [ ] Queries are parameterised and filter by `school_id` (SQL-01, TEN-03).

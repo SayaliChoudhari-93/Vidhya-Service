@@ -49,9 +49,11 @@ type UpdateRequest struct {
 	Gender     *string `json:"gender,omitempty"`
 	Address    *string `json:"address,omitempty"`
 	BloodGroup *string `json:"bloodGroup,omitempty"`
-	FirstName  *string `json:"firstName,omitempty"`
-	LastName   *string `json:"lastName,omitempty"`
-	Phone      *string `json:"phone,omitempty"`
+	// DateOfBirth corrects the date of birth (YYYY-MM-DD); "" clears it.
+	DateOfBirth *string `json:"dateOfBirth,omitempty"`
+	FirstName   *string `json:"firstName,omitempty"`
+	LastName    *string `json:"lastName,omitempty"`
+	Phone       *string `json:"phone,omitempty"`
 }
 
 // Service implements student CRUD.
@@ -83,16 +85,9 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 		return nil, err
 	}
 
-	var dob *time.Time
-	if req.DateOfBirth != nil && *req.DateOfBirth != "" {
-		parsed, parseErr := time.Parse("2006-01-02", *req.DateOfBirth)
-		if parseErr != nil {
-			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be in YYYY-MM-DD format")
-		}
-		if parsed.After(time.Now()) || parsed.Year() < 1900 {
-			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be a past date")
-		}
-		dob = &parsed
+	dob, err := parseDateOfBirth(req.DateOfBirth)
+	if err != nil {
+		return nil, err
 	}
 
 	admissionExists, err := s.studentRepo.ExistsByAdmissionNumber(ctx, schoolID, req.AdmissionNumber)
@@ -223,6 +218,13 @@ func (s *Service) Update(ctx context.Context, userID string, req UpdateRequest) 
 	if req.BloodGroup != nil {
 		studentRow.BloodGroup = *req.BloodGroup
 	}
+	if req.DateOfBirth != nil {
+		dob, err := parseDateOfBirth(req.DateOfBirth)
+		if err != nil {
+			return nil, err
+		}
+		studentRow.DateOfBirth = dob
+	}
 	if err := s.studentRepo.Update(ctx, &studentRow); err != nil {
 		return nil, fmt.Errorf("student.Update: %w", err)
 	}
@@ -288,4 +290,20 @@ func validateUpdate(req UpdateRequest) error {
 		util.Field{Name: "address", Value: str(req.Address), Max: 500},
 		util.Field{Name: "bloodGroup", Value: str(req.BloodGroup), Max: 10},
 	)
+}
+
+// parseDateOfBirth reads an optional YYYY-MM-DD date of birth; nil or ""
+// means none. It must be in the past and after 1900.
+func parseDateOfBirth(v *string) (*time.Time, error) {
+	if v == nil || *v == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse("2006-01-02", *v)
+	if err != nil {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be in YYYY-MM-DD format")
+	}
+	if parsed.After(time.Now()) || parsed.Year() < 1900 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be a past date")
+	}
+	return &parsed, nil
 }
