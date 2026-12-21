@@ -548,7 +548,7 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | Method | Path | Roles | What it does |
 |---|---|---|---|
 | GET | `…/analytics/dashboard` | staff | School dashboard numbers |
-| GET | `…/audit-logs` | staff | Audit log |
+| GET | `…/audit-logs` | staff | Audit log: every change by any role, refused attempts and sign-ins (who, role, route, entity, outcome; never request bodies) |
 | GET | `…/alerts?date=` | staff | Today's alerts: classes with no attendance, students absent several days in a row or below the minimum attendance, exams with marks missing or unpublished, overdue fees, failed emails |
 
 #### Settings

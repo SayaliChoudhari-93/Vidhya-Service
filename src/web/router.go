@@ -97,7 +97,10 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	public := func(path string, h http.Handler, method string) {
 		api.Handle(path, h).Methods(method)
 	}
+	// Every write is audited (AuditWrites); see audit_writes.go.
+	audited := AuditWrites(a)
 	publicAuth := func(path string, h http.Handler, method string) {
+		h = audited(h)
 		api.Handle(path, authLimiter(h)).Methods(method)
 	}
 
@@ -117,31 +120,31 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	}
 	route := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		noteStaff(path, method, "", roles)
-		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), anyGrant, gate)).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), anyGrant, gate)).Methods(method)
 	}
 	// permRoute opens a route to STAFF holding perm (on top of roles); the
 	// handler's division checks then use the divisions perm covers.
 	permRoute := func(path string, handler http.Handler, method string, perm model.Permission, roles ...model.Role) {
 		roles = withStaff(roles)
 		noteStaff(path, method, perm, roles)
-		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), StaffGrants(a, perm), gate)).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate)).Methods(method)
 	}
 	permBulkRoute := func(path string, handler http.Handler, method string, perm model.Permission, roles ...model.Role) {
 		roles = withStaff(roles)
 		noteStaff(path, method, perm, roles)
-		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), StaffGrants(a, perm), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
 
 	// authRoute is route() behind the stricter auth limiter, for signed-in
 	// endpoints that check a password or code (guessing surfaces).
 	authRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		noteStaff(path, method, "", roles)
-		api.Handle(path, Chain(handler, authLimiter, authed, RequireRoles(roles...))).Methods(method)
+		api.Handle(path, Chain(handler, authLimiter, authed, audited, RequireRoles(roles...))).Methods(method)
 	}
 
 	bulkRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		noteStaff(path, method, "", roles)
-		api.Handle(path, Chain(handler, authed, RequireRoles(roles...), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
 
 	// ---------------------------------------------------------- public ---
@@ -157,7 +160,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// /metrics: METRICS_TOKEN bearer for scrapers, else ADMIN JWT.
 	api.Handle("/metrics", requireMetricsAccess(cfg.Security.MetricsToken,
-		Chain(handleMetrics(a), authed, RequireRoles(adminOnly...)), handleMetrics(a))).Methods(http.MethodGet)
+		Chain(handleMetrics(a), authed, audited, RequireRoles(adminOnly...)), handleMetrics(a))).Methods(http.MethodGet)
 
 	// -------------------------------------------------------------- me ---
 	route("/v1/auth/me", handleMe(a), http.MethodGet, signedIn...)

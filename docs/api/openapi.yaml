@@ -1068,6 +1068,8 @@ components:
           type: string
         actorId:
           type: string
+        actorRole:
+          type: string
         afterJson:
           type: string
         beforeJson:
@@ -1075,16 +1077,26 @@ components:
         createdAt:
           format: date-time
           type: string
+        details:
+          type: string
         entityId:
           type: string
         entityType:
           type: string
+        httpMethod:
+          type: string
         id:
+          type: string
+        outcome:
           type: string
         requestId:
           type: string
+        route:
+          type: string
         schoolId:
           type: string
+        statusCode:
+          type: integer
       type: object
     ModelClass:
       properties:

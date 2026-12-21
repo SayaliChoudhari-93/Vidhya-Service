@@ -50,6 +50,26 @@ func (r *Recorder) Record(ctx context.Context, schoolID, actorID, action, entity
 	return nil
 }
 
+// RecordEntry inserts a full audit row (ID and time are filled in). If the
+// school no longer exists the row is kept without it, so no event is lost.
+func (r *Recorder) RecordEntry(ctx context.Context, row *model.AuditLog) error {
+	if row.ID == "" {
+		row.ID = uuid.NewString()
+	}
+	if row.CreatedAt.IsZero() {
+		row.CreatedAt = time.Now()
+	}
+	err := r.db.WithContext(ctx).Create(row).Error
+	if err != nil && row.SchoolID != nil {
+		row.SchoolID = nil
+		err = r.db.WithContext(ctx).Create(row).Error
+	}
+	if err != nil {
+		logger.Log.Error(row.RequestID, "AUDIT_WRITE_FAILED", "audit %s on %s not recorded: %s", row.Action, row.EntityType, err)
+	}
+	return err
+}
+
 // List returns recent audit entries for a school.
 func (r *Recorder) List(ctx context.Context, schoolID string, limit, offset int) ([]model.AuditLog, error) {
 	var rows []model.AuditLog

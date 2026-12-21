@@ -40,15 +40,22 @@ func (PasswordResetToken) TableName() string { return "password_reset_tokens" }
 
 // AuditLog records who changed what for compliance disputes.
 type AuditLog struct {
-	ID         string    `json:"id" gorm:"column:id;primaryKey"`
-	SchoolID   *string   `json:"schoolId,omitempty" gorm:"column:school_id"`
-	ActorID    *string   `json:"actorId,omitempty" gorm:"column:actor_id"`
-	Action     string    `json:"action" gorm:"column:action"`
-	EntityType string    `json:"entityType" gorm:"column:entity_type"`
-	EntityID   string    `json:"entityId" gorm:"column:entity_id"`
-	BeforeJSON string    `json:"beforeJson,omitempty" gorm:"column:before_json"`
-	AfterJSON  string    `json:"afterJson,omitempty" gorm:"column:after_json"`
-	RequestID  string    `json:"requestId,omitempty" gorm:"column:request_id"`
+	ID         string  `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID   *string `json:"schoolId,omitempty" gorm:"column:school_id"`
+	ActorID    *string `json:"actorId,omitempty" gorm:"column:actor_id"`
+	Action     string  `json:"action" gorm:"column:action"`
+	EntityType string  `json:"entityType" gorm:"column:entity_type"`
+	EntityID   string  `json:"entityId" gorm:"column:entity_id"`
+	BeforeJSON string  `json:"beforeJson,omitempty" gorm:"column:before_json"`
+	AfterJSON  string  `json:"afterJson,omitempty" gorm:"column:after_json"`
+	RequestID  string  `json:"requestId,omitempty" gorm:"column:request_id"`
+	// Request context, filled for every write through the API.
+	ActorRole  string    `json:"actorRole,omitempty" gorm:"column:actor_role"`
+	HTTPMethod string    `json:"httpMethod,omitempty" gorm:"column:http_method"`
+	Route      string    `json:"route,omitempty" gorm:"column:route"`
+	StatusCode int       `json:"statusCode,omitempty" gorm:"column:status_code"`
+	Outcome    string    `json:"outcome,omitempty" gorm:"column:outcome"` // SUCCESS, DENIED, REJECTED, ERROR
+	Details    string    `json:"details,omitempty" gorm:"column:details"` // JSON: path ids, never the body
 	CreatedAt  time.Time `json:"createdAt" gorm:"column:created_at"`
 }
 

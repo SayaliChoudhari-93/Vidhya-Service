@@ -30,7 +30,7 @@ security (see `.github/CODEOWNERS`).
 - [ ] No secrets, keys or real personal data in code, tests, fixtures or logs (SEC-04, LOG-01).
 - [ ] Responses use view structs; no new field exposes hashes, secrets or another user's PII (DATA-01).
 - [ ] Error messages are generic to the caller; details go to logs with the request id (SEC-08).
-- [ ] Admin/sensitive actions are audited (DATA-04).
+- [ ] Admin/sensitive actions are audited (DATA-04); new write routes are registered through the route helpers so `AuditWrites` records them (DATA-05). Nothing from a request body goes into the audit log.
 
 ### Database
 - [ ] Queries are parameterised and filter by `school_id` (SQL-01, TEN-03).

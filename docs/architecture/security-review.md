@@ -216,6 +216,32 @@ start date, expiry, revocation, role switched off, per-permission scope,
 redaction), `TestRBACPolicyMatrix` (STAFF with every permission) and
 `staff_service_test.go`.
 
+## 13. Audit of every change (December 2026)
+
+Every write by any role (ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT, STAFF,
+STUDENT, PARENT) is now written to `audit_logs`, as well as refused
+attempts and sign-in attempts. Each row carries:
+
+| Column | Meaning |
+|---|---|
+| `actor_id`, `actor_role` | who (empty for a failed sign-in) |
+| `school_id` | the school the row belongs to; a non-admin reaching for another school is recorded under their own school with `otherSchool: true` |
+| `action` | `API_POST`/`API_PUT`/`API_PATCH`/`API_DELETE`, or a named action such as `CUSTOM_ROLE_ASSIGNED` |
+| `http_method`, `route` | the route template, e.g. `/v1/schools/{school_id}/classes/{class_id}` |
+| `entity_type`, `entity_id` | what was changed (for a create, the new id) |
+| `status_code`, `outcome` | SUCCESS, DENIED (401/403), REJECTED (other 4xx), ERROR (5xx) |
+| `details` | JSON: the path ids, the query keys (never values) and the created id |
+| `request_id`, `created_at` | ties the row to logs and gives the time |
+
+Request bodies are never stored, so the log holds no password, date of
+birth, phone or address. Indexes on `(actor_id, created_at)` and
+`(school_id, action, created_at)` keep per-person and per-school queries
+fast for later data engineering. Named actions (custom roles, user changes)
+add a second row with the business meaning; role and responsibility
+allocations are therefore recorded twice: once by the route and once by
+name. `TestEveryWriteRouteIsAudited` calls every write route and fails if
+any is not recorded.
+
 ## Remaining recommendations (not yet done)
 
 1. Put WAF or a Redis-backed rate limit in front of the ALB; turn on RDS
