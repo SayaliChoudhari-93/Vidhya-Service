@@ -174,7 +174,7 @@ change, divisions existed as rows but a teacher could read every student
 of the school. Now:
 
 - every role's access is computed per division (`visibleDivisions`) and
-  applied to every list and every record (rules RBAC-02, RBAC-03);
+  applied to every list and every record (rules RBAC-06, RBAC-07);
 - attendance and marks must name students in that division;
 - the database refuses rows that link two schools (changelog 021);
 - a deactivated school is locked out at once: sign-in, refresh and every
@@ -183,6 +183,38 @@ of the school. Now:
 Tested by `division_isolation_http_test.go` (35 teacher routes against
 another division), `divisions_http_test.go` (2-B class teacher plus 4-C
 subject teacher sees only those) and `TestDatabaseRefusesCrossSchoolLinks`.
+
+## 12. Custom roles (December 2026)
+
+Schools need people with temporary, narrow access: a substitute teacher, a
+temporary librarian, an exam helper. Without a way to grant that, schools
+share the principal's login. Custom roles give each such person their own
+account with only what they need:
+
+- **Who controls it**: only ADMIN creates roles, creates STAFF users and
+  assigns or revokes roles. PRINCIPAL cannot, so a school cannot widen its
+  own access. Every change is audited (CUSTOM_ROLE_CREATED/UPDATED,
+  STAFF_CREATED, CUSTOM_ROLE_ASSIGNED/REVOKED).
+- **What a role can hold**: a fixed catalogue of 11 operational
+  permissions (student directory or profile, attendance read/mark, marks
+  read/record, homework, timetable, fees read/collect). Nothing in it
+  manages users, fee settings, schools or other roles, so a custom role can
+  never escalate to PRINCIPAL or ADMIN.
+- **Where and how long**: each assignment names its divisions (or all) and
+  must end within 366 days; it can start later but never earlier than
+  today. Each permission covers only the divisions of the assignment that
+  grants it.
+- **Immediate effect**: grants are read on every request, so revoking an
+  assignment, switching a role off, deactivating the user or reaching the
+  end date stops access on the next request.
+- **Least data**: with `students.directory` only, student records come
+  back without contact details, date of birth, address or parent link.
+- **Sign-in**: STAFF always uses two-factor sign-in.
+
+Tested by `staff_http_test.go` (wrong role, other school, no assignment,
+start date, expiry, revocation, role switched off, per-permission scope,
+redaction), `TestRBACPolicyMatrix` (STAFF with every permission) and
+`staff_service_test.go`.
 
 ## Remaining recommendations (not yet done)
 

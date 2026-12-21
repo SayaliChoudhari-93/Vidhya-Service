@@ -101,3 +101,19 @@ func TestLocalAllowsOptOutAndRejectsBadValues(t *testing.T) {
 		t.Fatal("invalid MAIL_FROM must be rejected in every environment")
 	}
 }
+
+func TestLogFormat(t *testing.T) {
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("LOG_FORMAT", " json ")
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Log.Format != "JSON" {
+		t.Fatalf("Format = %q", cfg.Log.Format)
+	}
+	t.Setenv("LOG_FORMAT", "yaml")
+	if _, err := Read(); err == nil || !strings.Contains(err.Error(), "LOG_FORMAT") {
+		t.Fatalf("want a LOG_FORMAT error, got %v", err)
+	}
+}

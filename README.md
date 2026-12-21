@@ -348,6 +348,7 @@ The enforced table is `expectedRBAC` in
 | GET | `…/students/search?q=` | staff, teachers, accountant | Find a student by name, admission or roll number (teachers: their classes only) |
 | POST | `…/students` | staff | Create a student |
 | POST | `…/students/bulk-import` | staff | Import students from CSV |
+| POST | `…/students/moves` | staff | Move students between divisions, with new roll numbers (all or nothing) |
 | GET | `…/students/{student_id}` | any (own) | Get a student |
 | PUT | `…/students/{student_id}` | staff | Update a student |
 | DELETE | `…/students/{student_id}` | staff | Deactivate a student |
@@ -365,6 +366,7 @@ The enforced table is `expectedRBAC` in
 | GET | `…/me/timetable` | teacher | My periods this week |
 | GET | `…/me/children` | parent | Each child: class, attendance (30 days), fees due |
 | GET | `…/me/leave-requests` | any | My leave requests (a parent's include their children's) |
+| GET | `…/me/permissions` | any (STAFF) | What my custom roles allow today, and where |
 
 #### Classes and subjects
 
@@ -409,6 +411,7 @@ attendance and the class teacher's remark, and is also served as a PDF.
 |---|---|---|---|
 | GET | `…/classes/{class_id}/exams` | any | Exams of a class |
 | POST | `…/exams` | staff, teachers | Schedule an exam |
+| POST | `…/exams/standard` | staff | Schedule an exam in every division of a standard |
 | GET | `…/exams/{exam_id}` | staff, teachers | Get an exam |
 | PUT | `…/exams/{exam_id}` | staff, teachers | Update an exam |
 | DELETE | `…/exams/{exam_id}` | staff, teachers | Delete an exam and its results |
@@ -468,7 +471,7 @@ attendance and the class teacher's remark, and is also served as a PDF.
 | Method | Path | Roles | What it does |
 |---|---|---|---|
 | GET | `…/announcements` | any | Announcements |
-| POST | `…/announcements` | staff | Publish an announcement |
+| POST | `…/announcements` | staff | Publish to the school, a division (`classId`) or a standard (`gradeLevel`) |
 | PUT | `…/announcements/{announcement_id}` | staff | Correct an announcement |
 | DELETE | `…/announcements/{announcement_id}` | staff | Delete an announcement |
 
@@ -497,6 +500,8 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | POST | `…/fee-plans` | staff | Charge an item to classes, per instalment |
 | DELETE | `…/fee-plans/{fee_plan_id}` | staff | Delete a plan (not once generated) |
 | POST | `…/fee-plans/{fee_plan_id}/generate` | staff | Create the instalments (safe to repeat) |
+| POST | `…/fee-plans/{fee_plan_id}/classes` | staff | Add divisions (by id or standard) to a plan |
+| GET | `…/fees/unbilled-divisions` | staff, accountant | Divisions with students that no plan bills |
 | GET | `…/concession-types` | staff, accountant | Concessions |
 | POST | `…/concession-types` | staff | Define a concession (% off) |
 | DELETE | `…/concession-types/{concession_type_id}` | staff | Delete an unused concession |
@@ -516,6 +521,17 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | POST | `…/fees/late-fees/apply?asOf=` | staff | Update late fees (run daily) |
 | GET | `…/fees/outstanding?classId=&asOf=` | staff, accountant | Defaulters with ageing |
 | POST | `…/accountants` | staff | Create an accountant |
+
+#### Custom roles (ADMIN only)
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/custom-roles/permissions` | admin | The permission catalogue |
+| GET, POST | `…/custom-roles` | admin | List or create custom roles |
+| GET, PUT | `…/custom-roles/{role_id}` | admin | Read, change or switch off a role |
+| GET, POST | `…/staff` | admin | List or create STAFF users |
+| GET, POST | `…/staff/{user_id}/assignments` | admin | List or make assignments |
+| DELETE | `…/staff/{user_id}/assignments/{assignment_id}` | admin | Revoke an assignment |
 
 #### Data protection
 
@@ -572,7 +588,38 @@ exams.
 - **Who sees what**: principal, admin and accountant see all divisions. A
   teacher sees only the divisions where they are the class teacher or teach
   a subject. A student sees their own division, a parent their children's.
+  A STAFF user sees the divisions their custom roles cover.
   This applies to every list and every record, not only to `/grades`.
+- **A whole standard at once**:
+  - `POST …/exams/standard` schedules an exam in every division of a
+    standard that teaches the subject;
+  - an announcement with `"gradeLevel": 6` reaches all of class 6;
+  - a fee plan with `"gradeLevels": [6]` bills every class-6 division, and
+    `GET …/fees/unbilled-divisions?academicYearId=` shows divisions with
+    students that no plan bills (add them with `POST …/fee-plans/{id}/classes`);
+  - `POST …/students/moves` re-divides students (e.g. 6-A to 6-D shuffled
+    into 7-A to 7-E) with new roll numbers, all or nothing.
+
+### Custom roles
+
+A school can give someone narrow, temporary access without sharing a
+principal's login: a substitute teacher, a temporary librarian, an exam
+helper. **Only ADMIN** manages this.
+
+1. Define a role from the permission catalogue
+   (`GET …/custom-roles/permissions`):
+   `POST …/custom-roles {"name":"Substitute teacher","permissions":["attendance.mark","students.directory","homework.manage"]}`.
+2. Create the person as a STAFF user (invited by email, two-factor sign-in
+   always on): `POST …/staff`.
+3. Assign the role for chosen divisions and dates:
+   `POST …/staff/{user_id}/assignments {"customRoleId":"…","classIds":["<6-B>"],"validUntil":"2027-01-31"}`
+   (`"allDivisions": true` instead of `classIds`; at most 366 days).
+4. Revoke with `DELETE …/staff/{user_id}/assignments/{assignment_id}`, or
+   switch the role off for everyone with `PUT …/custom-roles/{id} {"isActive":false}`.
+   Both take effect on the next request.
+
+The STAFF user can check what they hold with `GET …/me/permissions`. Each
+route a STAFF user may call is marked `x-staff-permission` in the API spec.
 
 ### Health and metrics
 

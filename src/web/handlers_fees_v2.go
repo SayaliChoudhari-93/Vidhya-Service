@@ -208,6 +208,62 @@ func handleGenerateFeePlan(a *app.App) http.HandlerFunc {
 	}
 }
 
+// handleAddFeePlanClasses handles POST .../fee-plans/{fee_plan_id}/classes:
+// add divisions (by id or by standard) to a plan, e.g. one opened mid-year.
+func handleAddFeePlanClasses(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req fees.AddPlanClassesRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		refs := []ref{}
+		for _, c := range req.ClassIDs {
+			refs = append(refs, refOf(repository.ResClass, c))
+		}
+		if err := own(r.Context(), a, schoolID, refs...); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		id := mux.Vars(r)["fee_plan_id"]
+		p, err := a.FeesService.AddPlanClasses(r.Context(), schoolID, id, req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		recordAudit(r, a, "FEE_PLAN_CLASSES_ADDED", "fee_plan", id)
+		util.WriteOK(w, p)
+	}
+}
+
+// handleUnbilledDivisions handles GET .../fees/unbilled-divisions: divisions
+// with students that no fee plan of the year charges.
+func handleUnbilledDivisions(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		yearID, err := yearParam(r, a, schoolID, true)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		rows, err := a.FeesService.UnbilledDivisions(r.Context(), schoolID, yearID)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, rows)
+	}
+}
+
 // ----------------------------------------------------------- concessions
 
 func handleCreateConcessionType(a *app.App) http.HandlerFunc {

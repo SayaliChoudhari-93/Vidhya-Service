@@ -43,6 +43,40 @@ func handleCreateExam(a *app.App) http.HandlerFunc {
 	}
 }
 
+// handleCreateStandardExam handles POST .../exams/standard: one exam for
+// every division of a standard that teaches the subject, all or nothing.
+func handleCreateStandardExam(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req exam.StandardExamRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if req.SubjectID == "" {
+			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrInvalidPayload, "subjectId is required"))
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResSubject, req.SubjectID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		res, err := a.ExamService.CreateStandardExam(r.Context(), schoolID, actorID(r), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		for _, e := range res.Exams {
+			recordAudit(r, a, "EXAM_CREATED_FOR_STANDARD", "exam", e.ID)
+		}
+		util.WriteCreated(w, res)
+	}
+}
+
 func handleListClassExams(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)

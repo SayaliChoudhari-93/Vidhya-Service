@@ -196,13 +196,14 @@ func (r *PilotRepository) ListAnnouncements(ctx context.Context, schoolID string
 	var rows []model.Announcement
 	q := r.db.WithContext(ctx).Where("school_id = ?", schoolID)
 	if classID != nil {
-		q = q.Where("class_id = ? OR class_id IS NULL", *classID)
+		q = q.Where("(class_id IS NULL AND grade_level IS NULL) OR class_id = ? OR grade_level = (SELECT grade_level FROM classes WHERE id = ?)", *classID, *classID)
 	}
 	if !scope.All {
 		if len(scope.ClassIDs) == 0 {
-			q = q.Where("class_id IS NULL")
+			q = q.Where("class_id IS NULL AND grade_level IS NULL")
 		} else {
-			q = q.Where("class_id IS NULL OR class_id IN ?", scope.ClassIDs)
+			q = q.Where("(class_id IS NULL AND grade_level IS NULL) OR class_id IN ? OR grade_level IN (SELECT grade_level FROM classes WHERE id IN ? AND grade_level IS NOT NULL)",
+				scope.ClassIDs, scope.ClassIDs)
 		}
 	}
 	err := q.Order("published_at DESC").Limit(limit).Offset(offset).Find(&rows).Error
@@ -210,6 +211,17 @@ func (r *PilotRepository) ListAnnouncements(ctx context.Context, schoolID string
 		return nil, fmt.Errorf("PilotRepository.ListAnnouncements: %w", err)
 	}
 	return rows, nil
+}
+
+// GradeHasDivisions reports whether the school has a division of the
+// standard.
+func (r *PilotRepository) GradeHasDivisions(ctx context.Context, schoolID string, gradeLevel int) (bool, error) {
+	var n int64
+	if err := r.db.WithContext(ctx).Model(&model.Class{}).Where("school_id = ? AND grade_level = ?", schoolID, gradeLevel).
+		Count(&n).Error; err != nil {
+		return false, fmt.Errorf("PilotRepository.GradeHasDivisions: %w", err)
+	}
+	return n > 0, nil
 }
 
 // --- teacher attendance ---
@@ -423,18 +435,25 @@ func (r *PilotRepository) CountPendingLeave(ctx context.Context, schoolID string
 // should receive an announcement: everyone in the school, or - for a class
 // announcement - the class's students, their linked parents, the class
 // teacher and subject teachers. Also returns the school's name.
-func (r *PilotRepository) ListAnnouncementRecipients(ctx context.Context, schoolID string, classID *string) ([]string, string, error) {
+func (r *PilotRepository) ListAnnouncementRecipients(ctx context.Context, schoolID string, classID *string, gradeLevel *int) ([]string, string, error) {
 	var sch model.School
 	if err := r.db.WithContext(ctx).Select("name").First(&sch, "id = ?", schoolID).Error; err != nil {
 		return nil, "", fmt.Errorf("PilotRepository.ListAnnouncementRecipients: school: %w", err)
 	}
 	q := r.db.WithContext(ctx).Model(&model.User{}).Distinct("email").
 		Where("school_id = ? AND is_active = ?", schoolID, true)
-	if classID != nil && *classID != "" {
-		students := r.db.Model(&model.Student{}).Select("user_id").Where("class_id = ?", *classID)
+	var classes *gorm.DB
+	switch {
+	case classID != nil && *classID != "":
+		classes = r.db.Model(&model.Class{}).Select("id").Where("id = ? AND school_id = ?", *classID, schoolID)
+	case gradeLevel != nil:
+		classes = r.db.Model(&model.Class{}).Select("id").Where("grade_level = ? AND school_id = ?", *gradeLevel, schoolID)
+	}
+	if classes != nil {
+		students := r.db.Model(&model.Student{}).Select("user_id").Where("class_id IN (?)", classes)
 		parents := r.db.Model(&model.ParentStudent{}).Select("parent_user_id").Where("student_user_id IN (?)", students)
-		classTeacher := r.db.Model(&model.Class{}).Select("class_teacher_id").Where("id = ? AND class_teacher_id IS NOT NULL", *classID)
-		subjectTeachers := r.db.Model(&model.ClassSubject{}).Select("teacher_id").Where("class_id = ? AND teacher_id IS NOT NULL", *classID)
+		classTeacher := r.db.Model(&model.Class{}).Select("class_teacher_id").Where("id IN (?) AND class_teacher_id IS NOT NULL", classes)
+		subjectTeachers := r.db.Model(&model.ClassSubject{}).Select("teacher_id").Where("class_id IN (?) AND teacher_id IS NOT NULL", classes)
 		q = q.Where("id IN (?) OR id IN (?) OR id IN (?) OR id IN (?)", students, parents, classTeacher, subjectTeachers)
 	}
 	var emails []string

@@ -201,7 +201,7 @@ func Read() (*Configuration, error) {
 		},
 		Log: LogConfig{
 			Level:  getEnv("LOG_LEVEL", "INFO"),
-			Format: getEnv("LOG_FORMAT", "TEXT"),
+			Format: strings.ToUpper(strings.TrimSpace(getEnv("LOG_FORMAT", "TEXT"))),
 		},
 		Seed: SeedConfig{
 			Enabled:       getEnvBool("SEED_ADMIN_ENABLED", true),
@@ -335,12 +335,15 @@ func (c *Configuration) validate() error {
 	if c.Mail.Driver != "log" && c.Mail.Driver != "smtp" {
 		return fmt.Errorf("MAIL_DRIVER must be 'log' or 'smtp'")
 	}
+	if c.Log.Format != "TEXT" && c.Log.Format != "JSON" {
+		return fmt.Errorf("LOG_FORMAT must be TEXT or JSON")
+	}
 	if _, err := c.Mail.FromAddress(); err != nil {
 		return err
 	}
 	for _, r := range c.Security.MFARequiredRoles {
 		if !knownRoles[r] {
-			return fmt.Errorf("APP_MFA_REQUIRED_ROLES: unknown role %q (use ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT, STUDENT, PARENT or 'none')", r)
+			return fmt.Errorf("APP_MFA_REQUIRED_ROLES: unknown role %q (use ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT, STAFF, STUDENT, PARENT or 'none')", r)
 		}
 	}
 	if !c.IsProduction() {

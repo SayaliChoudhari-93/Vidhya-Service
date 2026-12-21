@@ -312,6 +312,49 @@ func handleRecordPromotion(a *app.App) http.HandlerFunc {
 	}
 }
 
+// handleMoveStudents handles POST .../students/moves: re-divide students
+// between divisions, all or nothing, with new roll numbers.
+func handleMoveStudents(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req operations.BulkMoveRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if len(req.Moves) > operations.MaxBulkMoves {
+			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrInvalidPayload, "moves lists too many students"))
+			return
+		}
+		refs := []ref{refPtr(repository.ResAcademicYear, req.FromAcademicYearID), refPtr(repository.ResAcademicYear, req.ToAcademicYearID)}
+		classes := map[string]bool{}
+		for _, m := range req.Moves {
+			refs = append(refs, refOf(repository.ResStudent, m.StudentID))
+			if !classes[m.ToClassID] {
+				classes[m.ToClassID] = true
+				refs = append(refs, refOf(repository.ResClass, m.ToClassID))
+			}
+		}
+		if err := own(r.Context(), a, schoolID, refs...); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		res, err := a.OperationsService.MoveStudents(r.Context(), schoolID, actorID(r), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		for _, m := range req.Moves {
+			recordAudit(r, a, "STUDENT_MOVED", "student", m.StudentID)
+		}
+		util.WriteOK(w, res)
+	}
+}
+
 func handlePromoteClass(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)

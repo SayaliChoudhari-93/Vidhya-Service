@@ -24,6 +24,7 @@ security (see `.github/CODEOWNERS`).
 - [ ] Handler calls `resolveSchoolID(r)` and proves every path/body ID belongs to the school with `own(...)` or a school-scoped service call (TEN-01, TEN-02).
 - [ ] Students see only themselves, parents only linked children, teachers only classes they teach (RBAC-04).
 - [ ] Nothing lets a principal act on another school, on an admin/principal, or on themselves via admin endpoints (RBAC-05).
+- [ ] A route opened to STAFF goes through `permRoute` with the narrowest catalogue permission, and its handler checks the division (RBAC-08). No new permission grants user, fee-setting or school management.
 
 ### Data and secrets
 - [ ] No secrets, keys or real personal data in code, tests, fixtures or logs (SEC-04, LOG-01).

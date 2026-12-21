@@ -31,6 +31,44 @@ func (r *ExamRepository) CreateExam(ctx context.Context, e *model.Exam) error {
 	return nil
 }
 
+// StandardDivision is a division of a standard and whether it teaches a
+// subject.
+type StandardDivision struct {
+	ClassID        string `json:"classId"`
+	Name           string `json:"name"`
+	Section        string `json:"section"`
+	TeachesSubject bool   `json:"teachesSubject"`
+}
+
+// DivisionsOfStandard lists a school's divisions of one standard (optionally
+// of one academic year), saying which teach the subject.
+func (r *ExamRepository) DivisionsOfStandard(ctx context.Context, schoolID string, gradeLevel int, academicYear, subjectID string) ([]StandardDivision, error) {
+	var rows []StandardDivision
+	q := r.db.WithContext(ctx).Table("classes c").
+		Select(`c.id AS class_id, c.name, c.section,
+		        EXISTS (SELECT 1 FROM class_subjects cs WHERE cs.class_id = c.id AND cs.subject_id = ?) AS teaches_subject`, subjectID).
+		Where("c.school_id = ? AND c.grade_level = ?", schoolID, gradeLevel)
+	if academicYear != "" {
+		q = q.Where("c.academic_year = ?", academicYear)
+	}
+	if err := q.Order("c.section").Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("ExamRepository.DivisionsOfStandard: %w", err)
+	}
+	return rows, nil
+}
+
+// CreateExams inserts exams all or nothing.
+func (r *ExamRepository) CreateExams(ctx context.Context, exams []*model.Exam) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, e := range exams {
+			if err := tx.Create(e).Error; err != nil {
+				return fmt.Errorf("ExamRepository.CreateExams: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
 // ExistsByClassSubjectTypeDate reports whether an exam of the same type,
 // for the same class and subject, is already scheduled on this date -
 // catches accidental double-entry of the same exam.

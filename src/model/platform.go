@@ -179,6 +179,7 @@ type Announcement struct {
 	Title       string    `json:"title" gorm:"column:title"`
 	Body        string    `json:"body" gorm:"column:body"`
 	ClassID     *string   `json:"classId,omitempty" gorm:"column:class_id"`
+	GradeLevel  *int      `json:"gradeLevel,omitempty" gorm:"column:grade_level"` // a whole standard
 	PublishedBy string    `json:"publishedBy" gorm:"column:published_by"`
 	PublishedAt time.Time `json:"publishedAt" gorm:"column:published_at"`
 	CreatedAt   time.Time `json:"createdAt" gorm:"column:created_at"`

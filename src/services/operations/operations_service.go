@@ -61,6 +61,10 @@ type AnnouncementRequest struct {
 	Title   string  `json:"title"`
 	Body    string  `json:"body"`
 	ClassID *string `json:"classId,omitempty"`
+	// GradeLevel addresses every division of a standard (e.g. 6 for 6-A to
+	// 6-K). At most one of classId and gradeLevel; neither means the whole
+	// school.
+	GradeLevel *int `json:"gradeLevel,omitempty"`
 	// NotifyEmail also emails the announcement to every active member of
 	// the audience (whole school, or the class's students, their parents
 	// and teachers).
@@ -253,12 +257,28 @@ func (s *Service) PublishAnnouncement(ctx context.Context, schoolID, publishedBy
 	if len(req.Title) > 200 || len(req.Body) > 10000 {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "title max 200 and body max 10000 characters")
 	}
+	if req.ClassID != nil && *req.ClassID == "" {
+		req.ClassID = nil
+	}
+	if req.GradeLevel != nil {
+		if req.ClassID != nil {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "give classId or gradeLevel, not both")
+		}
+		ok, err := s.repo.GradeHasDivisions(ctx, schoolID, *req.GradeLevel)
+		if err != nil {
+			return nil, fmt.Errorf("operations.PublishAnnouncement: %w", err)
+		}
+		if !ok {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "this school has no division of that standard")
+		}
+	}
 	a := &model.Announcement{
 		ID:          uuid.NewString(),
 		SchoolID:    schoolID,
 		Title:       req.Title,
 		Body:        req.Body,
 		ClassID:     req.ClassID,
+		GradeLevel:  req.GradeLevel,
 		PublishedBy: publishedBy,
 		PublishedAt: time.Now(),
 	}
@@ -267,7 +287,7 @@ func (s *Service) PublishAnnouncement(ctx context.Context, schoolID, publishedBy
 	}
 	res := &AnnouncementResult{Announcement: *a}
 	if req.NotifyEmail && s.outbox != nil {
-		recipients, schoolName, err := s.repo.ListAnnouncementRecipients(ctx, schoolID, req.ClassID)
+		recipients, schoolName, err := s.repo.ListAnnouncementRecipients(ctx, schoolID, req.ClassID, req.GradeLevel)
 		if err != nil {
 			return nil, fmt.Errorf("operations.PublishAnnouncement: recipients: %w", err)
 		}
@@ -464,6 +484,97 @@ func (s *Service) PromoteClass(ctx context.Context, schoolID, promotedBy string,
 	}
 	res.Promoted = len(rows)
 	return res, nil
+}
+
+// StudentMove moves one student to another division, optionally with a new
+// roll number there.
+type StudentMove struct {
+	StudentID  string `json:"studentId"`
+	ToClassID  string `json:"toClassId"`
+	RollNumber string `json:"rollNumber,omitempty"`
+}
+
+// BulkMoveRequest re-divides students, e.g. 6-A to 6-D shuffled into 7-A to
+// 7-E at promotion, or a mid-year rebalance.
+type BulkMoveRequest struct {
+	Moves              []StudentMove `json:"moves"`
+	FromAcademicYearID *string       `json:"fromAcademicYearId,omitempty"`
+	ToAcademicYearID   *string       `json:"toAcademicYearId,omitempty"`
+}
+
+// BulkMoveResult reports the moves made.
+type BulkMoveResult struct {
+	Moved int `json:"moved"`
+}
+
+// MaxBulkMoves caps one bulk move.
+const MaxBulkMoves = 500
+
+// MoveStudents applies every move or none. It refuses a student listed
+// twice, a move to the student's own division, and a roll number already
+// taken in the target division (by a student who stays) or given twice.
+// The caller has checked that students and classes belong to the school.
+func (s *Service) MoveStudents(ctx context.Context, schoolID, movedBy string, req BulkMoveRequest) (*BulkMoveResult, error) {
+	if len(req.Moves) == 0 || len(req.Moves) > MaxBulkMoves {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, fmt.Sprintf("moves must list 1-%d students", MaxBulkMoves))
+	}
+	seen := map[string]bool{}
+	targets := []string{}
+	for i, m := range req.Moves {
+		m.RollNumber = strings.TrimSpace(m.RollNumber)
+		req.Moves[i] = m
+		if m.StudentID == "" || m.ToClassID == "" {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, fmt.Sprintf("move %d: studentId and toClassId are required", i+1))
+		}
+		if len(m.RollNumber) > 20 {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, fmt.Sprintf("move %d: rollNumber is at most 20 characters", i+1))
+		}
+		if seen[m.StudentID] {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, fmt.Sprintf("move %d: student listed twice", i+1))
+		}
+		seen[m.StudentID] = true
+		targets = append(targets, m.ToClassID)
+	}
+	taken, err := s.repo.RollNumbersIn(ctx, schoolID, targets)
+	if err != nil {
+		return nil, fmt.Errorf("operations.MoveStudents: %w", err)
+	}
+	given := map[string]bool{}
+	now := time.Now().UTC()
+	rows := make([]model.ClassPromotion, 0, len(req.Moves))
+	rolls := map[string]string{}
+	for i, m := range req.Moves {
+		current, err := s.repo.CurrentClassOf(ctx, schoolID, m.StudentID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.WithMessage(apperrors.ErrNotFound, fmt.Sprintf("move %d: student not found", i+1))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("operations.MoveStudents: %w", err)
+		}
+		if current != nil && *current == m.ToClassID {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, fmt.Sprintf("move %d: the student is already in that division", i+1))
+		}
+		if m.RollNumber != "" {
+			key := m.ToClassID + "|" + m.RollNumber
+			if holder, ok := taken[m.ToClassID][m.RollNumber]; (ok && !seen[holder]) || given[key] {
+				return nil, apperrors.WithMessage(apperrors.ErrConflict,
+					fmt.Sprintf("move %d: roll number %s is already taken in that division", i+1, m.RollNumber))
+			}
+			given[key] = true
+			rolls[m.StudentID] = m.RollNumber
+		}
+		to := m.ToClassID
+		rows = append(rows, model.ClassPromotion{
+			ID: uuid.NewString(), SchoolID: schoolID, StudentUserID: m.StudentID,
+			FromClassID: current, ToClassID: &to,
+			FromAcademicYearID: req.FromAcademicYearID, ToAcademicYearID: req.ToAcademicYearID,
+			PromotedBy: &movedBy, PromotedAt: now,
+		})
+	}
+	if err := s.repo.ApplyMoves(ctx, schoolID, rows, rolls); err != nil {
+		return nil, promotionErr("operations.MoveStudents", err)
+	}
+	return &BulkMoveResult{Moved: len(rows)}, nil
 }
 
 func promotionErr(op string, err error) error {

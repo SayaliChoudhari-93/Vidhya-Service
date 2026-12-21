@@ -501,6 +501,34 @@ components:
             $ref: '#/components/schemas/ExamSubjectResult'
           type: array
       type: object
+    ExamStandardExamRequest:
+      properties:
+        academicYear:
+          type: string
+        examDate:
+          type: string
+        examType:
+          type: string
+        gradeLevel:
+          type: integer
+        maxMarks:
+          type: number
+        name:
+          type: string
+        subjectId:
+          type: string
+      type: object
+    ExamStandardExamResult:
+      properties:
+        exams:
+          items:
+            $ref: '#/components/schemas/ModelExam'
+          type: array
+        skipped:
+          items:
+            $ref: '#/components/schemas/RepositoryStandardDivision'
+          type: array
+      type: object
     ExamSubjectResult:
       properties:
         exams:
@@ -535,6 +563,17 @@ components:
           type: number
         remarks:
           type: string
+      type: object
+    FeesAddPlanClassesRequest:
+      properties:
+        classIds:
+          items:
+            type: string
+          type: array
+        gradeLevels:
+          items:
+            type: integer
+          type: array
       type: object
     FeesAssignStudentFeeRequest:
       properties:
@@ -610,6 +649,10 @@ components:
           type: string
         frequency:
           type: string
+        gradeLevels:
+          items:
+            type: integer
+          type: array
       required:
         - academicYearId
         - feeItemId
@@ -955,6 +998,8 @@ components:
         createdAt:
           format: date-time
           type: string
+        gradeLevel:
+          type: integer
         id:
           type: string
         publishedAt:
@@ -2101,6 +2146,8 @@ components:
           type: string
         classId:
           type: string
+        gradeLevel:
+          type: integer
         notifyEmail:
           type: boolean
         title:
@@ -2119,6 +2166,8 @@ components:
           format: date-time
           type: string
         emailsQueued:
+          type: integer
+        gradeLevel:
           type: integer
         id:
           type: string
@@ -2141,6 +2190,22 @@ components:
         failed:
           type: integer
         imported:
+          type: integer
+      type: object
+    OperationsBulkMoveRequest:
+      properties:
+        fromAcademicYearId:
+          type: string
+        moves:
+          items:
+            $ref: '#/components/schemas/OperationsStudentMove'
+          type: array
+        toAcademicYearId:
+          type: string
+      type: object
+    OperationsBulkMoveResult:
+      properties:
+        moved:
           type: integer
       type: object
     OperationsBulkPromotionRequest:
@@ -2227,6 +2292,15 @@ components:
     OperationsReviewLeaveRequest:
       properties:
         status:
+          type: string
+      type: object
+    OperationsStudentMove:
+      properties:
+        rollNumber:
+          type: string
+        studentId:
+          type: string
+        toClassId:
           type: string
       type: object
     OperationsTeacherAttendanceRequest:
@@ -2367,6 +2441,17 @@ components:
         students:
           type: integer
       type: object
+    RepositoryStandardDivision:
+      properties:
+        classId:
+          type: string
+        name:
+          type: string
+        section:
+          type: string
+        teachesSubject:
+          type: boolean
+      type: object
     RepositoryStudentInfo:
       properties:
         admissionNumber:
@@ -2381,6 +2466,23 @@ components:
           type: string
         studentUserId:
           type: string
+      type: object
+    RepositoryUnbilledDivision:
+      properties:
+        classId:
+          type: string
+        gradeLevel:
+          type: integer
+        name:
+          type: string
+        plansForStandard:
+          items:
+            type: string
+          type: array
+        section:
+          type: string
+        students:
+          type: integer
       type: object
     SchoolCreateRequest:
       properties:
@@ -4273,7 +4375,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        With `notifyEmail`, emails parents (and students) of the school or class.
+        Addresses the whole school, one division (`classId`) or a whole standard (`gradeLevel`, including divisions opened later). With `notifyEmail`, emails the audience's students, parents and teachers.
       operationId: postSchoolsSchoolIdAnnouncements
       parameters:
         - in: path
@@ -6767,6 +6869,74 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/exams/standard:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Creates the exam in every division of the standard that teaches the subject, all or nothing; divisions without the subject are listed as skipped. 409 if any division already has it. Send an `Idempotency-Key` header. Audited.
+      operationId: postSchoolsSchoolIdExamsStandard
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExamStandardExamRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamStandardExamResult'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Schedule an exam for a whole standard
+      tags:
+        - Exams and marks
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/fee-items:
     get:
       description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.'
@@ -7069,7 +7239,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        Charges a fee item to classes for a year, per instalment: MONTHLY, BI_MONTHLY, QUARTERLY, HALF_YEARLY, ANNUAL or ONE_TIME. 409 if another plan of the same item and year covers one of the classes.
+        Charges a fee item to classes for a year, per instalment: MONTHLY, BI_MONTHLY, QUARTERLY, HALF_YEARLY, ANNUAL or ONE_TIME. `gradeLevels` (e.g. [6]) adds every division of those standards. 409 if another plan of the same item and year covers one of the classes.
       operationId: postSchoolsSchoolIdFeePlans
       parameters:
         - in: path
@@ -7184,6 +7354,73 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
       summary: Delete a fee plan
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/fee-plans/{fee_plan_id}/classes:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Adds divisions by id or by standard (`gradeLevels`), e.g. a division opened mid-year. Run generate again to bill its students; instalments that exist are skipped. Audited.
+      operationId: postSchoolsSchoolIdFeePlansFeePlanIdClasses
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: fee_plan_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesAddPlanClassesRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeePlan'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Add divisions to a fee plan
       tags:
         - Fees
       x-roles:
@@ -7494,6 +7731,70 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
       summary: Outstanding dues (defaulters)
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/fees/unbilled-divisions:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.
+
+        Divisions of the year with active students that no plan of the year charges, with the plans that bill other divisions of the same standard.
+      operationId: getSchoolsSchoolIdFeesUnbilledDivisions
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Academic year (required)
+          in: query
+          name: academicYearId
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RepositoryUnbilledDivision'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Divisions no fee plan bills
       tags:
         - Fees
       x-roles:
@@ -11666,6 +11967,74 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
       summary: Import students from CSV
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/students/moves:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Up to 500 moves, all or nothing, each with an optional new roll number. 409 if a roll number is taken in the target division by a student who stays, or given twice. Each move is kept in the promotion history and audited. Send an `Idempotency-Key` header.
+      operationId: postSchoolsSchoolIdStudentsMoves
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationsBulkMoveRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationsBulkMoveResult'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Move students between divisions
       tags:
         - People
       x-roles:

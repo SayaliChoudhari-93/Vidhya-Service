@@ -45,12 +45,12 @@ change is audited.
 | 6 | No way to see standards with their divisions, per role | Medium | **Fixed**: `GET /grades`, scoped per role |
 | 7 | A row of one school could point at another school's class, student or teacher | High | **Fixed**: composite foreign keys (changelog 021) |
 | 8 | Allocation changes were not audited | Medium | **Fixed**: CREATE_DIVISION, ASSIGN_CLASS_TEACHER, ALLOCATE/REMOVE_SUBJECT_TEACHER, DELETE_CLASS |
-| 9 | **Fee plans name divisions, not standards.** A division added mid-year (6-K) is not in "Class 6 tuition", so its students are never billed | High (revenue) | **Open**: let a plan target a standard (`grade_level`), or warn when a division is in no plan |
-| 10 | **One exam per division.** "Class 6 Maths unit test" means ten exams, and standard-wide results need ten lookups | Medium | **Open**: create an exam for every division of a standard in one call; report by standard |
-| 11 | **Announcements** go to the whole school or one division, not to "all of class 6" | Low | **Open**: target a standard |
-| 12 | **Substitute teachers.** Timetable slots alone do not grant access, so a substitute cannot take attendance. The risk is that schools share the principal's login instead | High (security in practice) | **Open**: time-limited substitution (division, teacher, from, to), audited |
+| 9 | **Fee plans name divisions, not standards.** A division added mid-year (6-K) is not in "Class 6 tuition", so its students are never billed | High (revenue) | **Fixed**: a plan can name standards (`gradeLevels`); `GET /fees/unbilled-divisions` lists divisions with students that no plan bills, with the plans of the same standard; `POST /fee-plans/{id}/classes` adds them |
+| 10 | **One exam per division.** "Class 6 Maths unit test" means ten exams, and standard-wide results need ten lookups | Medium | **Fixed**: `POST /exams/standard` creates it in every division that teaches the subject, all or nothing. A standard-wide results report is still to do |
+| 11 | **Announcements** go to the whole school or one division, not to "all of class 6" | Low | **Fixed**: `gradeLevel` on an announcement (changelog 024); divisions opened later see it too |
+| 12 | **Substitute teachers.** Timetable slots alone do not grant access, so a substitute cannot take attendance. The risk is that schools share the principal's login instead | High (security in practice) | **Fixed**: custom roles (changelog 023). ADMIN gives a STAFF user a role such as "Substitute teacher" for chosen divisions and dates; see RBAC-08 |
 | 13 | **Moving a student between divisions** mid-year: access follows the student, so the old division's teachers lose access, and new marks for the old division's exams are refused. Existing marks can still be corrected | Medium | By design; document for schools. A "history" view for the previous class teacher can be added if needed |
-| 14 | **Re-dividing at promotion** (6-A to 6-D shuffled into 7-A to 7-E) needs per-student moves; bulk promotion maps division to division | Medium | **Open**: bulk move with a CSV mapping |
+| 14 | **Re-dividing at promotion** (6-A to 6-D shuffled into 7-A to 7-E) needs per-student moves; bulk promotion maps division to division | Medium | **Fixed**: `POST /students/moves`, up to 500 moves with new roll numbers, all or nothing |
 | 15 | Roll numbers are unique per division, so moving a student can clash (409) | Low | Expected; the move asks for a new roll number |
 | 16 | Every teacher request runs one extra query for the teacher's divisions | Low (performance) | Indexed (changelog 022); cache per request if load grows |
 
@@ -68,11 +68,11 @@ change is audited.
    records. Until it is fixed, check after creating any division that it is
    in the standard's fee plans.
 4. **New routes without division checks.** Any new teacher-reachable
-   endpoint must call the division helpers. RBAC-02 in `RULES.md` requires a
+   endpoint must call the division helpers. RBAC-06 in `RULES.md` requires a
    case in `TestTeacherSeesOnlyAllocatedDivisions`; reviewers must insist.
 5. **Historical integrity.** The database guarantees records stay inside
    their school, not inside the right division at the time (a student's
-   division changes over time). That check is in the application (RBAC-03).
+   division changes over time). That check is in the application (RBAC-07).
    A direct SQL fix that bypasses the app can still file attendance under
    the wrong division.
 

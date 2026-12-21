@@ -122,6 +122,76 @@ func (r *FeeRepository) ListPlans(ctx context.Context, schoolID, yearID string) 
 	return rows, nil
 }
 
+// DivisionsOfGrades returns the divisions of a school for the year (by
+// name; divisions with no year count too) whose standard is one of levels.
+func (r *FeeRepository) DivisionsOfGrades(ctx context.Context, schoolID, yearName string, levels []int) ([]model.Class, error) {
+	var rows []model.Class
+	if err := r.q(ctx).Where("school_id = ? AND (academic_year = ? OR academic_year = '') AND grade_level IN ?",
+		schoolID, yearName, levels).Order("grade_level, section").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("FeeRepository.DivisionsOfGrades: %w", err)
+	}
+	return rows, nil
+}
+
+// AddPlanClasses links more classes to a plan.
+func (r *FeeRepository) AddPlanClasses(ctx context.Context, planID string, classIDs []string) error {
+	for _, c := range classIDs {
+		if err := r.q(ctx).Create(&model.FeePlanClass{FeePlanID: planID, ClassID: c}).Error; err != nil {
+			return fmt.Errorf("FeeRepository.AddPlanClasses: %w", err)
+		}
+	}
+	return nil
+}
+
+// UnbilledDivision is a division with active students that no fee plan of
+// the year charges.
+type UnbilledDivision struct {
+	ClassID    string `json:"classId"`
+	Name       string `json:"name"`
+	Section    string `json:"section"`
+	GradeLevel *int   `json:"gradeLevel,omitempty"`
+	Students   int    `json:"students"`
+	// PlansForStandard are the year's plans that charge another division of
+	// the same standard: usually the plans this division was left out of.
+	PlansForStandard []string `json:"plansForStandard"`
+}
+
+// UnbilledDivisions lists the year's divisions with active students that
+// are in no plan of the year.
+func (r *FeeRepository) UnbilledDivisions(ctx context.Context, schoolID, yearID, yearName string) ([]UnbilledDivision, error) {
+	var rows []UnbilledDivision
+	err := r.q(ctx).Table("classes c").
+		Select("c.id AS class_id, c.name, c.section, c.grade_level, COUNT(s.user_id) AS students").
+		Joins("JOIN students s ON s.class_id = c.id AND s.school_id = c.school_id").
+		Joins("JOIN users u ON u.id = s.user_id AND u.is_active = ?", true).
+		Where("c.school_id = ? AND (c.academic_year = ? OR c.academic_year = '')", schoolID, yearName).
+		Where(`NOT EXISTS (SELECT 1 FROM fee_plan_classes pc JOIN fee_plans p ON p.id = pc.fee_plan_id
+		        WHERE pc.class_id = c.id AND p.academic_year_id = ?)`, yearID).
+		Group("c.id, c.name, c.section, c.grade_level").
+		Order("c.grade_level, c.section").Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("FeeRepository.UnbilledDivisions: %w", err)
+	}
+	for i := range rows {
+		rows[i].PlansForStandard = []string{}
+		if rows[i].GradeLevel == nil {
+			continue
+		}
+		var ids []string
+		if err := r.q(ctx).Table("fee_plans p").Distinct("p.id").
+			Joins("JOIN fee_plan_classes pc ON pc.fee_plan_id = p.id").
+			Joins("JOIN classes c ON c.id = pc.class_id").
+			Where("p.school_id = ? AND p.academic_year_id = ? AND c.grade_level = ?", schoolID, yearID, *rows[i].GradeLevel).
+			Order("p.id").Pluck("p.id", &ids).Error; err != nil {
+			return nil, fmt.Errorf("FeeRepository.UnbilledDivisions: plans: %w", err)
+		}
+		if ids != nil {
+			rows[i].PlansForStandard = ids
+		}
+	}
+	return rows, nil
+}
+
 // ClassesInOtherPlans returns which of classIDs another plan of the same fee
 // item and year already charges.
 func (r *FeeRepository) ClassesInOtherPlans(ctx context.Context, schoolID, yearID, feeItemID string, classIDs []string, exceptPlanID string) ([]string, error) {

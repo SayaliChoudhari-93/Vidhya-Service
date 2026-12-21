@@ -88,7 +88,7 @@ func InitApp(ctx context.Context) (*App, error) {
 		return nil, fmt.Errorf("app.InitApp: read configuration: %w", err)
 	}
 
-	logger.Configure(cfg.Log.Level)
+	logger.Configure(cfg.Log.Level, cfg.Log.Format)
 	logger.Log.Info("", "Configuration loaded: server=%s db=%s@%s:%d/%s",
 		cfg.Server.Address, cfg.Database.User, cfg.Database.Host, cfg.Database.Port, cfg.Database.DBName)
 
