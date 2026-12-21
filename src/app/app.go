@@ -34,7 +34,9 @@ import (
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/principal"
+	"vidhya-service/src/services/retention"
 	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/sensitive"
 	"vidhya-service/src/services/settings"
 	"vidhya-service/src/services/staff"
 	"vidhya-service/src/services/student"
@@ -78,6 +80,10 @@ type App struct {
 	OnboardingService *onboarding.Service
 	StaffService      *staff.Service
 	ActivityService   *activity.Service
+	// SensitiveService holds Aadhaar, category and medical details, encrypted.
+	SensitiveService *sensitive.Service
+	// RetentionService records leavers and erases their data a year later.
+	RetentionService *retention.Service
 
 	shutdowns []func() error
 }
@@ -199,6 +205,11 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.OnboardingService = onboarding.NewService(gormDB, a.AuthService)
 	a.StaffService = staff.NewService(repository.NewStaffRepository(gormDB), a.AuthService)
 	a.ActivityService = activity.NewService(repository.NewActivityRepository(gormDB))
+	a.SensitiveService, err = sensitive.NewService(repository.NewSensitiveRepository(gormDB), cfg.Security.PIIEncryptionKey)
+	if err != nil {
+		return nil, fmt.Errorf("app.New: %w", err)
+	}
+	a.RetentionService = retention.NewService(repository.NewRetentionRepository(gormDB), a.AuditRecorder)
 	a.MailDispatcher = notify.NewDispatcher(gormDB, notify.NewSender(cfg.Mail), cfg.Mail.DispatchInterval, cfg.Mail.MaxAttempts)
 	logger.Log.Info("", "Email: driver=%s sending domain=%s; two-factor sign-in mandatory for %v",
 		cfg.Mail.Driver, cfg.Mail.FromDomain(), cfg.Security.MFARequiredRoles)
@@ -211,6 +222,8 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 func (a *App) StartBackground(ctx context.Context) {
 	go a.MailDispatcher.Run(ctx)
 	logger.Log.Info("", "Mail dispatcher started (driver=%s)", a.Config.Mail.Driver)
+	go a.RetentionService.RunDaily(ctx)
+	logger.Log.Info("", "Retention job started (personal data erased 1 year after leaving)")
 }
 
 // Cleanup releases every resource opened during InitApp (DB, Redis, Kafka).

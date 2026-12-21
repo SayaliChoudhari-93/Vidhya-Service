@@ -55,6 +55,39 @@ func NewService(
 	}
 }
 
+// Consent types the school records (DPDP Act 2023, s.9: verifiable consent
+// of a parent for a child's data). Educational processing (admission,
+// attendance, marks, fees, safety) is not held back for want of consent:
+// the DPDP Rules exempt schools for those purposes, and refusing to mark
+// attendance would break the school's own legal duties. Optional purposes
+// (photos, publicity, sharing outside the school) need a granted consent.
+const (
+	ConsentDataProcessing    = "DATA_PROCESSING"     // the admission-time notice and consent
+	ConsentPhoto             = "PHOTO"               // photos in school records and on notice boards
+	ConsentPublicity         = "PUBLICITY"           // name/photo in newsletters, website, social media
+	ConsentThirdPartySharing = "THIRD_PARTY_SHARING" // e.g. a transport or exam vendor
+)
+
+// StudentsWithoutConsent lists current students with no granted consent of
+// the type, so the office can follow up with the families.
+func (s *Service) StudentsWithoutConsent(ctx context.Context, schoolID, consentType string) ([]repository.StudentWithoutConsent, error) {
+	consentType = strings.TrimSpace(consentType)
+	if consentType == "" {
+		consentType = ConsentDataProcessing
+	}
+	if len(consentType) > 50 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "consentType is too long")
+	}
+	rows, err := s.pilotRepo.StudentsWithoutConsent(ctx, schoolID, consentType)
+	if err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []repository.StudentWithoutConsent{}
+	}
+	return rows, nil
+}
+
 // RecordConsent upserts a consent record.
 func (s *Service) RecordConsent(ctx context.Context, schoolID, grantedBy string, req ConsentRequest) (*model.ConsentRecord, error) {
 	if req.StudentUserID == "" || req.ConsentType == "" {
@@ -183,6 +216,11 @@ func (s *Service) GetRetentionPolicy(ctx context.Context, schoolID string) (*mod
 
 // UpsertRetentionPolicy saves retention settings for a school.
 func (s *Service) UpsertRetentionPolicy(ctx context.Context, p *model.DataRetentionPolicy) error {
+	// Logs of processing must outlive the data they describe and be kept at
+	// least a year (DPDP Rules); keeping them longer than 10 is not needed.
+	if p.AuditLogYears < 1 || p.AuditLogYears > 10 {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "auditLogYears must be between 1 and 10")
+	}
 	p.UpdatedAt = time.Now()
 	return s.pilotRepo.UpsertRetentionPolicy(ctx, p)
 }

@@ -194,3 +194,22 @@ func reportCard(w http.ResponseWriter, r *http.Request, a *app.App, schoolID, st
 	}
 	return rc, true
 }
+
+// handleStudentsWithoutConsent handles GET .../consents/missing?consentType=:
+// current students with no granted consent of that type (default
+// DATA_PROCESSING), for the office to follow up.
+func handleStudentsWithoutConsent(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		rows, err := a.ComplianceService.StudentsWithoutConsent(r.Context(), schoolID, r.URL.Query().Get("consentType"))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, rows)
+	}
+}

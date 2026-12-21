@@ -142,7 +142,19 @@ func observedRBAC(t *testing.T) map[string]string {
 //
 //	GEN=1 go test ./src/web -run TestGenRBACMatrix -v
 var expectedRBAC = map[string]string{
-	"GET /v1/schools/{school_id}/students/{student_id}/parents": "ACCOUNTANT,ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/parents":                        "ACCOUNTANT,ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/students/{student_id}/sensitive-profile":              "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"PUT /v1/schools/{school_id}/students/{student_id}/sensitive-profile":              "ADMIN,PARENT,PRINCIPAL",
+	"POST /v1/schools/{school_id}/students/{student_id}/aadhaar/reveal":                "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/students/{student_id}/exit":                          "ADMIN,PRINCIPAL",
+	"DELETE /v1/schools/{school_id}/students/{student_id}/exit":                        "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/users/{user_id}/exit":                                "ADMIN,PRINCIPAL",
+	"DELETE /v1/schools/{school_id}/users/{user_id}/exit":                              "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/departures":                                           "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/consents/missing":                                     "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/students/{student_id}/parent-blocks":                 "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/students/{student_id}/parent-blocks":                  "ADMIN,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/students/{student_id}/parent-blocks/{block_id}/lift": "ADMIN,PRINCIPAL",
 	// Co-curricular activities (December 2026).
 	"GET /v1/schools/{school_id}/activities/categories":                                  "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
 	"POST /v1/schools/{school_id}/activities":                                            "ADMIN,PRINCIPAL",

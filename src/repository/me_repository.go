@@ -87,6 +87,8 @@ func (r *MeRepository) ChildIDs(ctx context.Context, schoolID, parentID string) 
 	var ids []string
 	err := r.db.WithContext(ctx).Model(&model.ParentStudent{}).
 		Where("school_id = ? AND parent_user_id = ?", schoolID, parentID).
+		Where("NOT EXISTS (SELECT 1 FROM parent_access_blocks b WHERE b.parent_user_id = parent_students.parent_user_id "+
+			"AND b.student_user_id = parent_students.student_user_id AND b.lifted_at IS NULL)").
 		Order("student_user_id").Pluck("student_user_id", &ids).Error
 	if err != nil {
 		return nil, fmt.Errorf("MeRepository.ChildIDs: %w", err)

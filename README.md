@@ -351,6 +351,14 @@ The enforced table is `expectedRBAC` in
 | POST | `…/students/moves` | staff | Move students between divisions, with new roll numbers (all or nothing) |
 | GET | `…/students/{student_id}` | any (own) | Get a student |
 | GET | `…/students/{student_id}/parents` | staff, teachers of the student, accountant (fees due only) | Parents' name, phone and email |
+| GET | `…/students/{student_id}/sensitive-profile` | all roles, sections by role | Aadhaar (masked), category/RTE, allergies, emergency conditions, medical notes. Encrypted at rest; reads audited |
+| PUT | `…/students/{student_id}/sensitive-profile` | staff; parent (medical fields only, no approval) | Record or clear those fields |
+| POST | `…/students/{student_id}/aadhaar/reveal` | staff | Full Aadhaar number, with a `reason`, audited |
+| POST/DELETE | `…/students/{student_id}/exit` | staff | Student left (TC date, reason, TC number) / re-admitted. Login off at once; personal data erased a year later |
+| POST/DELETE | `…/users/{user_id}/exit` | staff | Teacher or staff member left / stayed |
+| GET | `…/departures` | staff | Who left and when their personal data is erased |
+| POST, GET | `…/students/{student_id}/parent-blocks` | staff (teachers of the student: names only) | Bar a parent from a child (court order) / who is barred |
+| POST | `…/students/{student_id}/parent-blocks/{block_id}/lift` | staff | Lift a block, with a reason |
 | PUT | `…/students/{student_id}` | staff | Update a student |
 | DELETE | `…/students/{student_id}` | staff | Deactivate a student |
 | GET | `…/teachers` | staff | List teachers |
@@ -539,6 +547,7 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | Method | Path | Roles | What it does |
 |---|---|---|---|
 | POST | `…/consents` | staff | Record parental consent |
+| GET | `…/consents/missing?consentType=` | staff | Current students without a granted consent (default DATA_PROCESSING), to follow up |
 | GET | `…/retention-policy` | staff | Data retention policy |
 | PUT | `…/retention-policy` | staff | Set the data retention policy |
 | GET | `…/students/{student_id}/consents` | any | A student's consents |
@@ -549,7 +558,7 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | Method | Path | Roles | What it does |
 |---|---|---|---|
 | GET | `…/analytics/dashboard` | staff | School dashboard numbers |
-| GET | `…/audit-logs?action=&actorId=&actorRole=&studentId=&from=&to=` | staff | Audit log: every change by any role, refused attempts, sign-ins, and reads of date of birth, address or blood group (`SENSITIVE_READ`). Never request bodies |
+| GET | `…/audit-logs?action=&actorId=&actorRole=&studentId=&from=&to=` | staff | Audit log: every change by any role, refused attempts, sign-ins, and reads of date of birth, address, blood group, Aadhaar, category or medical details (`SENSITIVE_READ`, reveals with their reason). Never request bodies |
 | GET | `…/alerts?date=` | staff | Today's alerts: classes with no attendance, students absent several days in a row or below the minimum attendance, exams with marks missing or unpublished, overdue fees, failed emails |
 
 #### Co-curricular activities
@@ -713,6 +722,7 @@ continues — **the service always runs on Postgres alone**.
 |----------|---------|-------|
 | `APP_ENV` | `local` | Anything except `local`/`test` enables strict start-up validation and HSTS |
 | `MFA_ENCRYPTION_KEY` | dev value | ≥ 32 chars, ≠ `JWT_SECRET`; required in production |
+| `PII_ENCRYPTION_KEY` | dev value | Encrypts Aadhaar, category and medical details. ≥ 32 chars, ≠ `JWT_SECRET` and `MFA_ENCRYPTION_KEY`; required in production. Back it up: losing it makes those fields unreadable |
 | `APP_MFA_REQUIRED_ROLES` | `ADMIN,PRINCIPAL,TEACHER` | Roles that must use 2FA. Production refuses to drop any of the three. ACCOUNTANT is always added. `none` is allowed only locally |
 | `AUTH_MAX_FAILED_LOGINS` / `AUTH_LOCKOUT_DURATION` | `5` / `15m` | Account lockout |
 | `AUTH_RATE_LIMIT_PER_MINUTE` / `APP_RATE_LIMIT_PER_MINUTE` | `20` / `300` | Per client IP, per instance |

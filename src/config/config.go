@@ -37,6 +37,11 @@ type SecurityConfig struct {
 	// MFAEncryptionKey encrypts TOTP secrets at rest (AES-256-GCM). Must be
 	// at least 32 characters in real environments.
 	MFAEncryptionKey string
+	// PIIEncryptionKey encrypts sensitive student fields at rest (Aadhaar,
+	// category, medical details) and keys the Aadhaar duplicate check.
+	// At least 32 characters and different from the JWT and MFA keys in
+	// real environments. Losing it makes those fields unreadable.
+	PIIEncryptionKey string
 	// MFARequiredRoles forces these roles to enrol in two-factor sign-in
 	// before they can use any API other than /auth/me and /auth/mfa/*.
 	// Defaults to MandatoryMFARoles; production cannot drop any of them.
@@ -211,6 +216,7 @@ func Read() (*Configuration, error) {
 		},
 		Security: SecurityConfig{
 			MFAEncryptionKey:       getEnv("MFA_ENCRYPTION_KEY", ""),
+			PIIEncryptionKey:       getEnv("PII_ENCRYPTION_KEY", ""),
 			MFARequiredRoles:       mfaRoles(os.Getenv("APP_MFA_REQUIRED_ROLES")),
 			MaxFailedLogins:        getEnvInt("AUTH_MAX_FAILED_LOGINS", 5),
 			LockoutDuration:        getEnvDuration("AUTH_LOCKOUT_DURATION", 15*time.Minute),
@@ -233,6 +239,9 @@ func Read() (*Configuration, error) {
 	if cfg.Security.MFAEncryptionKey == "" && !cfg.IsProduction() {
 		// Local/test convenience only; validate() refuses this in real envs.
 		cfg.Security.MFAEncryptionKey = "local-dev-mfa-key-change-me-0123456789"
+	}
+	if cfg.Security.PIIEncryptionKey == "" && !cfg.IsProduction() {
+		cfg.Security.PIIEncryptionKey = "local-dev-pii-key-change-me-0123456789"
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -360,6 +369,12 @@ func (c *Configuration) validate() error {
 	}
 	if c.Security.MFAEncryptionKey == c.JWT.Secret {
 		problems = append(problems, "MFA_ENCRYPTION_KEY must differ from JWT_SECRET")
+	}
+	if len(c.Security.PIIEncryptionKey) < 32 {
+		problems = append(problems, "PII_ENCRYPTION_KEY must be at least 32 characters")
+	}
+	if c.Security.PIIEncryptionKey == c.JWT.Secret || c.Security.PIIEncryptionKey == c.Security.MFAEncryptionKey {
+		problems = append(problems, "PII_ENCRYPTION_KEY must differ from JWT_SECRET and MFA_ENCRYPTION_KEY")
 	}
 	for _, o := range c.Server.AllowedOrigins {
 		if o == "*" {

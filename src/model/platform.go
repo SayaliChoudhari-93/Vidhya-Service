@@ -335,3 +335,21 @@ type DataRetentionPolicy struct {
 }
 
 func (DataRetentionPolicy) TableName() string { return "data_retention_policies" }
+
+// ParentAccessBlock bars a parent from a child, e.g. under a court order.
+// Active while LiftedAt is nil.
+type ParentAccessBlock struct {
+	ID             string     `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID       string     `json:"schoolId" gorm:"column:school_id"`
+	ParentUserID   string     `json:"parentUserId" gorm:"column:parent_user_id"`
+	StudentUserID  string     `json:"studentUserId" gorm:"column:student_user_id"`
+	Reason         string     `json:"reason" gorm:"column:reason"`
+	OrderReference string     `json:"orderReference,omitempty" gorm:"column:order_reference"`
+	BlockedBy      *string    `json:"blockedBy,omitempty" gorm:"column:blocked_by"`
+	CreatedAt      time.Time  `json:"createdAt" gorm:"column:created_at"`
+	LiftedAt       *time.Time `json:"liftedAt,omitempty" gorm:"column:lifted_at"`
+	LiftedBy       *string    `json:"liftedBy,omitempty" gorm:"column:lifted_by"`
+	LiftReason     string     `json:"liftReason,omitempty" gorm:"column:lift_reason"`
+}
+
+func (ParentAccessBlock) TableName() string { return "parent_access_blocks" }

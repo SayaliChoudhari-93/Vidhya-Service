@@ -177,12 +177,10 @@ func TestSensitiveReadsAreAudited(t *testing.T) {
 	require.Contains(t, rows[0].Details, w.Student2)
 	require.Contains(t, rows[0].Details, `"count":2`)
 
-	// Nothing sensitive returned, nothing logged: the accountant gets the
-	// address of Student1 though, so that read is logged without date of birth.
+	// Nothing sensitive returned, nothing logged: the accountant gets no
+	// date of birth, address or blood group (decision S).
 	e.must(200, "GET", base+"/students/"+w.Student1, w.AccountantTok, nil)
-	rows = reads("actor_id = ?", w.Accountant)
-	require.Len(t, rows, 1)
-	require.Contains(t, rows[0].Details, `"fields":["address"]`)
+	require.Empty(t, reads("actor_id = ?", w.Accountant))
 	e.must(200, "GET", base+"/students/search?q=Stu", w.PrincipalTok, nil) // names only
 	require.Len(t, reads("actor_id = ?", w.Principal), 1)
 

@@ -15,6 +15,7 @@ func prodEnv(t *testing.T) {
 		"DB_SSLMODE":                 "require",
 		"JWT_SECRET":                 "prod-jwt-secret-0123456789abcdefghijklmnop",
 		"MFA_ENCRYPTION_KEY":         "prod-mfa-key-0123456789abcdefghijklmnopqrs",
+		"PII_ENCRYPTION_KEY":         "prod-pii-key-0123456789abcdefghijklmnopqrs",
 		"APP_SERVER_ALLOWED_ORIGINS": "https://app.vidhya.in",
 		"SEED_ADMIN_ENABLED":         "false",
 		"MAIL_DRIVER":                "smtp",
@@ -73,6 +74,10 @@ func TestProductionRejects(t *testing.T) {
 		"MAIL_FROM not an address": {"MAIL_FROM", "vidhya school"},
 		"MAIL_FROM single-label":   {"MAIL_FROM", "no-reply@intranet"},
 		"log mail driver":          {"MAIL_DRIVER", "log"},
+		"PII key missing":          {"PII_ENCRYPTION_KEY", ""},
+		"PII key short":            {"PII_ENCRYPTION_KEY", "short"},
+		"PII key equals MFA key":   {"PII_ENCRYPTION_KEY", "prod-mfa-key-0123456789abcdefghijklmnopqrs"},
+		"PII key equals JWT":       {"PII_ENCRYPTION_KEY", "prod-jwt-secret-0123456789abcdefghijklmnop"},
 	}
 	for name, kv := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -274,6 +274,34 @@ naming the fields and the students, including full-record downloads. See
 
 Tested by `activity_http_test.go` and `activity_service_test.go`.
 
+## 15. Aadhaar, medical data, retention and court orders (December 2026)
+
+Decisions G–S are recorded in [sensitive-data.md](sensitive-data.md).
+
+- **Encryption at rest**: Aadhaar, category and medical details live only in
+  `student_sensitive_profiles`, as AES-256-GCM ciphertext under
+  `PII_ENCRYPTION_KEY` (a separate, retained Secrets Manager secret,
+  validated at start-up: ≥ 32 characters, different from the JWT and MFA
+  keys). Each value is bound to its student and field, so copying a
+  ciphertext to another row does not reveal it. Aadhaar duplicates are found
+  by a keyed hash, never by decrypting. Updates lock the row so a parent's
+  medical edit and the office's Aadhaar entry cannot overwrite each other.
+- **Least privilege**: masked Aadhaar to the office and the family; the full
+  number only by an audited reveal with a reason; category not to teachers;
+  medical notes only to the class teacher; accountants and teacher lists no
+  longer carry address or blood group.
+- **Erasure**: a daily job erases personal data a year after a student or
+  staff member leaves, keeps the academic record, erases a parent with their
+  last child and trims audit logs after `auditLogYears` (default 3). It is
+  idempotent and safe on several instances.
+- **Court orders**: an active `parent_access_blocks` row removes a parent's
+  access to the child on every path (record access, children lists, contacts
+  given to teachers, class notices) from the next request.
+
+Tested by `sensitive_profile_http_test.go`, `retention_http_test.go`,
+`parent_blocks_http_test.go` and the `sensitive` and `retention` service
+tests, on SQLite and Postgres.
+
 ## Remaining recommendations (not yet done)
 
 1. Put WAF or a Redis-backed rate limit in front of the ALB; turn on RDS

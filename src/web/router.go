@@ -51,6 +51,10 @@ var activityStaffReaders = []model.Role{model.RoleAdmin, model.RolePrincipal, mo
 // narrows students and parents to their own records.
 var feeReaders = allRoles
 
+// sensitiveEditors may change a student's sensitive profile: the office
+// everything, a parent of the student the medical details only.
+var sensitiveEditors = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleParent}
+
 // adminOnly is the platform administrator role.
 var adminOnly = []model.Role{model.RoleAdmin}
 
@@ -209,6 +213,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/users/{user_id}/mfa/reset", handleResetUserMFA(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/users/{user_id}/unlock", handleUnlockUser(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/users/{user_id}/invite", handleResendInvite(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}/exit", handleStaffExit(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}/exit", handleUndoStaffExit(a), http.MethodDelete, staff...)
+	route("/v1/schools/{school_id}/departures", handleListLeavers(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/notifications", handleListNotifications(a), http.MethodGet, staff...)
 
 	// ------------------------------------- custom roles (ADMIN only) ---
@@ -273,6 +280,14 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	permRoute("/v1/schools/{school_id}/students", handleListStudents(a), http.MethodGet, model.PermStudentsDirectory, staffTeachersAndAccountant...)
 	permRoute("/v1/schools/{school_id}/students/{student_id}", handleGetStudent(a), http.MethodGet, model.PermStudentsDirectory, allRoles...)
 	route("/v1/schools/{school_id}/students/{student_id}/parents", handleStudentParents(a), http.MethodGet, staffTeachersAndAccountant...)
+	route("/v1/schools/{school_id}/students/{student_id}/sensitive-profile", handleGetSensitiveProfile(a), http.MethodGet, allRoles...)
+	route("/v1/schools/{school_id}/students/{student_id}/sensitive-profile", handleUpdateSensitiveProfile(a), http.MethodPut, sensitiveEditors...)
+	route("/v1/schools/{school_id}/students/{student_id}/aadhaar/reveal", handleRevealAadhaar(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/students/{student_id}/exit", handleStudentExit(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/students/{student_id}/exit", handleUndoStudentExit(a), http.MethodDelete, staff...)
+	route("/v1/schools/{school_id}/students/{student_id}/parent-blocks", handleBlockParent(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/students/{student_id}/parent-blocks", handleListParentBlocks(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/students/{student_id}/parent-blocks/{block_id}/lift", handleLiftParentBlock(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}", handleUpdateStudent(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}", handleDeleteStudent(a), http.MethodDelete, staff...)
 
@@ -396,6 +411,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// --------------------------------------------------------- compliance ---
 	route("/v1/schools/{school_id}/consents", handleRecordConsent(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/consents/missing", handleStudentsWithoutConsent(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}/consents", handleListConsents(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/students/{student_id}/export", handleExportStudentData(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/retention-policy", handleGetRetentionPolicy(a), http.MethodGet, staff...)

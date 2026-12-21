@@ -82,16 +82,25 @@ func limitStudentFields(r *http.Request, a *app.App, s *model.StudentWithUser) e
 		return nil
 	}
 	rows := []model.StudentWithUser{*s}
-	if err := limitStudentList(r, a, rows); err != nil {
+	if err := limitStudents(r, a, rows, false); err != nil {
 		return err
 	}
 	*s = rows[0]
 	return nil
 }
 
-// limitStudentList applies the field rules to every row, then records in
-// the read audit which students' sensitive fields the caller received.
+// limitStudentList applies the field rules to every row of a list, then
+// records in the read audit which students' sensitive fields the caller
+// received.
+//
+// Teachers see a student's address and blood group on that student's own
+// record, not in lists: a class list with home addresses is a download in
+// all but name (decision Q, DATA-06).
 func limitStudentList(r *http.Request, a *app.App, rows []model.StudentWithUser) error {
+	return limitStudents(r, a, rows, true)
+}
+
+func limitStudents(r *http.Request, a *app.App, rows []model.StudentWithUser, list bool) error {
 	ctx := r.Context()
 	d, err := newDOBReaders(ctx, a)
 	if err != nil {
@@ -100,6 +109,11 @@ func limitStudentList(r *http.Request, a *app.App, rows []model.StudentWithUser)
 	for i := range rows {
 		if !d.may(&rows[i]) {
 			rows[i].DateOfBirth = nil
+		}
+		// Accountants need contact details for fees, not where a child
+		// lives or their health (decision S).
+		if d.role == model.RoleAccountant || (list && d.role == model.RoleTeacher) {
+			rows[i].Address, rows[i].BloodGroup = "", ""
 		}
 		redactForStaff(ctx, &rows[i])
 	}

@@ -1884,6 +1884,33 @@ components:
         subjectName:
           type: string
       type: object
+    ModelParentAccessBlock:
+      properties:
+        blockedBy:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        liftReason:
+          type: string
+        liftedAt:
+          format: date-time
+          type: string
+        liftedBy:
+          type: string
+        orderReference:
+          type: string
+        parentUserId:
+          type: string
+        reason:
+          type: string
+        schoolId:
+          type: string
+        studentUserId:
+          type: string
+      type: object
     ModelPaymentAllocation:
       properties:
         amount:
@@ -2097,6 +2124,8 @@ components:
           type: string
         schoolId:
           type: string
+        tcNumber:
+          type: string
         updatedAt:
           format: date-time
           type: string
@@ -2202,8 +2231,16 @@ components:
           type: boolean
         lastName:
           type: string
+        leavingReason:
+          type: string
+        leftOn:
+          format: date-time
+          type: string
         mfaEnabled:
           type: boolean
+        personalDataErasedAt:
+          format: date-time
+          type: string
         phone:
           type: string
         role:
@@ -2711,6 +2748,15 @@ components:
         title:
           type: string
       type: object
+    ParentBlockRequest:
+      properties:
+        orderReference:
+          type: string
+        parentUserId:
+          type: string
+        reason:
+          type: string
+      type: object
     ParentCreateRequest:
       properties:
         email:
@@ -2728,6 +2774,11 @@ components:
         - lastName
         - email
         - phone
+      type: object
+    ParentLiftRequest:
+      properties:
+        reason:
+          type: string
       type: object
     PrincipalCreateRequest:
       properties:
@@ -2814,6 +2865,37 @@ components:
         subjectName:
           type: string
         teacherId:
+          type: string
+      type: object
+    RepositoryParentBlockRow:
+      properties:
+        blockedBy:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        liftReason:
+          type: string
+        liftedAt:
+          format: date-time
+          type: string
+        liftedBy:
+          type: string
+        orderReference:
+          type: string
+        parentFirstName:
+          type: string
+        parentLastName:
+          type: string
+        parentUserId:
+          type: string
+        reason:
+          type: string
+        schoolId:
+          type: string
+        studentUserId:
           type: string
       type: object
     RepositoryParentContact:
@@ -2938,6 +3020,19 @@ components:
         studentUserId:
           type: string
       type: object
+    RepositoryStudentWithoutConsent:
+      properties:
+        admissionNumber:
+          type: string
+        classId:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        userId:
+          type: string
+      type: object
     RepositoryUnbilledDivision:
       properties:
         classId:
@@ -2954,6 +3049,46 @@ components:
           type: string
         students:
           type: integer
+      type: object
+    RetentionExitRequest:
+      properties:
+        leftOn:
+          type: string
+        reason:
+          type: string
+        tcNumber:
+          type: string
+      type: object
+    RetentionLeaver:
+      properties:
+        eraseOn:
+          format: date-time
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        leavingReason:
+          type: string
+        leftOn:
+          format: date-time
+          type: string
+        role:
+          enum:
+            - ADMIN
+            - PRINCIPAL
+            - TEACHER
+            - STUDENT
+            - PARENT
+            - ACCOUNTANT
+          type: string
+        userId:
+          type: string
+      type: object
+    RevealAadhaarRequest:
+      properties:
+        reason:
+          type: string
       type: object
     SchoolCreateRequest:
       properties:
@@ -2973,6 +3108,45 @@ components:
           type: string
         name:
           type: string
+      type: object
+    SensitiveProfileView:
+      properties:
+        aadhaar:
+          type: string
+        allergies:
+          type: string
+        category:
+          type: string
+        emergencyConditions:
+          type: string
+        medicalNotes:
+          type: string
+        rteQuota:
+          type: boolean
+        sections:
+          items:
+            type: string
+          type: array
+        studentId:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    SensitiveUpdate:
+      properties:
+        aadhaar:
+          type: string
+        allergies:
+          type: string
+        category:
+          type: string
+        emergencyConditions:
+          type: string
+        medicalNotes:
+          type: string
+        rteQuota:
+          type: boolean
       type: object
     SettingsUpdateRequest:
       properties:
@@ -7381,6 +7555,69 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/consents/missing:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        ADMIN or PRINCIPAL. Schoolwork is never held back for want of consent (the DPDP Rules exempt schools for education and safety); this list lets the office follow up. Optional purposes (PHOTO, PUBLICITY, THIRD_PARTY_SHARING) need a granted consent before the school uses the data for them.
+      operationId: getSchoolsSchoolIdConsentsMissing
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: DATA_PROCESSING (default), PHOTO, PUBLICITY, THIRD_PARTY_SHARING or another type the school records
+          in: query
+          name: consentType
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RepositoryStudentWithoutConsent'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Current students without a granted consent
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/custom-roles:
     get:
       description: '**Roles:** ADMIN.'
@@ -7662,6 +7899,55 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+  /v1/schools/{school_id}/departures:
+    get:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdDepartures
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RetentionLeaver'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Who left and when their personal data will be erased
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/exams:
     post:
       description: |-
@@ -12432,6 +12718,75 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/students/{student_id}/aadhaar/reveal:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        ADMIN or PRINCIPAL, with a `reason` of 10 to 300 characters, recorded with the caller in the audit log. 404 when no number is recorded.
+      operationId: postSchoolsSchoolIdStudentsStudentIdAadhaarReveal
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevealAadhaarRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Reveal the full Aadhaar number
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/students/{student_id}/activities:
     get:
       description: |-
@@ -12938,6 +13293,129 @@ paths:
         - PRINCIPAL
         - STUDENT
         - TEACHER
+  /v1/schools/{school_id}/students/{student_id}/exit:
+    delete:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Clears the leaving date and switches the login back on; 409 once the data has been erased.
+      operationId: deleteSchoolsSchoolIdStudentsStudentIdExit
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Re-admit a student who left
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        `reason`: TC_ISSUED (needs `tcNumber`), PASSED_OUT, WITHDRAWN or OTHER; `leftOn` the TC date (default today, never in the future). The login is switched off at once. One year after `leftOn` (`eraseOn`) contact details, address, blood group, Aadhaar, category, medical details, parent links and the login are erased; name, admission number, date of birth, classes, attendance, marks, TC number, fees and consents stay. A parent with no other child in the school is erased with the child.
+      operationId: postSchoolsSchoolIdStudentsStudentIdExit
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionExitRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionLeaver'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record that a student left
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/students/{student_id}/export:
     get:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -13305,6 +13783,204 @@ paths:
         - PRINCIPAL
         - STUDENT
         - TEACHER
+  /v1/schools/{school_id}/students/{student_id}/parent-blocks:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        ADMIN and PRINCIPAL: every block, lifted ones included, with reason and order reference. Teachers of the student: only active blocks, names only, so they never hand the child over to that person.
+      operationId: getSchoolsSchoolIdStudentsStudentIdParentBlocks
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RepositoryParentBlockRow'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Who is barred from a child
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        ADMIN or PRINCIPAL. From the parent's next request they cannot see the child or the child's records, do not get the child's class notices, and are not offered to teachers as the child's contact. `reason` 10 to 500 characters; `orderReference` e.g. the court and case number. 409 if already blocked.
+      operationId: postSchoolsSchoolIdStudentsStudentIdParentBlocks
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParentBlockRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelParentAccessBlock'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Bar a parent from a child (court order)
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/students/{student_id}/parent-blocks/{block_id}/lift:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        ADMIN or PRINCIPAL, with a `reason` of 10 to 500 characters (order set aside or expired).
+      operationId: postSchoolsSchoolIdStudentsStudentIdParentBlocksBlockIdLift
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: block_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParentLiftRequest'
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Lift a block
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/students/{student_id}/parents:
     get:
       description: |-
@@ -13577,6 +14253,138 @@ paths:
         - ADMIN
         - PRINCIPAL
         - TEACHER
+  /v1/schools/{school_id}/students/{student_id}/sensitive-profile:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+
+        Encrypted at rest; each caller gets only their `sections`: ADMIN, PRINCIPAL, the student and their parent all four; ACCOUNTANT `category`; the class teacher `healthAlerts` (allergies, emergency conditions) and `medicalNotes`; other teachers of the student `healthAlerts`. Aadhaar is shown as XXXX-XXXX-1234. Every read of a recorded value is written to the audit log (SENSITIVE_READ).
+      operationId: getSchoolsSchoolIdStudentsStudentIdSensitiveProfile
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SensitiveProfileView'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Aadhaar (masked), category and medical details
+      tags:
+        - People
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STUDENT
+        - TEACHER
+    put:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL.
+
+        Omitted fields stay as they are; an empty string clears a field. ADMIN and PRINCIPAL may set everything; a PARENT of the student may set `allergies`, `emergencyConditions` and `medicalNotes` directly (403 for Aadhaar or category). Aadhaar: 12 digits with a valid check digit, unique in the school (409). `category`: GENERAL, SC, ST, OBC, EWS or DG; `rteQuota` true needs EWS or DG.
+      operationId: putSchoolsSchoolIdStudentsStudentIdSensitiveProfile
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SensitiveUpdate'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SensitiveProfileView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record Aadhaar, category or medical details
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
   /v1/schools/{school_id}/students/bulk-import:
     post:
       description: |-
@@ -14668,6 +15476,120 @@ paths:
       summary: Deactivate an account (signs it out everywhere)
       tags:
         - Users
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/users/{user_id}/exit:
+    delete:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: deleteSchoolsSchoolIdUsersUserIdExit
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: user_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Take back a staff exit
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        TEACHER, ACCOUNTANT, STAFF or (platform admin only) PRINCIPAL. `reason`: RESIGNED, RETIRED, CONTRACT_ENDED, TERMINATED or OTHER. The login and custom roles end at once; contact details and the login are erased one year later, the name stays on records they made.
+      operationId: postSchoolsSchoolIdUsersUserIdExit
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: user_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionExitRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionLeaver'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record that a teacher or staff member left
+      tags:
+        - People
       x-roles:
         - ADMIN
         - PRINCIPAL

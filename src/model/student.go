@@ -16,8 +16,10 @@ type Student struct {
 	Gender          string     `json:"gender,omitempty" gorm:"column:gender"`
 	Address         string     `json:"address,omitempty" gorm:"column:address"`
 	BloodGroup      string     `json:"bloodGroup,omitempty" gorm:"column:blood_group"`
-	CreatedAt       time.Time  `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt       time.Time  `json:"updatedAt" gorm:"column:updated_at"`
+	// TCNumber is the number of the Transfer Certificate issued on leaving.
+	TCNumber  string    `json:"tcNumber,omitempty" gorm:"column:tc_number"`
+	CreatedAt time.Time `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the GORM table name explicitly.

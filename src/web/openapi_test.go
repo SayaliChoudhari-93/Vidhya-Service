@@ -45,7 +45,9 @@ import (
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/principal"
+	"vidhya-service/src/services/retention"
 	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/sensitive"
 	"vidhya-service/src/services/settings"
 	staffsvc "vidhya-service/src/services/staff"
 	"vidhya-service/src/services/student"
@@ -98,6 +100,40 @@ var apiDocs = map[string]apiOp{
 
 	"GET /v1/schools/{school_id}/students/{student_id}/parents": {Tag: "People", Summary: "How to reach a student's parents", Resp: []repository.ParentContact{},
 		Desc: "ADMIN and PRINCIPAL for any student; a TEACHER for students of divisions they teach; an ACCOUNTANT only while the student has fees due (403 otherwise)."},
+	"GET /v1/schools/{school_id}/students/{student_id}/sensitive-profile": {Tag: "People", Summary: "Aadhaar (masked), category and medical details", Resp: sensitiveProfileView{},
+		Desc: "Encrypted at rest; each caller gets only their `sections`: ADMIN, PRINCIPAL, the student and their parent all four; ACCOUNTANT `category`; " +
+			"the class teacher `healthAlerts` (allergies, emergency conditions) and `medicalNotes`; other teachers of the student `healthAlerts`. " +
+			"Aadhaar is shown as XXXX-XXXX-1234. Every read of a recorded value is written to the audit log (SENSITIVE_READ)."},
+	"PUT /v1/schools/{school_id}/students/{student_id}/sensitive-profile": {Tag: "People", Summary: "Record Aadhaar, category or medical details", Req: sensitive.Update{}, Resp: sensitiveProfileView{},
+		Desc: "Omitted fields stay as they are; an empty string clears a field. ADMIN and PRINCIPAL may set everything; a PARENT of the student may set " +
+			"`allergies`, `emergencyConditions` and `medicalNotes` directly (403 for Aadhaar or category). Aadhaar: 12 digits with a valid check digit, unique in the school (409). " +
+			"`category`: GENERAL, SC, ST, OBC, EWS or DG; `rteQuota` true needs EWS or DG."},
+	"POST /v1/schools/{school_id}/students/{student_id}/aadhaar/reveal": {Tag: "People", Summary: "Reveal the full Aadhaar number", Req: revealAadhaarRequest{}, Resp: map[string]string{},
+		Desc: "ADMIN or PRINCIPAL, with a `reason` of 10 to 300 characters, recorded with the caller in the audit log. 404 when no number is recorded."},
+	"POST /v1/schools/{school_id}/students/{student_id}/exit": {Tag: "People", Summary: "Record that a student left", Req: retention.ExitRequest{}, Resp: retention.Leaver{},
+		Desc: "`reason`: TC_ISSUED (needs `tcNumber`), PASSED_OUT, WITHDRAWN or OTHER; `leftOn` the TC date (default today, never in the future). " +
+			"The login is switched off at once. One year after `leftOn` (`eraseOn`) contact details, address, blood group, Aadhaar, category, medical details, " +
+			"parent links and the login are erased; name, admission number, date of birth, classes, attendance, marks, TC number, fees and consents stay. " +
+			"A parent with no other child in the school is erased with the child."},
+	"DELETE /v1/schools/{school_id}/students/{student_id}/exit": {Tag: "People", Summary: "Re-admit a student who left", Status: 204,
+		Desc: "Clears the leaving date and switches the login back on; 409 once the data has been erased."},
+	"POST /v1/schools/{school_id}/users/{user_id}/exit": {Tag: "People", Summary: "Record that a teacher or staff member left", Req: retention.ExitRequest{}, Resp: retention.Leaver{},
+		Desc: "TEACHER, ACCOUNTANT, STAFF or (platform admin only) PRINCIPAL. `reason`: RESIGNED, RETIRED, CONTRACT_ENDED, TERMINATED or OTHER. " +
+			"The login and custom roles end at once; contact details and the login are erased one year later, the name stays on records they made."},
+	"DELETE /v1/schools/{school_id}/users/{user_id}/exit": {Tag: "People", Summary: "Take back a staff exit", Status: 204},
+	"GET /v1/schools/{school_id}/departures":              {Tag: "People", Summary: "Who left and when their personal data will be erased", Resp: []retention.Leaver{}},
+	"GET /v1/schools/{school_id}/consents/missing": {Tag: "Data protection", Summary: "Current students without a granted consent", Resp: []repository.StudentWithoutConsent{},
+		Desc: "ADMIN or PRINCIPAL. Schoolwork is never held back for want of consent (the DPDP Rules exempt schools for education and safety); this list lets the office follow up. " +
+			"Optional purposes (PHOTO, PUBLICITY, THIRD_PARTY_SHARING) need a granted consent before the school uses the data for them.",
+		Query: []string{"consentType:DATA_PROCESSING (default), PHOTO, PUBLICITY, THIRD_PARTY_SHARING or another type the school records"}},
+	"POST /v1/schools/{school_id}/students/{student_id}/parent-blocks": {Tag: "People", Summary: "Bar a parent from a child (court order)", Req: parent.BlockRequest{}, Resp: model.ParentAccessBlock{}, Status: 201,
+		Desc: "ADMIN or PRINCIPAL. From the parent's next request they cannot see the child or the child's records, do not get the child's class notices, " +
+			"and are not offered to teachers as the child's contact. `reason` 10 to 500 characters; `orderReference` e.g. the court and case number. 409 if already blocked."},
+	"GET /v1/schools/{school_id}/students/{student_id}/parent-blocks": {Tag: "People", Summary: "Who is barred from a child", Resp: []repository.ParentBlockRow{},
+		Desc: "ADMIN and PRINCIPAL: every block, lifted ones included, with reason and order reference. Teachers of the student: only active blocks, " +
+			"names only, so they never hand the child over to that person."},
+	"POST /v1/schools/{school_id}/students/{student_id}/parent-blocks/{block_id}/lift": {Tag: "People", Summary: "Lift a block", Req: parent.LiftRequest{}, Status: 204,
+		Desc: "ADMIN or PRINCIPAL, with a `reason` of 10 to 500 characters (order set aside or expired)."},
 
 	// ------------------------------------------------ co-curricular activities
 	"GET /v1/schools/{school_id}/activities/categories": {Tag: "Co-curricular activities", Summary: "Activity categories and result positions", Resp: map[string][]string{}},

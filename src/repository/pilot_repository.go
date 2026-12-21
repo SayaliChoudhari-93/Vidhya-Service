@@ -370,6 +370,33 @@ func (r *PilotRepository) GetConsent(ctx context.Context, studentUserID, consent
 	return &c, nil
 }
 
+// StudentWithoutConsent is a current student with no granted consent of a
+// type.
+type StudentWithoutConsent struct {
+	UserID          string  `json:"userId"`
+	FirstName       string  `json:"firstName"`
+	LastName        string  `json:"lastName"`
+	AdmissionNumber string  `json:"admissionNumber"`
+	ClassID         *string `json:"classId,omitempty"`
+}
+
+// StudentsWithoutConsent lists the school's current students (not left)
+// with no granted consent of consentType, by name.
+func (r *PilotRepository) StudentsWithoutConsent(ctx context.Context, schoolID, consentType string) ([]StudentWithoutConsent, error) {
+	var rows []StudentWithoutConsent
+	err := r.db.WithContext(ctx).Table("students s").
+		Select("s.user_id, u.first_name, u.last_name, s.admission_number, s.class_id").
+		Joins("JOIN users u ON u.id = s.user_id").
+		Where("s.school_id = ? AND u.left_on IS NULL AND u.deleted_at IS NULL", schoolID).
+		Where("NOT EXISTS (SELECT 1 FROM consent_records c WHERE c.student_user_id = s.user_id AND c.school_id = s.school_id "+
+			"AND c.consent_type = ? AND c.granted = ?)", consentType, true).
+		Order("u.first_name, u.last_name, s.user_id").Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.StudentsWithoutConsent: %w", err)
+	}
+	return rows, nil
+}
+
 func (r *PilotRepository) ListConsents(ctx context.Context, studentUserID string) ([]model.ConsentRecord, error) {
 	var rows []model.ConsentRecord
 	err := r.db.WithContext(ctx).Where("student_user_id = ?", studentUserID).Order("consent_type").Find(&rows).Error
@@ -451,7 +478,10 @@ func (r *PilotRepository) ListAnnouncementRecipients(ctx context.Context, school
 	}
 	if classes != nil {
 		students := r.db.Model(&model.Student{}).Select("user_id").Where("class_id IN (?)", classes)
-		parents := r.db.Model(&model.ParentStudent{}).Select("parent_user_id").Where("student_user_id IN (?)", students)
+		// A parent barred from a child (court order) gets no class notices through that child.
+		parents := r.db.Model(&model.ParentStudent{}).Select("parent_user_id").Where("student_user_id IN (?)", students).
+			Where("NOT EXISTS (SELECT 1 FROM parent_access_blocks b WHERE b.parent_user_id = parent_students.parent_user_id " +
+				"AND b.student_user_id = parent_students.student_user_id AND b.lifted_at IS NULL)")
 		classTeacher := r.db.Model(&model.Class{}).Select("class_teacher_id").Where("id IN (?) AND class_teacher_id IS NOT NULL", classes)
 		subjectTeachers := r.db.Model(&model.ClassSubject{}).Select("teacher_id").Where("class_id IN (?) AND teacher_id IS NOT NULL", classes)
 		q = q.Where("id IN (?) OR id IN (?) OR id IN (?) OR id IN (?)", students, parents, classTeacher, subjectTeachers)

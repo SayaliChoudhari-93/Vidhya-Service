@@ -308,6 +308,14 @@ Resources:
       Name: !Sub "${ServiceName}-${Environment}-mfa-key"
       Description: Encrypts stored MFA secrets. Losing it disables every enrolled authenticator.
       GenerateSecretString: {PasswordLength: 48, ExcludePunctuation: true}
+  PiiKeySecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub "${ServiceName}-${Environment}-pii-key"
+      Description: Encrypts Aadhaar, category and medical details. Losing it makes them unreadable.
+      GenerateSecretString: {PasswordLength: 48, ExcludePunctuation: true}
   # SES SMTP credentials are created in the SES console (they are not the
   # same as IAM keys). Put them in this secret after the first deploy; the
   # tasks fail their configuration check until then.
@@ -500,6 +508,7 @@ Resources:
             - {Name: DB_PASS, ValueFrom: !Sub "${Database.MasterUserSecret.SecretArn}:password::"}
             - {Name: JWT_SECRET, ValueFrom: !Ref JwtSecret}
             - {Name: MFA_ENCRYPTION_KEY, ValueFrom: !Ref MfaKeySecret}
+            - {Name: PII_ENCRYPTION_KEY, ValueFrom: !Ref PiiKeySecret}
             - {Name: METRICS_TOKEN, ValueFrom: !Ref MetricsTokenSecret}
             - {Name: SMTP_USERNAME, ValueFrom: !Sub "${SmtpSecret}:username::"}
             - {Name: SMTP_PASSWORD, ValueFrom: !Sub "${SmtpSecret}:password::"}

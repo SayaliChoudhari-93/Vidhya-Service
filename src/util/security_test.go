@@ -55,6 +55,25 @@ func TestSecretBoxRoundTripAndTamper(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestSecretBoxContextBinding(t *testing.T) {
+	box, err := NewSecretBox("a-very-long-test-key-0123456789abcdef")
+	require.NoError(t, err)
+	sealed, err := box.SealFor("234123412346", "aadhaar:s1")
+	require.NoError(t, err)
+	require.NotContains(t, sealed, "234123412346")
+	plain, err := box.OpenFor(sealed, "aadhaar:s1")
+	require.NoError(t, err)
+	require.Equal(t, "234123412346", plain)
+	_, err = box.OpenFor(sealed, "aadhaar:s2")
+	require.Error(t, err, "a value copied to another student must not open")
+	_, err = box.Open(sealed)
+	require.Error(t, err, "context-bound value must not open without its context")
+	_, err = box.OpenFor("not base64!", "aadhaar:s1")
+	require.Error(t, err)
+	_, err = box.OpenFor("AAAA", "aadhaar:s1")
+	require.Error(t, err, "too short")
+}
+
 func TestPasswordPolicy(t *testing.T) {
 	require.Empty(t, ValidatePasswordPolicy("Gr8!Teacher", "riya@school.in"))
 	require.NotEmpty(t, ValidatePasswordPolicy("Short1!", "x@y.in"), "too short")

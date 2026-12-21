@@ -32,6 +32,8 @@ security (see `.github/CODEOWNERS`).
 - [ ] Error messages are generic to the caller; details go to logs with the request id (SEC-08).
 - [ ] Admin/sensitive actions are audited (DATA-04); new write routes are registered through the route helpers so `AuditWrites` records them (DATA-05). Nothing from a request body goes into the audit log.
 - [ ] A response that returns student records passes them through `limitStudentFields` (DATA-06); no new field classed S3 in `docs/architecture/sensitive-data.md` reaches teachers, accountants or STAFF; a new response or download carrying S3 fields records a `SENSITIVE_READ` (DATA-07).
+- [ ] Aadhaar, category, medical or similar data goes through `services/sensitive` (encrypted, masked) and never into a plain column, a log line or an error message (DATA-08).
+- [ ] A new table holding personal data is erased by `RetentionRepository` a year after leaving; a new query linking parents to children excludes active `parent_access_blocks` (DATA-09).
 
 ### Database
 - [ ] Queries are parameterised and filter by `school_id` (SQL-01, TEN-03).

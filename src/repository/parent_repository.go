@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -32,6 +33,8 @@ func (r *ParentRepository) ExistsLink(ctx context.Context, parentUserID, student
 	var count int64
 	err := r.db.WithContext(ctx).Model(&model.ParentStudent{}).
 		Where("parent_user_id = ? AND student_user_id = ?", parentUserID, studentUserID).
+		Where("NOT EXISTS (SELECT 1 FROM parent_access_blocks b WHERE b.parent_user_id = parent_students.parent_user_id " +
+			"AND b.student_user_id = parent_students.student_user_id AND b.lifted_at IS NULL)").
 		Count(&count).Error
 	if err != nil {
 		return false, fmt.Errorf("ParentRepository.ExistsLink: %w", err)
@@ -48,6 +51,8 @@ func (r *ParentRepository) ListChildren(ctx context.Context, parentUserID, schoo
 		Joins("JOIN students s ON s.user_id = ps.student_user_id").
 		Joins("JOIN users u ON u.id = s.user_id").
 		Where("ps.parent_user_id = ? AND ps.school_id = ?", parentUserID, schoolID).
+		Where("NOT EXISTS (SELECT 1 FROM parent_access_blocks b WHERE b.parent_user_id = ps.parent_user_id " +
+			"AND b.student_user_id = ps.student_user_id AND b.lifted_at IS NULL)").
 		Order("u.first_name, u.last_name").
 		Scan(&out).Error
 	if err != nil {
@@ -97,6 +102,8 @@ func (r *ParentRepository) ContactsOf(ctx context.Context, schoolID string, stud
 		) l
 		JOIN users u ON u.id = l.parent_user_id
 		WHERE u.school_id = ? AND u.role = ? AND u.is_active = ?
+		  AND NOT EXISTS (SELECT 1 FROM parent_access_blocks b
+		                  WHERE b.parent_user_id = l.parent_user_id AND b.student_user_id = l.student_user_id AND b.lifted_at IS NULL)
 		ORDER BY l.student_user_id, u.first_name, u.last_name`,
 		schoolID, studentIDs, schoolID, studentIDs, schoolID, model.RoleParent, true).Scan(&rows).Error
 	if err != nil {
@@ -106,4 +113,59 @@ func (r *ParentRepository) ContactsOf(ctx context.Context, schoolID string, stud
 		out[row.StudentUserID] = append(out[row.StudentUserID], row.ParentContact)
 	}
 	return out, nil
+}
+
+// ActiveBlockExists reports whether the parent is barred from the student.
+func (r *ParentRepository) ActiveBlockExists(ctx context.Context, schoolID, parentUserID, studentUserID string) (bool, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&model.ParentAccessBlock{}).
+		Where("school_id = ? AND parent_user_id = ? AND student_user_id = ? AND lifted_at IS NULL", schoolID, parentUserID, studentUserID).
+		Count(&n).Error
+	if err != nil {
+		return false, fmt.Errorf("ParentRepository.ActiveBlockExists: %w", err)
+	}
+	return n > 0, nil
+}
+
+// CreateBlock stores a block.
+func (r *ParentRepository) CreateBlock(ctx context.Context, b *model.ParentAccessBlock) error {
+	if err := r.db.WithContext(ctx).Create(b).Error; err != nil {
+		return fmt.Errorf("ParentRepository.CreateBlock: %w", err)
+	}
+	return nil
+}
+
+// ParentBlockRow is a block with the parent's name.
+type ParentBlockRow struct {
+	model.ParentAccessBlock
+	ParentFirstName string `json:"parentFirstName"`
+	ParentLastName  string `json:"parentLastName"`
+}
+
+// BlocksOf lists the blocks on a student, newest first; activeOnly drops
+// lifted ones.
+func (r *ParentRepository) BlocksOf(ctx context.Context, schoolID, studentUserID string, activeOnly bool) ([]ParentBlockRow, error) {
+	var rows []ParentBlockRow
+	q := r.db.WithContext(ctx).Table("parent_access_blocks b").
+		Select("b.*, u.first_name AS parent_first_name, u.last_name AS parent_last_name").
+		Joins("JOIN users u ON u.id = b.parent_user_id").
+		Where("b.school_id = ? AND b.student_user_id = ?", schoolID, studentUserID)
+	if activeOnly {
+		q = q.Where("b.lifted_at IS NULL")
+	}
+	if err := q.Order("b.created_at DESC, b.id").Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("ParentRepository.BlocksOf: %w", err)
+	}
+	return rows, nil
+}
+
+// LiftBlock ends an active block of the student; false when none matched.
+func (r *ParentRepository) LiftBlock(ctx context.Context, schoolID, studentUserID, blockID, liftedBy, reason string, at time.Time) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&model.ParentAccessBlock{}).
+		Where("id = ? AND school_id = ? AND student_user_id = ? AND lifted_at IS NULL", blockID, schoolID, studentUserID).
+		Updates(map[string]interface{}{"lifted_at": at, "lifted_by": liftedBy, "lift_reason": reason})
+	if res.Error != nil {
+		return false, fmt.Errorf("ParentRepository.LiftBlock: %w", res.Error)
+	}
+	return res.RowsAffected > 0, nil
 }
