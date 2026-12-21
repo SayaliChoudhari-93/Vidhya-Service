@@ -142,6 +142,7 @@ func observedRBAC(t *testing.T) map[string]string {
 //
 //	GEN=1 go test ./src/web -run TestGenRBACMatrix -v
 var expectedRBAC = map[string]string{
+	"GET /v1/schools/{school_id}/students/{student_id}/parents": "ACCOUNTANT,ADMIN,PRINCIPAL,TEACHER",
 	// Co-curricular activities (December 2026).
 	"GET /v1/schools/{school_id}/activities/categories":                                  "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
 	"POST /v1/schools/{school_id}/activities":                                            "ADMIN,PRINCIPAL",

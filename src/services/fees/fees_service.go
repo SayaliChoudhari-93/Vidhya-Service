@@ -166,3 +166,17 @@ func (s *Service) RecordPayment(ctx context.Context, schoolID, studentFeeID, act
 	sf.Outstanding = rupees(outstanding(&sf))
 	return &sf, nil
 }
+
+// HasDues reports whether the student owes the school money now.
+func (s *Service) HasDues(ctx context.Context, schoolID, studentUserID string) (bool, error) {
+	rows, err := s.fees.StudentFees(ctx, schoolID, studentUserID, nil, true)
+	if err != nil {
+		return false, fmt.Errorf("fees.HasDues: %w", err)
+	}
+	for i := range rows {
+		if outstanding(&rows[i]) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}

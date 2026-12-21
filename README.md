@@ -350,6 +350,7 @@ The enforced table is `expectedRBAC` in
 | POST | `…/students/bulk-import` | staff | Import students from CSV |
 | POST | `…/students/moves` | staff | Move students between divisions, with new roll numbers (all or nothing) |
 | GET | `…/students/{student_id}` | any (own) | Get a student |
+| GET | `…/students/{student_id}/parents` | staff, teachers of the student, accountant (fees due only) | Parents' name, phone and email |
 | PUT | `…/students/{student_id}` | staff | Update a student |
 | DELETE | `…/students/{student_id}` | staff | Deactivate a student |
 | GET | `…/teachers` | staff | List teachers |
@@ -548,7 +549,7 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | Method | Path | Roles | What it does |
 |---|---|---|---|
 | GET | `…/analytics/dashboard` | staff | School dashboard numbers |
-| GET | `…/audit-logs` | staff | Audit log: every change by any role, refused attempts and sign-ins (who, role, route, entity, outcome; never request bodies) |
+| GET | `…/audit-logs?action=&actorId=&actorRole=&studentId=&from=&to=` | staff | Audit log: every change by any role, refused attempts, sign-ins, and reads of date of birth, address or blood group (`SENSITIVE_READ`). Never request bodies |
 | GET | `…/alerts?date=` | staff | Today's alerts: classes with no attendance, students absent several days in a row or below the minimum attendance, exams with marks missing or unpublished, overdue fees, failed emails |
 
 #### Co-curricular activities

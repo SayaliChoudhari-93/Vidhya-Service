@@ -117,6 +117,15 @@ func (r *TenantRepository) TaughtClassIDs(ctx context.Context, teacherID string)
 	return ids, nil
 }
 
+// ClassTeacherOf returns the divisions the teacher is class teacher of.
+func (r *TenantRepository) ClassTeacherOf(ctx context.Context, teacherID string) ([]string, error) {
+	var ids []string
+	if err := r.db.WithContext(ctx).Model(&model.Class{}).Where("class_teacher_id = ?", teacherID).Pluck("id", &ids).Error; err != nil {
+		return nil, fmt.Errorf("TenantRepository.ClassTeacherOf: %w", err)
+	}
+	return ids, nil
+}
+
 // TeacherTeachesStudent reports whether the student's current division is
 // one the teacher is allocated to.
 func (r *TenantRepository) TeacherTeachesStudent(ctx context.Context, teacherID, studentID string) (bool, error) {

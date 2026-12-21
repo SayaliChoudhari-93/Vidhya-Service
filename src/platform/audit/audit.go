@@ -72,11 +72,42 @@ func (r *Recorder) RecordEntry(ctx context.Context, row *model.AuditLog) error {
 
 // List returns recent audit entries for a school.
 func (r *Recorder) List(ctx context.Context, schoolID string, limit, offset int) ([]model.AuditLog, error) {
+	return r.Find(ctx, schoolID, Filter{}, limit, offset)
+}
+
+// Filter narrows Find. Empty fields match everything.
+type Filter struct {
+	Action    string // e.g. SENSITIVE_READ, API_POST
+	ActorID   string
+	ActorRole string
+	// StudentID matches rows about that student: as the entity, or named in
+	// the details (a list read records every student it returned).
+	StudentID string
+	From, To  *time.Time
+}
+
+// Find returns the school's audit rows matching f, newest first.
+func (r *Recorder) Find(ctx context.Context, schoolID string, f Filter, limit, offset int) ([]model.AuditLog, error) {
+	q := r.db.WithContext(ctx).Where("school_id = ?", schoolID)
+	if f.Action != "" {
+		q = q.Where("action = ?", f.Action)
+	}
+	if f.ActorID != "" {
+		q = q.Where("actor_id = ?", f.ActorID)
+	}
+	if f.ActorRole != "" {
+		q = q.Where("actor_role = ?", f.ActorRole)
+	}
+	if f.StudentID != "" {
+		q = q.Where("(entity_id = ? OR details LIKE ?)", f.StudentID, `%"`+f.StudentID+`"%`)
+	}
+	if f.From != nil {
+		q = q.Where("created_at >= ?", *f.From)
+	}
+	if f.To != nil {
+		q = q.Where("created_at < ?", *f.To)
+	}
 	var rows []model.AuditLog
-	err := r.db.WithContext(ctx).
-		Where("school_id = ?", schoolID).
-		Order("created_at DESC").
-		Limit(limit).Offset(offset).
-		Find(&rows).Error
+	err := q.Order("created_at DESC").Limit(limit).Offset(offset).Find(&rows).Error
 	return rows, err
 }

@@ -67,3 +67,43 @@ func (r *ParentRepository) DeleteLink(ctx context.Context, schoolID, parentUserI
 	}
 	return res.RowsAffected > 0, nil
 }
+
+// ParentContact is how to reach a student's parent.
+type ParentContact struct {
+	UserID    string `json:"userId"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
+	Email     string `json:"email"`
+	Phone     string `json:"phone,omitempty"`
+}
+
+// ContactsOf returns the active parents of each student of the school,
+// linked either way (parent_students or students.parent_id).
+func (r *ParentRepository) ContactsOf(ctx context.Context, schoolID string, studentIDs []string) (map[string][]ParentContact, error) {
+	out := map[string][]ParentContact{}
+	if len(studentIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		StudentUserID string
+		ParentContact
+	}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT l.student_user_id, u.id AS user_id, u.first_name, u.last_name, u.email, u.phone
+		FROM (
+			SELECT student_user_id, parent_user_id FROM parent_students WHERE school_id = ? AND student_user_id IN ?
+			UNION
+			SELECT user_id, parent_id FROM students WHERE school_id = ? AND user_id IN ? AND parent_id IS NOT NULL
+		) l
+		JOIN users u ON u.id = l.parent_user_id
+		WHERE u.school_id = ? AND u.role = ? AND u.is_active = ?
+		ORDER BY l.student_user_id, u.first_name, u.last_name`,
+		schoolID, studentIDs, schoolID, studentIDs, schoolID, model.RoleParent, true).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("ParentRepository.ContactsOf: %w", err)
+	}
+	for _, row := range rows {
+		out[row.StudentUserID] = append(out[row.StudentUserID], row.ParentContact)
+	}
+	return out, nil
+}

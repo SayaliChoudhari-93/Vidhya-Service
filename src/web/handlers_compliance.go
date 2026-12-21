@@ -102,6 +102,10 @@ func handleExportStudentData(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		// A download of the whole record is a read of every sensitive field.
+		recordRead(r, a, "student", studentID, sensitiveRead{
+			Fields:     []string{fieldAddress, fieldBloodGroup, fieldDateOfBirth},
+			StudentIDs: []string{studentID}, Count: 1, Export: true})
 		util.WriteOK(w, data)
 	}
 }

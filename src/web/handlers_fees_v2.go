@@ -577,6 +577,22 @@ func handleOutstanding(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		// Parent contacts for fee reminders, for students with dues only.
+		ids := make([]string, len(rep.Students))
+		for i, st := range rep.Students {
+			ids[i] = st.UserID
+		}
+		contacts, err := a.ParentRepo.ContactsOf(r.Context(), schoolID, ids)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		for i := range rep.Students {
+			rep.Students[i].Parents = contacts[rep.Students[i].UserID]
+			if rep.Students[i].Parents == nil {
+				rep.Students[i].Parents = []repository.ParentContact{}
+			}
+		}
 		util.WriteOK(w, rep)
 	}
 }

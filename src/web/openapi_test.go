@@ -96,6 +96,9 @@ var apiDocs = map[string]apiOp{
 	"GET /metrics": {Tag: "System", Summary: "Request, latency, database pool and email outbox metrics", Resp: map[string]interface{}{},
 		Desc: "JSON counters by default. With `?format=prometheus` or `Accept: text/plain`, the Prometheus text format: request counts and latency histograms per route, in-flight requests, database pool use, email outbox backlog. Send `Authorization: Bearer <METRICS_TOKEN>` (scrapers) or an ADMIN access token."},
 
+	"GET /v1/schools/{school_id}/students/{student_id}/parents": {Tag: "People", Summary: "How to reach a student's parents", Resp: []repository.ParentContact{},
+		Desc: "ADMIN and PRINCIPAL for any student; a TEACHER for students of divisions they teach; an ACCOUNTANT only while the student has fees due (403 otherwise)."},
+
 	// ------------------------------------------------ co-curricular activities
 	"GET /v1/schools/{school_id}/activities/categories": {Tag: "Co-curricular activities", Summary: "Activity categories and result positions", Resp: map[string][]string{}},
 	"POST /v1/schools/{school_id}/activities": {Tag: "Co-curricular activities", Summary: "Create an activity (draft)", Req: activity.ActivityRequest{}, Resp: activity.ActivityView{}, Status: 201,
@@ -426,7 +429,12 @@ var apiDocs = map[string]apiOp{
 	"GET /v1/schools/{school_id}/retention-policy":               {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
 	"PUT /v1/schools/{school_id}/retention-policy":               {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
 	"GET /v1/schools/{school_id}/analytics/dashboard":            {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
-	"GET /v1/schools/{school_id}/audit-logs":                     {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true},
+	"GET /v1/schools/{school_id}/audit-logs": {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true,
+		Desc: "ADMIN and PRINCIPAL only. Every change by any role, refused attempts, sign-ins, and reads of sensitive student data " +
+			"(action `SENSITIVE_READ`: one row per request, `details` lists the fields and the students). Newest first.",
+		Query: []string{"action:e.g. SENSITIVE_READ, API_POST, CUSTOM_ROLE_ASSIGNED", "actorId:Only this person's actions",
+			"actorRole:Only this role (TEACHER, PRINCIPAL, ...)", "studentId:Rows about this student, including list reads that returned them",
+			"from:From this day (YYYY-MM-DD)", "to:Up to and including this day (YYYY-MM-DD)"}},
 	"GET /v1/schools/{school_id}/settings": {Tag: "Settings", Summary: "School settings and module switches", Resp: model.SchoolSettings{},
 		Desc: "Defaults when the school has saved none: every module on, 75% minimum attendance, an alert after 3 absent days in a row."},
 	"PUT /v1/schools/{school_id}/settings": {Tag: "Settings", Summary: "Change school settings", Req: settings.UpdateRequest{}, Resp: model.SchoolSettings{},

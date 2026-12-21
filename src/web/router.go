@@ -272,6 +272,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	permRoute("/v1/schools/{school_id}/students/search", handleSearchStudents(a), http.MethodGet, model.PermStudentsDirectory, staffTeachersAndAccountant...)
 	permRoute("/v1/schools/{school_id}/students", handleListStudents(a), http.MethodGet, model.PermStudentsDirectory, staffTeachersAndAccountant...)
 	permRoute("/v1/schools/{school_id}/students/{student_id}", handleGetStudent(a), http.MethodGet, model.PermStudentsDirectory, allRoles...)
+	route("/v1/schools/{school_id}/students/{student_id}/parents", handleStudentParents(a), http.MethodGet, staffTeachersAndAccountant...)
 	route("/v1/schools/{school_id}/students/{student_id}", handleUpdateStudent(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}", handleDeleteStudent(a), http.MethodDelete, staff...)
 

@@ -1,55 +1,70 @@
 # Sensitive personal data: who may read what
 
 Most of the data in Vidhya belongs to children. This page lists the
-personal fields we hold (or may soon hold), how sensitive each is, and who
-may **read** it. Writing is narrower still: only ADMIN and PRINCIPAL edit a
-student's record.
+personal fields we hold (or may soon hold), who may **read** each, and
+which reads are audited. Writing is narrower still: only ADMIN and
+PRINCIPAL edit a student's record.
 
-Status: **date of birth is enforced** (December 2026). The rest of the
-table is a **proposal for discussion** with the school; rows marked
-*proposed* are not enforced yet.
+"Teacher" always means a teacher **of that student**: the class teacher or
+a subject teacher of the student's current division. Teachers never see
+students of other divisions.
 
-## Levels
+## Decided and enforced (December 2026)
 
-| Level | Meaning |
-|---|---|
-| **S3: restricted** | Identifies or could harm a child if leaked. ADMIN and PRINCIPAL only, plus the person themselves and their parent. |
-| **S2: need to know** | Needed by the people who teach or look after the child, for the divisions they handle. |
-| **S1: school internal** | Any staff of the school may read it. |
-
-## Fields
-
-| Field | Level | ADMIN / PRINCIPAL | TEACHER (own divisions) | ACCOUNTANT | STAFF (custom role) | STUDENT / PARENT (own) | Status |
+| Field | ADMIN, PRINCIPAL | Class teacher | Subject teacher | ACCOUNTANT | STAFF (custom role) | Student, parent (own) | Read audited |
 |---|---|---|---|---|---|---|---|
-| Date of birth | S3 | ✅ | ❌ | ❌ | ❌ (even with `students.profile`) | ✅ | **enforced** |
-| Aadhaar / ID numbers (if ever added) | S3 | ✅ masked except last 4 | ❌ | ❌ | ❌ | ✅ masked | proposed |
-| Health: blood group, allergies, medical conditions | S3 | ✅ | class teacher only (emergencies) | ❌ | `students.profile` only | ✅ | proposed (blood group today: teachers see it) |
-| Home address | S3 | ✅ | ❌ | ❌ | `students.profile` only | ✅ | proposed (teachers see it today) |
-| Category / RTE / EWS status, fee concessions | S3 | ✅ | ❌ | ✅ (needed for billing) | `fees.read` only | ✅ | proposed (concessions already ADMIN/PRINCIPAL/ACCOUNTANT) |
-| Gender | S2 | ✅ | ✅ | ❌ | `students.profile` only | ✅ | proposed |
-| Student and parent email / phone | S2 | ✅ | ✅ (to reach the family) | ✅ (fee reminders) | `students.profile` only | ✅ | **enforced** for STAFF; teachers keep them |
-| Parent link (who the parent is) | S2 | ✅ | ✅ | ✅ | `students.profile` only | ✅ | enforced for STAFF |
-| Attendance, marks, remarks | S2 | ✅ | ✅ | ❌ | per permission | ✅ (marks after publish) | enforced |
-| Leave reasons (may contain health details) | S2 | ✅ | class teacher | ❌ | ❌ | ✅ | proposed |
-| Fee dues and payments | S2 | ✅ | ❌ | ✅ | `fees.read` | ✅ | enforced |
-| Name, admission number, roll number, division | S1 | ✅ | ✅ | ✅ | `students.directory` | ✅ | enforced |
-| Audit log | S3 | ✅ | ❌ | ❌ | ❌ | ❌ | enforced |
+| Date of birth | ✅ | ✅ | ❌ | ❌ | ❌ (even with `students.profile`) | ✅ | ✅ |
+| Home address | ✅ | ✅ | ✅ | ✅ today (open question) | `students.profile` only | ✅ | ✅ |
+| Blood group | ✅ | ✅ | ✅ | ✅ today (open question) | `students.profile` only | ✅ | ✅ |
+| Student email, phone | ✅ | ✅ | ✅ | ✅ | `students.profile` only | ✅ | no |
+| Parents' name, email, phone (`GET …/students/{id}/parents`) | ✅ | ✅ | ✅ (e.g. child unwell) | only for students with **fees due**, also in `GET …/fees/outstanding` | ❌ | — | no |
+| Gender, parent link | ✅ | ✅ | ✅ | ✅ | `students.profile` only | ✅ | no |
+| Name, admission and roll number, division | ✅ | ✅ | ✅ | ✅ | `students.directory` | ✅ | no |
+| Audit log (`GET …/audit-logs`) | ✅ (admin also sees the principal's reads) | ❌ | ❌ | ❌ | ❌ | ❌ | — |
 
-## Questions for the school
+The student and their parent keep the right to see the student's own date
+of birth (their own data; DPDP Act 2023).
 
-1. Should teachers keep seeing **home address** and **blood group**, or only
-   the class teacher (for emergencies)?
-2. Should the **accountant** see phone and email (for fee reminders), or
-   should reminders go only through the system's email?
-3. Should every **read** of an S3 field be audited too (today only writes
-   are), so the school can see who looked at a child's date of birth or
-   address?
-4. Do we plan to store **Aadhaar**, caste category or medical records? If
-   so, they need encryption at rest and masking in responses.
-5. How long do we keep the data of a student who has left (retention)?
+### Read audit
+
+Every response that carries a student's date of birth, address or blood
+group writes **one** `SENSITIVE_READ` row to the audit log per request:
+who read, their role, the route, which fields, and every student whose
+values were returned (a class list of 40 is one row naming 40 students).
+Downloads of the full record (`…/students/{id}/export`) count as reads.
+Phone and email are not logged. ADMIN and PRINCIPAL filter the log by
+`action`, `actorId`, `actorRole`, `studentId` and dates, e.g. "who read this
+child's date of birth this month?".
+
+## Decided, to build when the fields are added
+
+- **Aadhaar, category (RTE/EWS), medical details**: encrypted in the
+  database, masked in responses (Aadhaar as `XXXX-XXXX-1234`), every read
+  audited as above.
+- **Keep a student's records 1 year after they leave**, then remove them.
+
+## Still to decide
+
+| # | Question | Proposal |
+|---|---|---|
+| G | Full Aadhaar behind a separate "Reveal" with a reason, audited? | Yes |
+| H | Who sees RTE/EWS category? | ADMIN, PRINCIPAL, ACCOUNTANT; not teachers (RTE students should not be identifiable in class) |
+| I | Medical: allergies and emergency conditions to all the student's teachers, other notes to class teacher and principal? | Yes |
+| J | Parents update medical details, principal approves? | Yes |
+| K | "Left" means Transfer Certificate issued or account switched off? | TC date, stored as "left on" |
+| L | After 1 year: delete everything, or keep a minimal academic record? | Keep name, admission number, classes, marks, TC details; delete contact, address, date of birth, medical, Aadhaar, parent links, login |
+| M | Remove a parent's account 1 year after their last child leaves? | Yes |
+| N | Same rule for teachers and staff who leave? How long to keep the audit log? | Yes; audit log 3 years |
+| O | Principal can block a parent barred by court order? | Yes |
+| P | Student photos: who sees them, in lists? | Staff of the student only |
+| Q | Teachers download class lists with addresses? | Screen only |
+| R | Refuse processing until a parent's consent is recorded (DPDP)? | Yes, for new admissions |
+| S | Should the ACCOUNTANT still see home address and blood group? | No: accountants need contact details for fees, not address or health |
 
 ## How it is enforced
 
-`src/web/sensitive.go` (`limitStudentFields`) clears the fields a caller may
-not read, on every response that returns a student record (student get and
-list, a parent's children). Tested by `sensitive_test.go`.
+`src/web/sensitive.go`: `limitStudentFields`/`limitStudentList` clear the
+fields a caller may not read and write the read audit, on every response
+that returns student records (student get and list, a parent's children);
+`handleStudentParents` serves parent contacts. Tested by
+`sensitive_test.go`.

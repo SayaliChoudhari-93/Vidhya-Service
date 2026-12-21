@@ -242,6 +242,11 @@ allocations are therefore recorded twice: once by the route and once by
 name. `TestEveryWriteRouteIsAudited` calls every write route and fails if
 any is not recorded.
 
+Reads of sensitive data are audited too (`SENSITIVE_READ`): one row per
+request that returned a student's date of birth, address or blood group,
+naming the fields and the students, including full-record downloads. See
+`docs/architecture/sensitive-data.md`.
+
 ## 14. Co-curricular activities (December 2026)
 
 - **Who manages**: ADMIN and PRINCIPAL create, publish, cancel and delete

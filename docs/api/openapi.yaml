@@ -1117,6 +1117,10 @@ components:
           type: number
         overdue:
           type: number
+        parents:
+          items:
+            $ref: '#/components/schemas/RepositoryParentContact'
+          type: array
         studentUserId:
           type: string
       type: object
@@ -2810,6 +2814,19 @@ components:
         subjectName:
           type: string
         teacherId:
+          type: string
+      type: object
+    RepositoryParentContact:
+      properties:
+        email:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: string
+        userId:
           type: string
       type: object
     RepositoryPendingExam:
@@ -6201,7 +6218,10 @@ paths:
       x-staff-permission: attendance.mark
   /v1/schools/{school_id}/audit-logs:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        ADMIN and PRINCIPAL only. Every change by any role, refused attempts, sign-ins, and reads of sensitive student data (action `SENSITIVE_READ`: one row per request, `details` lists the fields and the students). Newest first.
       operationId: getSchoolsSchoolIdAuditLogs
       parameters:
         - in: path
@@ -6219,6 +6239,36 @@ paths:
           name: offset
           schema:
             type: integer
+        - description: e.g. SENSITIVE_READ, API_POST, CUSTOM_ROLE_ASSIGNED
+          in: query
+          name: action
+          schema:
+            type: string
+        - description: Only this person's actions
+          in: query
+          name: actorId
+          schema:
+            type: string
+        - description: Only this role (TEACHER, PRINCIPAL, ...)
+          in: query
+          name: actorRole
+          schema:
+            type: string
+        - description: Rows about this student, including list reads that returned them
+          in: query
+          name: studentId
+          schema:
+            type: string
+        - description: From this day (YYYY-MM-DD)
+          in: query
+          name: from
+          schema:
+            type: string
+        - description: Up to and including this day (YYYY-MM-DD)
+          in: query
+          name: to
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -6228,6 +6278,12 @@ paths:
                   $ref: '#/components/schemas/ModelAuditLog'
                 type: array
           description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
         "401":
           content:
             application/json:
@@ -13248,6 +13304,65 @@ paths:
         - PARENT
         - PRINCIPAL
         - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/students/{student_id}/parents:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, TEACHER.
+
+        ADMIN and PRINCIPAL for any student; a TEACHER for students of divisions they teach; an ACCOUNTANT only while the student has fees due (403 otherwise).
+      operationId: getSchoolsSchoolIdStudentsStudentIdParents
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RepositoryParentContact'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: How to reach a student's parents
+      tags:
+        - People
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
         - TEACHER
   /v1/schools/{school_id}/students/{student_id}/payments:
     get:

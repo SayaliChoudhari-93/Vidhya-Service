@@ -63,7 +63,10 @@ func handleListStudents(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		limitStudentList(r.Context(), students)
+		if err := limitStudentList(r, a, students); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		util.WriteOK(w, students)
 	}
 }
@@ -82,7 +85,10 @@ func handleGetStudent(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		limitStudentFields(r.Context(), s)
+		if err := limitStudentFields(r, a, s); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		util.WriteOK(w, s)
 	}
 }

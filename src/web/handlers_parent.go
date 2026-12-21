@@ -96,7 +96,10 @@ func handleListParentChildren(a *app.App) http.HandlerFunc {
 			}
 			children = mine
 		}
-		limitStudentList(r.Context(), children)
+		if err := limitStudentList(r, a, children); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		util.WriteOK(w, children)
 	}
 }
