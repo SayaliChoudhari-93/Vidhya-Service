@@ -85,6 +85,257 @@ components:
         name:
           type: string
       type: object
+    ActivityActivityRequest:
+      properties:
+        audience:
+          $ref: '#/components/schemas/ActivityAudienceRequest'
+        capacity:
+          type: integer
+        category:
+          type: string
+        description:
+          type: string
+        endDate:
+          type: string
+        inCharges:
+          items:
+            $ref: '#/components/schemas/ActivityInChargeRequest'
+          type: array
+        registrationCloses:
+          type: string
+        registrationOpens:
+          type: string
+        registrationQuestion:
+          type: string
+        startDate:
+          type: string
+        title:
+          type: string
+        venue:
+          type: string
+      type: object
+    ActivityActivityView:
+      properties:
+        audience:
+          items:
+            $ref: '#/components/schemas/ModelActivityAudience'
+          type: array
+        cancelReason:
+          type: string
+        capacity:
+          type: integer
+        category:
+          type: string
+        completedAt:
+          format: date-time
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        description:
+          type: string
+        endDate:
+          format: date-time
+          type: string
+        id:
+          type: string
+        inCharges:
+          items:
+            $ref: '#/components/schemas/RepositoryInChargeRow'
+          type: array
+        myRegistrations:
+          items:
+            $ref: '#/components/schemas/ModelActivityRegistration'
+          type: array
+        publishedAt:
+          format: date-time
+          type: string
+        registeredCount:
+          type: integer
+        registrationCloses:
+          format: date-time
+          type: string
+        registrationOpen:
+          type: boolean
+        registrationOpens:
+          format: date-time
+          type: string
+        registrationQuestion:
+          type: string
+        schoolId:
+          type: string
+        spotsLeft:
+          type: integer
+        startDate:
+          format: date-time
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        venue:
+          type: string
+        wholeSchool:
+          type: boolean
+        youAreInCharge:
+          type: boolean
+      type: object
+    ActivityAudienceRequest:
+      properties:
+        classIds:
+          items:
+            type: string
+          type: array
+        gradeLevels:
+          items:
+            type: integer
+          type: array
+      type: object
+    ActivityCancelRequest:
+      properties:
+        reason:
+          type: string
+      type: object
+    ActivityDivisionCount:
+      properties:
+        classId:
+          type: string
+        className:
+          type: string
+        count:
+          type: integer
+        section:
+          type: string
+      type: object
+    ActivityInChargeRequest:
+      properties:
+        duty:
+          type: string
+        userId:
+          type: string
+      type: object
+    ActivityPublishRequest:
+      properties:
+        announce:
+          type: boolean
+        notifyEmail:
+          type: boolean
+      type: object
+    ActivityRegisterRequest:
+      properties:
+        response:
+          type: string
+        studentUserId:
+          type: string
+      type: object
+    ActivityRegistrationsView:
+      properties:
+        activityId:
+          type: string
+        byDivision:
+          items:
+            $ref: '#/components/schemas/ActivityDivisionCount'
+          type: array
+        registrations:
+          items:
+            $ref: '#/components/schemas/RepositoryRegistrationRow'
+          type: array
+        total:
+          type: integer
+      type: object
+    ActivityResultEntry:
+      properties:
+        attended:
+          type: boolean
+        award:
+          type: string
+        position:
+          type: string
+        remarks:
+          type: string
+        studentUserId:
+          type: string
+      type: object
+    ActivityResultsBoard:
+      properties:
+        activity:
+          $ref: '#/components/schemas/ModelActivity'
+        firstRunnersUp:
+          items:
+            $ref: '#/components/schemas/RepositoryResultRow'
+          type: array
+        published:
+          type: boolean
+        secondRunnersUp:
+          items:
+            $ref: '#/components/schemas/RepositoryResultRow'
+          type: array
+        specialMentions:
+          items:
+            $ref: '#/components/schemas/RepositoryResultRow'
+          type: array
+        winners:
+          items:
+            $ref: '#/components/schemas/RepositoryResultRow'
+          type: array
+      type: object
+    ActivityResultsRequest:
+      properties:
+        results:
+          items:
+            $ref: '#/components/schemas/ActivityResultEntry'
+          type: array
+      type: object
+    ActivitySetInChargesRequest:
+      properties:
+        inCharges:
+          items:
+            $ref: '#/components/schemas/ActivityInChargeRequest'
+          type: array
+      type: object
+    ActivityStudentActivity:
+      properties:
+        activity:
+          $ref: '#/components/schemas/ModelActivity'
+        registration:
+          $ref: '#/components/schemas/ModelActivityRegistration'
+        registrationOpen:
+          type: boolean
+        spotsLeft:
+          type: integer
+        studentUserId:
+          type: string
+      type: object
+    ActivityUpdateActivityRequest:
+      properties:
+        audience:
+          $ref: '#/components/schemas/ActivityAudienceRequest'
+        capacity:
+          type: integer
+        category:
+          type: string
+        description:
+          type: string
+        endDate:
+          type: string
+        registrationCloses:
+          type: string
+        registrationOpens:
+          type: string
+        registrationQuestion:
+          type: string
+        startDate:
+          type: string
+        title:
+          type: string
+        venue:
+          type: string
+      type: object
     AnalyticsDashboardStats:
       properties:
         classCount:
@@ -986,6 +1237,98 @@ components:
           format: date-time
           type: string
         updatedAt:
+          format: date-time
+          type: string
+      type: object
+    ModelActivity:
+      properties:
+        cancelReason:
+          type: string
+        capacity:
+          type: integer
+        category:
+          type: string
+        completedAt:
+          format: date-time
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        description:
+          type: string
+        endDate:
+          format: date-time
+          type: string
+        id:
+          type: string
+        publishedAt:
+          format: date-time
+          type: string
+        registrationCloses:
+          format: date-time
+          type: string
+        registrationOpens:
+          format: date-time
+          type: string
+        registrationQuestion:
+          type: string
+        schoolId:
+          type: string
+        startDate:
+          format: date-time
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        venue:
+          type: string
+      type: object
+    ModelActivityAudience:
+      properties:
+        classId:
+          type: string
+        gradeLevel:
+          type: integer
+      type: object
+    ModelActivityRegistration:
+      properties:
+        activityId:
+          type: string
+        attended:
+          type: boolean
+        award:
+          type: string
+        classId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        position:
+          type: string
+        registeredBy:
+          type: string
+        remarks:
+          type: string
+        response:
+          type: string
+        schoolId:
+          type: string
+        status:
+          type: string
+        studentUserId:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        withdrawnAt:
           format: date-time
           type: string
       type: object
@@ -2400,11 +2743,45 @@ components:
         - email
         - phone
       type: object
+    PublishActivityResult:
+      properties:
+        activity:
+          $ref: '#/components/schemas/ActivityActivityView'
+        announcements:
+          items:
+            $ref: '#/components/schemas/OperationsAnnouncementResult'
+          type: array
+      type: object
     RepositoryClassRef:
       properties:
         classId:
           type: string
         className:
+          type: string
+      type: object
+    RepositoryInChargeRow:
+      properties:
+        assignedBy:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        duty:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        role:
+          enum:
+            - ADMIN
+            - PRINCIPAL
+            - TEACHER
+            - STUDENT
+            - PARENT
+            - ACCOUNTANT
+          type: string
+        userId:
           type: string
       type: object
     RepositoryMySlot:
@@ -2452,6 +2829,71 @@ components:
           type: integer
         students:
           type: integer
+      type: object
+    RepositoryRegistrationRow:
+      properties:
+        activityId:
+          type: string
+        admissionNumber:
+          type: string
+        attended:
+          type: boolean
+        award:
+          type: string
+        classId:
+          type: string
+        className:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        firstName:
+          type: string
+        id:
+          type: string
+        lastName:
+          type: string
+        position:
+          type: string
+        registeredBy:
+          type: string
+        remarks:
+          type: string
+        response:
+          type: string
+        schoolId:
+          type: string
+        section:
+          type: string
+        status:
+          type: string
+        studentUserId:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        withdrawnAt:
+          format: date-time
+          type: string
+      type: object
+    RepositoryResultRow:
+      properties:
+        award:
+          type: string
+        classId:
+          type: string
+        className:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        position:
+          type: string
+        section:
+          type: string
+        studentUserId:
+          type: string
       type: object
     RepositoryStandardDivision:
       properties:
@@ -4202,6 +4644,995 @@ paths:
         - Schools
       x-roles:
         - ADMIN
+  /v1/schools/{school_id}/activities:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        ADMIN and PRINCIPAL see everything, drafts included; in-charges also see their drafts; teachers, accountants and STAFF see every published, completed or cancelled activity; students and parents see those for their standard or division.
+      operationId: getSchoolsSchoolIdActivities
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Page size (default 25, max 200)
+          in: query
+          name: limit
+          schema:
+            type: integer
+        - description: Rows to skip
+          in: query
+          name: offset
+          schema:
+            type: integer
+        - description: DRAFT, PUBLISHED, COMPLETED, CANCELLED, or UPCOMING (published and not ended)
+          in: query
+          name: status
+          schema:
+            type: string
+        - description: One of the categories
+          in: query
+          name: category
+          schema:
+            type: string
+        - description: Held on or after (YYYY-MM-DD)
+          in: query
+          name: from
+          schema:
+            type: string
+        - description: Held on or before (YYYY-MM-DD)
+          in: query
+          name: to
+          schema:
+            type: string
+        - description: true for only activities you are in charge of
+          in: query
+          name: inCharge
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ActivityActivityView'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Activities the caller may see
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        ADMIN or PRINCIPAL. `audience` names standards (`gradeLevels`) and/or divisions (`classIds`); empty means the whole school. Registration opens on `registrationOpens` (default today) and closes on `registrationCloses` (default the day before `startDate`). `capacity` 0 means no limit. `registrationQuestion` is asked of every student who registers. `inCharges` are teachers, STAFF or the principal.
+      operationId: postSchoolsSchoolIdActivities
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityActivityRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityActivityView'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Create an activity (draft)
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/activities/{activity_id}:
+    delete:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Only drafts; cancel a published activity instead.
+      operationId: deleteSchoolsSchoolIdActivitiesActivityId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Delete a draft
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        404 for an activity the caller may not see (a draft, or one for another standard).
+      operationId: getSchoolsSchoolIdActivitiesActivityId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityActivityView'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: One activity
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
+
+        ADMIN, PRINCIPAL or an in-charge. Only ADMIN and PRINCIPAL change `audience` or `capacity`. Not after it is completed or cancelled.
+      operationId: putSchoolsSchoolIdActivitiesActivityId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityUpdateActivityRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityActivityView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Edit an activity
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - STAFF
+        - TEACHER
+  /v1/schools/{school_id}/activities/{activity_id}/cancel:
+    post:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: postSchoolsSchoolIdActivitiesActivityIdCancel
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityCancelRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityActivityView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Cancel an activity
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/activities/{activity_id}/complete:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
+
+        ADMIN, PRINCIPAL or an in-charge, on or after the start date. Students and parents then see positions and awards.
+      operationId: postSchoolsSchoolIdActivitiesActivityIdComplete
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityActivityView'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Complete an activity and publish its results
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - STAFF
+        - TEACHER
+  /v1/schools/{school_id}/activities/{activity_id}/in-charges:
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Replaces the in-charges. Each must be an active TEACHER, STAFF or PRINCIPAL of the school. Audited.
+      operationId: putSchoolsSchoolIdActivitiesActivityIdInCharges
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivitySetInChargesRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityActivityView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Put teachers or staff in charge
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/activities/{activity_id}/publish:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Opens it for registration in its window. With `announce: true` also posts an announcement to its audience (and emails it with `notifyEmail`).
+      operationId: postSchoolsSchoolIdActivitiesActivityIdPublish
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityPublishRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishActivityResult'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Publish (announce) an activity
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/activities/{activity_id}/registrations:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, STAFF, TEACHER.
+
+        `total` and `byDivision` count everyone. `registrations` names everyone for ADMIN, PRINCIPAL and in-charges, the students of their own divisions for other teachers and STAFF, and nobody for accountants.
+      operationId: getSchoolsSchoolIdActivitiesActivityIdRegistrations
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+        - description: true to include withdrawn registrations
+          in: query
+          name: withdrawn
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityRegistrationsView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Who registered
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+        - STAFF
+        - TEACHER
+    post:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        A student registers themselves (no `studentUserId` needed) and a parent their child, while registration is open and there is room. ADMIN, PRINCIPAL and in-charges may register any eligible student until the activity ends. 409 when full, closed or already registered; 403 when the activity is not for the student's standard or division.
+      operationId: postSchoolsSchoolIdActivitiesActivityIdRegistrations
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityRegisterRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelActivityRegistration'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Register a student
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/activities/{activity_id}/registrations/{student_id}:
+    delete:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        Students and parents while registration is open; ADMIN, PRINCIPAL and in-charges until the activity completes.
+      operationId: deleteSchoolsSchoolIdActivitiesActivityIdRegistrationsStudentId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Withdraw a registration
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/activities/{activity_id}/results:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        Empty lists with `published: false` until the activity is completed, except for ADMIN, PRINCIPAL and in-charges.
+      operationId: getSchoolsSchoolIdActivitiesActivityIdResults
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityResultsBoard'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Winners board
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
+
+        ADMIN, PRINCIPAL or an in-charge, from the start date. Positions: WINNER, FIRST_RUNNER_UP, SECOND_RUNNER_UP, SPECIAL_MENTION, PARTICIPATED. Every row is checked before any is saved.
+      operationId: putSchoolsSchoolIdActivitiesActivityIdResults
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: activity_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityResultsRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelActivityRegistration'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record attendance and results
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - STAFF
+        - TEACHER
+  /v1/schools/{school_id}/activities/categories:
+    get:
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.'
+      operationId: getSchoolsSchoolIdActivitiesCategories
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  items:
+                    type: string
+                  type: array
+                type: object
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Activity categories and result positions
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
   /v1/schools/{school_id}/alerts:
     get:
       description: |-
@@ -8741,6 +10172,59 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/me/activities:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, STUDENT.
+
+        For the student (or each child): published activities for their standard or division that have not ended, with whether registration is open, places left and their registration; plus completed activities of the last 30 days they took part in, with results.
+      operationId: getSchoolsSchoolIdMeActivities
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ActivityStudentActivity'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: My activities (student or parent home-page banner)
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PARENT
+        - STUDENT
   /v1/schools/{school_id}/me/children:
     get:
       description: |-
@@ -10892,6 +12376,66 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/students/{student_id}/activities:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+
+        Every activity the student registered for, newest first, with published results.
+      operationId: getSchoolsSchoolIdStudentsStudentIdActivities
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ActivityStudentActivity'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: A student's co-curricular record
+      tags:
+        - Co-curricular activities
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STUDENT
+        - TEACHER
   /v1/schools/{school_id}/students/{student_id}/attendance:
     get:
       description: |-

@@ -46,6 +46,7 @@ func AllModels() []interface{} {
 		&model.FeePolicy{}, &model.FeePlan{}, &model.FeePlanClass{}, &model.FeeConcessionType{},
 		&model.StudentConcession{}, &model.FeePayment{}, &model.PaymentAllocation{}, &model.ReceiptCounter{}, &model.ReportCardRemark{},
 		&model.CustomRole{}, &model.StaffAssignment{}, &model.StaffAssignmentClass{},
+		&model.Activity{}, &model.ActivityAudience{}, &model.ActivityInCharge{}, &model.ActivityRegistration{},
 	}
 }
 

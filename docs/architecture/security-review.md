@@ -242,6 +242,33 @@ allocations are therefore recorded twice: once by the route and once by
 name. `TestEveryWriteRouteIsAudited` calls every write route and fails if
 any is not recorded.
 
+## 14. Co-curricular activities (December 2026)
+
+- **Who manages**: ADMIN and PRINCIPAL create, publish, cancel and delete
+  activities and choose in-charges. In-charges (teachers, STAFF or the
+  principal, chosen per activity) edit details, see registrations, register
+  students on their behalf and record results; they cannot change who an
+  activity is for or its capacity. Putting a STAFF user in charge gives them
+  that one activity only, not any custom-role permission.
+- **Who sees what**: drafts only by managers and in-charges; students and
+  parents only activities for their standard or division (others answer
+  404, so they do not learn they exist); registration lists by name only for
+  managers and in-charges, otherwise the teacher's own divisions, and counts
+  only for accountants. Results are hidden from students and parents until
+  the activity is completed.
+- **Integrity**: registration only in its window and for eligible students;
+  capacity is enforced under a row lock (tested with concurrent
+  registrations on Postgres); a student answers the registration question;
+  a withdrawn registration cannot receive a result; all rows of a results
+  upload are checked before any is saved.
+- **Tenancy**: every table carries `school_id` with composite foreign keys
+  to the activity, class and user of the same school.
+- **Audit**: every write is recorded by `AuditWrites`, plus a named action
+  for each step.
+- **Module switch**: `ACTIVITIES` can be switched off per school.
+
+Tested by `activity_http_test.go` and `activity_service_test.go`.
+
 ## Remaining recommendations (not yet done)
 
 1. Put WAF or a Redis-backed rate limit in front of the ALB; turn on RDS

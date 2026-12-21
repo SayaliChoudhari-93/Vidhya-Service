@@ -27,6 +27,7 @@ const (
 	ResExam         Resource = "exam"
 	ResFeeItem      Resource = "fee_item"
 	ResAcademicYear Resource = "academic_year"
+	ResActivity     Resource = "activity"
 )
 
 // TenantRepository answers "does record X belong to school S?" - the check
@@ -75,6 +76,8 @@ func (r *TenantRepository) BelongsToSchool(ctx context.Context, res Resource, id
 		err = q.Model(&model.FeeItem{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResAcademicYear:
 		err = q.Model(&model.AcademicYear{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResActivity:
+		err = q.Model(&model.Activity{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	default:
 		return false, fmt.Errorf("TenantRepository.BelongsToSchool: unknown resource %q", res)
 	}

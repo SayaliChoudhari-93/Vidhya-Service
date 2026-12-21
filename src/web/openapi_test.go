@@ -30,6 +30,7 @@ import (
 	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/academic"
+	"vidhya-service/src/services/activity"
 	"vidhya-service/src/services/analytics"
 	"vidhya-service/src/services/attendance"
 	"vidhya-service/src/services/auth"
@@ -94,6 +95,43 @@ var apiDocs = map[string]apiOp{
 	"GET /readyz":  {Tag: "System", Summary: "Readiness probe", Resp: healthStatus{}, Desc: "503 with status DOWN when the database does not answer within 2 seconds; the load balancer then stops sending traffic to this instance."},
 	"GET /metrics": {Tag: "System", Summary: "Request, latency, database pool and email outbox metrics", Resp: map[string]interface{}{},
 		Desc: "JSON counters by default. With `?format=prometheus` or `Accept: text/plain`, the Prometheus text format: request counts and latency histograms per route, in-flight requests, database pool use, email outbox backlog. Send `Authorization: Bearer <METRICS_TOKEN>` (scrapers) or an ADMIN access token."},
+
+	// ------------------------------------------------ co-curricular activities
+	"GET /v1/schools/{school_id}/activities/categories": {Tag: "Co-curricular activities", Summary: "Activity categories and result positions", Resp: map[string][]string{}},
+	"POST /v1/schools/{school_id}/activities": {Tag: "Co-curricular activities", Summary: "Create an activity (draft)", Req: activity.ActivityRequest{}, Resp: activity.ActivityView{}, Status: 201,
+		Desc: "ADMIN or PRINCIPAL. `audience` names standards (`gradeLevels`) and/or divisions (`classIds`); empty means the whole school. " +
+			"Registration opens on `registrationOpens` (default today) and closes on `registrationCloses` (default the day before `startDate`). " +
+			"`capacity` 0 means no limit. `registrationQuestion` is asked of every student who registers. `inCharges` are teachers, STAFF or the principal."},
+	"GET /v1/schools/{school_id}/activities": {Tag: "Co-curricular activities", Summary: "Activities the caller may see", Resp: []activity.ActivityView{}, Paged: true,
+		Desc:  "ADMIN and PRINCIPAL see everything, drafts included; in-charges also see their drafts; teachers, accountants and STAFF see every published, completed or cancelled activity; students and parents see those for their standard or division.",
+		Query: []string{"status:DRAFT, PUBLISHED, COMPLETED, CANCELLED, or UPCOMING (published and not ended)", "category:One of the categories", "from:Held on or after (YYYY-MM-DD)", "to:Held on or before (YYYY-MM-DD)", "inCharge:true for only activities you are in charge of"}},
+	"GET /v1/schools/{school_id}/activities/{activity_id}": {Tag: "Co-curricular activities", Summary: "One activity", Resp: activity.ActivityView{},
+		Desc: "404 for an activity the caller may not see (a draft, or one for another standard)."},
+	"PUT /v1/schools/{school_id}/activities/{activity_id}": {Tag: "Co-curricular activities", Summary: "Edit an activity", Req: activity.UpdateActivityRequest{}, Resp: activity.ActivityView{},
+		Desc: "ADMIN, PRINCIPAL or an in-charge. Only ADMIN and PRINCIPAL change `audience` or `capacity`. Not after it is completed or cancelled."},
+	"DELETE /v1/schools/{school_id}/activities/{activity_id}": {Tag: "Co-curricular activities", Summary: "Delete a draft", Status: 204, Desc: "Only drafts; cancel a published activity instead."},
+	"PUT /v1/schools/{school_id}/activities/{activity_id}/in-charges": {Tag: "Co-curricular activities", Summary: "Put teachers or staff in charge", Req: activity.SetInChargesRequest{}, Resp: activity.ActivityView{},
+		Desc: "Replaces the in-charges. Each must be an active TEACHER, STAFF or PRINCIPAL of the school. Audited."},
+	"POST /v1/schools/{school_id}/activities/{activity_id}/publish": {Tag: "Co-curricular activities", Summary: "Publish (announce) an activity", Req: activity.PublishRequest{}, Resp: PublishActivityResult{},
+		Desc: "Opens it for registration in its window. With `announce: true` also posts an announcement to its audience (and emails it with `notifyEmail`)."},
+	"POST /v1/schools/{school_id}/activities/{activity_id}/cancel": {Tag: "Co-curricular activities", Summary: "Cancel an activity", Req: activity.CancelRequest{}, Resp: activity.ActivityView{}},
+	"POST /v1/schools/{school_id}/activities/{activity_id}/complete": {Tag: "Co-curricular activities", Summary: "Complete an activity and publish its results", Resp: activity.ActivityView{},
+		Desc: "ADMIN, PRINCIPAL or an in-charge, on or after the start date. Students and parents then see positions and awards."},
+	"POST /v1/schools/{school_id}/activities/{activity_id}/registrations": {Tag: "Co-curricular activities", Summary: "Register a student", Req: activity.RegisterRequest{}, Resp: model.ActivityRegistration{}, Status: 201,
+		Desc: "A student registers themselves (no `studentUserId` needed) and a parent their child, while registration is open and there is room. ADMIN, PRINCIPAL and in-charges may register any eligible student until the activity ends. 409 when full, closed or already registered; 403 when the activity is not for the student's standard or division."},
+	"GET /v1/schools/{school_id}/activities/{activity_id}/registrations": {Tag: "Co-curricular activities", Summary: "Who registered", Resp: activity.RegistrationsView{},
+		Desc:  "`total` and `byDivision` count everyone. `registrations` names everyone for ADMIN, PRINCIPAL and in-charges, the students of their own divisions for other teachers and STAFF, and nobody for accountants.",
+		Query: []string{"withdrawn:true to include withdrawn registrations"}},
+	"DELETE /v1/schools/{school_id}/activities/{activity_id}/registrations/{student_id}": {Tag: "Co-curricular activities", Summary: "Withdraw a registration", Status: 204,
+		Desc: "Students and parents while registration is open; ADMIN, PRINCIPAL and in-charges until the activity completes."},
+	"PUT /v1/schools/{school_id}/activities/{activity_id}/results": {Tag: "Co-curricular activities", Summary: "Record attendance and results", Req: activity.ResultsRequest{}, Resp: []model.ActivityRegistration{},
+		Desc: "ADMIN, PRINCIPAL or an in-charge, from the start date. Positions: WINNER, FIRST_RUNNER_UP, SECOND_RUNNER_UP, SPECIAL_MENTION, PARTICIPATED. Every row is checked before any is saved."},
+	"GET /v1/schools/{school_id}/activities/{activity_id}/results": {Tag: "Co-curricular activities", Summary: "Winners board", Resp: activity.ResultsBoard{},
+		Desc: "Empty lists with `published: false` until the activity is completed, except for ADMIN, PRINCIPAL and in-charges."},
+	"GET /v1/schools/{school_id}/me/activities": {Tag: "Co-curricular activities", Summary: "My activities (student or parent home-page banner)", Resp: []activity.StudentActivity{},
+		Desc: "For the student (or each child): published activities for their standard or division that have not ended, with whether registration is open, places left and their registration; plus completed activities of the last 30 days they took part in, with results."},
+	"GET /v1/schools/{school_id}/students/{student_id}/activities": {Tag: "Co-curricular activities", Summary: "A student's co-curricular record", Resp: []activity.StudentActivity{},
+		Desc: "Every activity the student registered for, newest first, with published results."},
 
 	// -------------------------------------------------------------- auth
 	"POST /v1/auth/login": {Tag: "Auth", Summary: "Sign in with email and password", Req: auth.LoginRequest{}, Resp: auth.LoginResponse{},

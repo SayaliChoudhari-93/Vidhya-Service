@@ -35,6 +35,18 @@ var staffTeachersAndAccountant = []model.Role{model.RoleAdmin, model.RolePrincip
 // staffAndAccountant may collect fees and read fee reports.
 var staffAndAccountant = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleAccountant}
 
+// activityEditors may edit an activity, record results and complete it; the
+// service allows TEACHER and STAFF only for activities they are in charge of.
+var activityEditors = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleStaff}
+
+// activityRegistrants may register a student: students themselves, parents
+// for their children, the principal and in-charges for anyone.
+var activityRegistrants = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleStaff, model.RoleStudent, model.RoleParent}
+
+// activityStaffReaders may see who registered (teachers and STAFF for their
+// own divisions, accountants the numbers only).
+var activityStaffReaders = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleStaff, model.RoleAccountant}
+
 // feeReaders may read a student's fees, payments and receipts; the handler
 // narrows students and parents to their own records.
 var feeReaders = allRoles
@@ -326,6 +338,27 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/settings", handleGetSettings(a), http.MethodGet, allRoles...)
 	route("/v1/schools/{school_id}/settings", handleUpdateSettings(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/alerts", handleSchoolAlerts(a), http.MethodGet, staff...)
+
+	// ---------------------------------------------- co-curricular activities ---
+	// Roles are the outer gate; the activity service decides by status,
+	// audience and who is in charge.
+	route("/v1/schools/{school_id}/activities/categories", handleActivityCategories(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/activities", handleCreateActivity(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/activities", handleListActivities(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/activities/{activity_id}", handleGetActivity(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/activities/{activity_id}", handleUpdateActivity(a), http.MethodPut, activityEditors...)
+	route("/v1/schools/{school_id}/activities/{activity_id}", handleDeleteActivity(a), http.MethodDelete, staff...)
+	route("/v1/schools/{school_id}/activities/{activity_id}/in-charges", handleSetActivityInCharges(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/activities/{activity_id}/publish", handlePublishActivity(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/activities/{activity_id}/cancel", handleCancelActivity(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/activities/{activity_id}/complete", handleCompleteActivity(a), http.MethodPost, activityEditors...)
+	route("/v1/schools/{school_id}/activities/{activity_id}/registrations", handleRegisterForActivity(a), http.MethodPost, activityRegistrants...)
+	route("/v1/schools/{school_id}/activities/{activity_id}/registrations", handleListActivityRegistrations(a), http.MethodGet, activityStaffReaders...)
+	route("/v1/schools/{school_id}/activities/{activity_id}/registrations/{student_id}", handleWithdrawFromActivity(a), http.MethodDelete, activityRegistrants...)
+	route("/v1/schools/{school_id}/activities/{activity_id}/results", handleRecordActivityResults(a), http.MethodPut, activityEditors...)
+	route("/v1/schools/{school_id}/activities/{activity_id}/results", handleActivityResults(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/me/activities", handleMyActivities(a), http.MethodGet, model.RoleAdmin, model.RoleStudent, model.RoleParent)
+	route("/v1/schools/{school_id}/students/{student_id}/activities", handleStudentActivities(a), http.MethodGet, anyRole...)
 
 	// -------------------------------------------------------------- fees ---
 	route("/v1/schools/{school_id}/fee-items", handleCreateFeeItem(a), http.MethodPost, staff...)

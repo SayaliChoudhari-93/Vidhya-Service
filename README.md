@@ -551,6 +551,33 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | GET | `…/audit-logs` | staff | Audit log: every change by any role, refused attempts and sign-ins (who, role, route, entity, outcome; never request bodies) |
 | GET | `…/alerts?date=` | staff | Today's alerts: classes with no attendance, students absent several days in a row or below the minimum attendance, exams with marks missing or unpublished, overdue fees, failed emails |
 
+#### Co-curricular activities
+
+Cultural programmes, sports, debates, speech, quizzes, science exhibitions
+and research, art, music, dance, drama, clubs, community service, field
+trips. "in-charge" means a teacher, STAFF user or the principal put in
+charge of that activity.
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/activities/categories` | any | Categories and result positions (for dropdowns) |
+| POST | `…/activities` | staff | Create a draft: title, category, dates, venue, registration window, capacity, a question for registrants, audience (standards and/or divisions; none = whole school), in-charges |
+| GET | `…/activities?status=&category=&from=&to=&inCharge=` | any | Activities the caller may see, with audience, in-charges, number registered, places left and (students, parents) their own registration |
+| GET | `…/activities/{activity_id}` | any | One activity (404 if a draft or not for the student's standard) |
+| PUT | `…/activities/{activity_id}` | staff, in-charge | Edit details; only staff change audience or capacity |
+| DELETE | `…/activities/{activity_id}` | staff | Delete a draft |
+| PUT | `…/activities/{activity_id}/in-charges` | staff | Put teachers or STAFF in charge (audited) |
+| POST | `…/activities/{activity_id}/publish` | staff | Publish; `announce: true` posts an announcement to its audience (`notifyEmail` emails it) |
+| POST | `…/activities/{activity_id}/cancel` | staff | Cancel with a reason |
+| POST | `…/activities/{activity_id}/complete` | staff, in-charge | Complete and publish results |
+| POST | `…/activities/{activity_id}/registrations` | student (self), parent (child), staff, in-charge | Register, answering the activity's question; refused when full, closed or not for that standard |
+| GET | `…/activities/{activity_id}/registrations` | staff, teachers, STAFF, accountant | Total and count per division for everyone; names for staff and in-charges, own divisions for other teachers and STAFF, none for accountants |
+| DELETE | `…/activities/{activity_id}/registrations/{student_id}` | student, parent, staff, in-charge | Withdraw |
+| PUT | `…/activities/{activity_id}/results` | staff, in-charge | Attendance and positions: WINNER, FIRST_RUNNER_UP, SECOND_RUNNER_UP, SPECIAL_MENTION, PARTICIPATED, with award and remarks |
+| GET | `…/activities/{activity_id}/results` | any | Winners board, once completed |
+| GET | `…/me/activities` | student, parent | Home-page banner: open and upcoming activities for the student (or each child), places left, their registration, and recent results |
+| GET | `…/students/{student_id}/activities` | any (own, child, taught) | The student's co-curricular record with results |
+
 #### Settings
 
 | Method | Path | Roles | What it does |
@@ -559,7 +586,7 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | PUT | `…/settings` | staff | Change any of them; only the fields sent change |
 
 A school can switch off modules it does not use: `FEES`, `EXAMS`,
-`ATTENDANCE`, `TIMETABLE`, `HOMEWORK`, `ANNOUNCEMENTS`, `LEAVE`. Their routes
+`ATTENDANCE`, `TIMETABLE`, `HOMEWORK`, `ANNOUNCEMENTS`, `LEAVE`, `ACTIVITIES`. Their routes
 then answer 403 to everyone in that school (the platform admin can still
 reach them); other server instances notice within 30 seconds. Promotions
 move the student and clear the roll number, so the new class numbers its
@@ -620,6 +647,34 @@ helper. **Only ADMIN** manages this.
 
 The STAFF user can check what they hold with `GET …/me/permissions`. Each
 route a STAFF user may call is marked `x-staff-permission` in the API spec.
+
+### Co-curricular activities
+
+How a school runs one, and what the UI shows:
+
+1. **Plan** (principal): `POST …/activities` creates a draft, e.g. an
+   inter-house debate for standards 6 to 8, on 10 January, registration until
+   5 January, 40 places, question "For or against the motion?", with two
+   teachers in charge. Drafts are seen only by the principal, the admin and
+   the in-charges.
+2. **Announce**: `POST …/activities/{id}/publish {"announce":true}`. Students
+   of those standards (and their parents) see it at the top of their home
+   page (`GET …/me/activities`) with an **Enrol** button while registration
+   is open and places are left.
+3. **Enrol**: the student taps Enrol and answers the question
+   (`POST …/activities/{id}/registrations {"response":"For"}`); a parent can
+   enrol their child. They can withdraw until registration closes.
+4. **Track**: the principal and in-charges see every registration by
+   division (`GET …/activities/{id}/registrations`); a class teacher sees
+   their own students; everyone on the staff side sees the numbers.
+5. **Results**: after the event the in-charge records attendance, winner,
+   runners-up and special mentions (`PUT …/activities/{id}/results`) and
+   completes it (`POST …/complete`). Students and parents then see the
+   winners board and the student's record (`GET …/students/{id}/activities`).
+
+Every step is audited by name (ACTIVITY_CREATED, ACTIVITY_IN_CHARGES_SET,
+ACTIVITY_PUBLISHED, ACTIVITY_REGISTERED, ACTIVITY_WITHDRAWN,
+ACTIVITY_RESULTS_RECORDED, ACTIVITY_COMPLETED, ...).
 
 ### Health and metrics
 
