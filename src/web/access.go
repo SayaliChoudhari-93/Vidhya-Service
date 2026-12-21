@@ -37,6 +37,16 @@ func CanAccessStudent(ctx context.Context, a *app.App, claims *util.Claims, stud
 		// Accountants reach only the routes that list them (profile, fees,
 		// payments); marks and attendance routes do not.
 		return nil
+	case model.RoleStaff:
+		classID, err := a.Tenant.ClassOfStudent(ctx, studentID)
+		if err != nil {
+			return err
+		}
+		scope := staffScope(ctx)
+		if scope.All || (classID != "" && scope.Has(classID)) {
+			return nil
+		}
+		return apperrors.WithMessage(apperrors.ErrForbidden, "your custom role does not cover this student's division")
 	case model.RoleStudent:
 		if claims.UserID != studentID {
 			return apperrors.WithMessage(apperrors.ErrForbidden, "students may only view their own record")
@@ -82,7 +92,8 @@ func studentScope(r *http.Request, a *app.App) (schoolID, studentID string, err 
 //   - ADMIN, PRINCIPAL, ACCOUNTANT: the whole school;
 //   - TEACHER: the divisions they are class teacher or subject teacher of;
 //   - STUDENT: their own division;
-//   - PARENT: their children's divisions.
+//   - PARENT: their children's divisions;
+//   - STAFF: the divisions their custom roles cover for this route.
 //
 // Any new role must be added here; an unknown role sees nothing.
 func visibleDivisions(ctx context.Context, a *app.App, claims *util.Claims) (repository.DivisionScope, error) {
@@ -95,6 +106,8 @@ func visibleDivisions(ctx context.Context, a *app.App, claims *util.Claims) (rep
 	case model.RoleTeacher:
 		ids, err := a.Tenant.TaughtClassIDs(ctx, claims.UserID)
 		return repository.DivisionScope{ClassIDs: ids}, err
+	case model.RoleStaff:
+		return staffScope(ctx), nil
 	case model.RoleStudent:
 		id, err := a.Tenant.ClassOfStudent(ctx, claims.UserID)
 		if err != nil || id == "" {

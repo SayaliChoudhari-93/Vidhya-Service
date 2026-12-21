@@ -82,6 +82,9 @@ func requireTeachesClass(ctx context.Context, a *app.App, classID string) error 
 	if claims == nil {
 		return apperrors.ErrUnauthorized
 	}
+	if claims.Role == model.RoleStaff {
+		return requireStaffClass(ctx, classID)
+	}
 	if claims.Role != model.RoleTeacher {
 		return nil
 	}
@@ -135,7 +138,7 @@ func requireStudentsInExamClass(ctx context.Context, a *app.App, examID string, 
 // requireTeachesExam applies requireTeachesClass to an exam's class.
 func requireTeachesExam(ctx context.Context, a *app.App, examID string) error {
 	claims := ClaimsFromContext(ctx)
-	if claims == nil || claims.Role != model.RoleTeacher {
+	if claims == nil || (claims.Role != model.RoleTeacher && claims.Role != model.RoleStaff) {
 		return nil
 	}
 	classID, err := a.Tenant.ClassOfExam(ctx, examID)
@@ -158,7 +161,7 @@ func requireClassVisible(ctx context.Context, a *app.App, classID string) error 
 		return apperrors.ErrUnauthorized
 	}
 	switch claims.Role {
-	case model.RoleTeacher:
+	case model.RoleTeacher, model.RoleStaff:
 		return requireTeachesClass(ctx, a, classID)
 	case model.RoleStudent:
 		mine, err := a.Tenant.ClassOfStudent(ctx, claims.UserID)

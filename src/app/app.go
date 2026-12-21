@@ -35,6 +35,7 @@ import (
 	"vidhya-service/src/services/principal"
 	"vidhya-service/src/services/school"
 	"vidhya-service/src/services/settings"
+	"vidhya-service/src/services/staff"
 	"vidhya-service/src/services/student"
 	"vidhya-service/src/services/teacher"
 	"vidhya-service/src/util"
@@ -74,6 +75,7 @@ type App struct {
 	AnalyticsService  *analytics.Service
 	GradingService    *grading.Service
 	OnboardingService *onboarding.Service
+	StaffService      *staff.Service
 
 	shutdowns []func() error
 }
@@ -193,6 +195,7 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.ComplianceService = compliance.NewService(pilotRepo, attendanceRepo, examRepo, studentRepo)
 	a.AnalyticsService = analytics.NewService(pilotRepo)
 	a.OnboardingService = onboarding.NewService(gormDB, a.AuthService)
+	a.StaffService = staff.NewService(repository.NewStaffRepository(gormDB), a.AuthService)
 	a.MailDispatcher = notify.NewDispatcher(gormDB, notify.NewSender(cfg.Mail), cfg.Mail.DispatchInterval, cfg.Mail.MaxAttempts)
 	logger.Log.Info("", "Email: driver=%s sending domain=%s; two-factor sign-in mandatory for %v",
 		cfg.Mail.Driver, cfg.Mail.FromDomain(), cfg.Security.MFARequiredRoles)

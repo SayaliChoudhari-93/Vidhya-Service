@@ -254,12 +254,14 @@ const defaultSeedPassword = "Vidhya@Local1"
 // left out. STUDENT and PARENT may be added; they can always opt in.
 var MandatoryMFARoles = []string{"ADMIN", "PRINCIPAL", "TEACHER"}
 
-var knownRoles = map[string]bool{"ADMIN": true, "PRINCIPAL": true, "TEACHER": true, "STUDENT": true, "PARENT": true, "ACCOUNTANT": true}
+var knownRoles = map[string]bool{"ADMIN": true, "PRINCIPAL": true, "TEACHER": true, "STUDENT": true, "PARENT": true, "ACCOUNTANT": true, "STAFF": true}
 
 // AlwaysMFARoles always use two-factor sign-in, whatever
 // APP_MFA_REQUIRED_ROLES lists (except "none" in local/test): roles that
-// handle money. They are added to the list so existing settings keep working.
-var AlwaysMFARoles = []string{"ACCOUNTANT"}
+// handle money (ACCOUNTANT) or hold delegated access to children's data
+// through a custom role (STAFF). They are added to the list so existing
+// settings keep working.
+var AlwaysMFARoles = []string{"ACCOUNTANT", "STAFF"}
 
 // mfaRoles parses APP_MFA_REQUIRED_ROLES. Unset means MandatoryMFARoles;
 // "none" switches mandatory MFA off (accepted only in local/test).

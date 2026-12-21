@@ -184,7 +184,7 @@ func handleDeleteAttendance(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		if claims := ClaimsFromContext(r.Context()); claims.Role == model.RoleTeacher {
+		if claims := ClaimsFromContext(r.Context()); claims.Role == model.RoleTeacher || claims.Role == model.RoleStaff {
 			classID, err := a.Tenant.ClassOfAttendance(r.Context(), attendanceID)
 			if err != nil {
 				util.WriteError(w, r, err)

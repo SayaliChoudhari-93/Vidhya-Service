@@ -46,6 +46,7 @@ import (
 	"vidhya-service/src/services/principal"
 	"vidhya-service/src/services/school"
 	"vidhya-service/src/services/settings"
+	staffsvc "vidhya-service/src/services/staff"
 	"vidhya-service/src/services/student"
 	"vidhya-service/src/services/teacher"
 )
@@ -149,6 +150,25 @@ var apiDocs = map[string]apiOp{
 	"POST /v1/schools/{school_id}/principals": {Tag: "People", Summary: "Create a principal (invited by email)", Req: principal.CreateRequest{}, Resp: model.User{}, Status: 201},
 	"POST /v1/schools/{school_id}/accountants": {Tag: "People", Summary: "Create an accountant", Req: principal.CreateRequest{}, Resp: model.User{}, Status: 201,
 		Desc: "An accountant collects fees and runs fee reports, and cannot see marks or attendance. Without a password the accountant is invited by email. Accountants always sign in with two-factor authentication."},
+	"GET /v1/schools/{school_id}/custom-roles/permissions": {Tag: "Custom roles", Summary: "The permission catalogue", Resp: []model.PermissionInfo{},
+		Desc: "The fixed list of permissions a custom role may hold, with what each includes. Nothing outside it can be granted."},
+	"POST /v1/schools/{school_id}/custom-roles": {Tag: "Custom roles", Summary: "Create a custom role", Req: staffsvc.RoleRequest{}, Resp: model.CustomRole{}, Status: 201,
+		Desc: "A named set of permissions for a school's own needs, such as \"Substitute teacher\" or \"Temporary librarian\". Names are unique in the school and may not be a built-in role. Audited."},
+	"GET /v1/schools/{school_id}/custom-roles":           {Tag: "Custom roles", Summary: "List custom roles", Resp: []model.CustomRole{}},
+	"GET /v1/schools/{school_id}/custom-roles/{role_id}": {Tag: "Custom roles", Summary: "Get a custom role", Resp: model.CustomRole{}},
+	"PUT /v1/schools/{school_id}/custom-roles/{role_id}": {Tag: "Custom roles", Summary: "Update or switch off a custom role", Req: staffsvc.UpdateRoleRequest{}, Resp: model.CustomRole{},
+		Desc: "Changes apply to every holder on their next request. `isActive: false` suspends every assignment of the role at once. Audited."},
+	"POST /v1/schools/{school_id}/staff": {Tag: "Custom roles", Summary: "Create a STAFF user", Req: staffsvc.CreateStaffRequest{}, Resp: model.User{}, Status: 201,
+		Desc: "A STAFF user is invited by email, always signs in with two-factor authentication, and reaches nothing until a custom role is assigned. Audited."},
+	"GET /v1/schools/{school_id}/staff": {Tag: "Custom roles", Summary: "List STAFF users", Resp: []model.User{}, Paged: true},
+	"POST /v1/schools/{school_id}/staff/{user_id}/assignments": {Tag: "Custom roles", Summary: "Assign a custom role", Req: staffsvc.AssignRequest{}, Resp: model.StaffAssignment{}, Status: 201,
+		Desc: "Gives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). Audited."},
+	"GET /v1/schools/{school_id}/staff/{user_id}/assignments": {Tag: "Custom roles", Summary: "A STAFF user's assignments", Resp: []model.StaffAssignment{},
+		Desc: "Includes ended and revoked assignments, for review."},
+	"DELETE /v1/schools/{school_id}/staff/{user_id}/assignments/{assignment_id}": {Tag: "Custom roles", Summary: "Revoke an assignment", Status: 204,
+		Desc: "Access ends on the user's next request. Audited."},
+	"GET /v1/schools/{school_id}/me/permissions": {Tag: "Me", Summary: "My custom-role permissions", Resp: []myPermission{},
+		Desc: "For a STAFF user, each permission they hold today and the divisions it covers. Empty for other roles."},
 	"POST /v1/schools/{school_id}/parents": {Tag: "People", Summary: "Create a parent", Req: parent.CreateRequest{}, Resp: model.User{}, Status: 201},
 	"GET /v1/schools/{school_id}/parents/{parent_id}/children": {Tag: "People", Summary: "A parent's linked children", Resp: []model.StudentWithUser{},
 		Desc: "A parent may list only their own children."},
@@ -552,6 +572,10 @@ func generateOpenAPI(t *testing.T) []byte {
 			require.NotEmpty(t, roles, "route %s has no expectedRBAC entry", key)
 			o["x-roles"] = strings.Split(roles, ",")
 			desc = strings.TrimSpace("**Roles:** " + roleText(roles) + ".\n\n" + desc)
+			if perm, ok := routePermissions[parts[0]+" "+prefix+path]; ok && perm != "" {
+				o["x-staff-permission"] = string(perm)
+				desc += "\n\nSTAFF callers need the `" + string(perm) + "` custom-role permission, and reach only the divisions it is assigned for."
+			}
 		}
 		if desc != "" {
 			o["description"] = desc
@@ -635,7 +659,10 @@ func generateOpenAPI(t *testing.T) []byte {
 				"`/v1/schools/{school_id}` work only on the caller's own school (ADMIN: any school); IDs of another " +
 				"school answer 404. `x-roles` lists the roles allowed; handlers narrow further (a teacher only for " +
 				"classes they teach, a student only for themselves, a parent only for their children). Errors are " +
-				"`{\"error\": {\"code\", \"message\"}}`.",
+				"`{\"error\": {\"code\", \"message\"}}`.\n\n" +
+				"STAFF users hold custom roles: ADMIN defines a role from a fixed permission catalogue and assigns it " +
+				"to a STAFF user for chosen divisions and a limited time. `x-staff-permission` names the permission a " +
+				"route needs.",
 		},
 		"servers": []interface{}{
 			map[string]interface{}{"url": "http://localhost:8080/vidhyaservice", "description": "Local"},

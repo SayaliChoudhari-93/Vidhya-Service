@@ -44,17 +44,17 @@ func TestMFAMandatoryForAdminPrincipalTeacherByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(cfg.Security.MFARequiredRoles, ",") != "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT" {
+	if strings.Join(cfg.Security.MFARequiredRoles, ",") != "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,STAFF" {
 		t.Fatalf("default MFA roles = %v", cfg.Security.MFARequiredRoles)
 	}
 }
 
 func TestMFARolesParsing(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                                  "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT",
+		"":                                  "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,STAFF",
 		"none":                              "",
-		" admin , principal,teacher,PARENT": "ADMIN,PRINCIPAL,TEACHER,PARENT,ACCOUNTANT",
-		"ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,admin": "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT",
+		" admin , principal,teacher,PARENT": "ADMIN,PRINCIPAL,TEACHER,PARENT,ACCOUNTANT,STAFF",
+		"ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,admin": "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,STAFF",
 	} {
 		if got := strings.Join(mfaRoles(in), ","); got != want {
 			t.Errorf("mfaRoles(%q) = %q, want %q", in, got, want)

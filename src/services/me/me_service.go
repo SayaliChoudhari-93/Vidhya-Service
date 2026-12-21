@@ -108,6 +108,9 @@ func (s *Service) MyLeave(ctx context.Context, schoolID string, claims Caller, l
 type Caller struct {
 	UserID string
 	Role   model.Role
+	// Divisions, when set, limits results to these divisions (custom-role
+	// STAFF callers).
+	Divisions *repository.DivisionScope
 }
 
 // ChildSummary is one child at a glance for a parent.
@@ -176,6 +179,9 @@ func (s *Service) SearchStudents(ctx context.Context, schoolID, q string, caller
 		for _, c := range mine {
 			classes = append(classes, c.ClassID)
 		}
+	}
+	if caller.Divisions != nil && !caller.Divisions.All {
+		classes = append([]string{}, caller.Divisions.ClassIDs...)
 	}
 	rows, err := s.repo.SearchStudents(ctx, schoolID, q, classes, 20)
 	if err != nil {

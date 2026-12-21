@@ -22,7 +22,7 @@ const (
 // IsValid reports whether r is one of the known roles.
 func (r Role) IsValid() bool {
 	switch r {
-	case RoleAdmin, RolePrincipal, RoleTeacher, RoleStudent, RoleParent, RoleAccountant:
+	case RoleAdmin, RolePrincipal, RoleTeacher, RoleStudent, RoleParent, RoleAccountant, RoleStaff:
 		return true
 	default:
 		return false
