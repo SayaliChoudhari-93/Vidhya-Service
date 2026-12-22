@@ -7,9 +7,9 @@ Import these files into Postman to test the API without writing curl commands.
 | File | Purpose |
 |------|---------|
 | `vidhya-service-local.postman_environment.json` | Local variables (`baseUrl`, tokens, IDs) |
-| `vidhya-service.postman_collection.json` | 45 core requests in folders, with scripts that save tokens and IDs |
+| `vidhya-service.postman_collection.json` | 68 requests in folders, with scripts that save tokens and IDs and tests that check the status |
 
-For **every** endpoint (123 operations), import `docs/api/openapi.yaml`
+For **every** endpoint (247 operations), import `docs/api/openapi.yaml`
 instead: Postman → **Import** → select the file → it builds a collection
 from the spec, which is generated from the code and always up to date.
 
@@ -28,6 +28,14 @@ for `/v1/auth/*`. For local testing, run the service with
    - `accessToken` is saved automatically to the environment.
 5. Run **Create school**, **Create class**, etc. — IDs (`school_id`, `class_id`, …) are saved from responses when possible.
 6. Use other folders for attendance, exams, marksheet.
+7. Folder **11 - Negative checks**: set `parentEmail` and `parentPassword` in
+   the environment to a parent you created, then run **Login (parent)**
+   (saves `parentToken`). Run the folder with the Postman runner. Every
+   request there must be **refused** (401, 403 or 400), and its test fails
+   if the API lets it through.
+8. Folder **09 - Parent-teacher meetings**: schedule as the admin or
+   principal (saves `meeting_id`), then answer as the parent. Folder
+   **10 - Notifications** shows the parent's inbox (saves `notification_id`).
 
 ## Base URL
 

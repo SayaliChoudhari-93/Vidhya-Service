@@ -94,6 +94,8 @@ A rule may be waived only on a single line, with a reason, using
 |----|------|-------------|
 | TEST-01 | Every new endpoint ships with: an authorised happy-path test, a wrong-role test, and a cross-school test. New routes automatically fail `TestRBACPolicyMatrix` until added to `expectedRBAC`. | [auto] + [review] |
 | TEST-02 | Every bug fix ships with a test that fails without the fix. | [review] |
+| TEST-04 | The route sweeps (`*_sweep_test.go`, `TestRBACPolicyMatrix`, `TestEveryProtectedRouteRequiresAuthentication`) walk every registered route and must never get a skip list or exclusion. A route that fails a sweep is fixed, not exempted. See `docs/engineering/TESTING.md`. | [review] |
+| TEST-05 | A feature that changes what a person can do updates their persona test (`personas_http_test.go`) and `docs/architecture/role-review.md`. | [review] |
 | TEST-03 | `go vet`, `gofmt`, `go test ./...`, `govulncheck` and `rulecheck` pass before merge. | [auto] CI |
 
 ---

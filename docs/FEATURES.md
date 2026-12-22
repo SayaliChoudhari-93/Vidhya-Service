@@ -101,8 +101,12 @@ explains why it exists (`src/services/<module>/`). For the endpoints, see
   `expectedRBAC`, and a change fails CI until a reviewer updates it.
 - **Sweeps.** Tests call every route as another school and as another
   family. See `data_leak_sweep_test.go`.
+- **Worst cases.** Tests call every route with the wrong role, forged and
+  expired tokens, and garbage input. See `worst_case_sweep_test.go`.
 - **Personas.** Tests walk through each person's working day. See
   `personas_http_test.go`.
+- **Catalogue.** Every test and what it proves:
+  `docs/engineering/TESTING.md`.
 - **Rules.** The rules in `docs/engineering/RULES.md` are checked by
   `tools/rulecheck` in CI, together with gofmt, vet, govulncheck, the tests
   on SQLite and the tests on Postgres migrated by Liquibase.

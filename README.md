@@ -804,6 +804,22 @@ CI (`.github/workflows/ci.yml`) runs the same, with `-race`, plus
 happy path, the wrong role and access from another school (see
 [`AGENTS.md`](AGENTS.md)).
 
+### 7.1a What the tests prove
+
+[`docs/engineering/TESTING.md`](docs/engineering/TESTING.md) is the catalogue.
+In short, besides each feature's own tests:
+
+- **Sweeps over every route.** A route added later is covered automatically.
+  - Every role a route does not allow gets `403 FORBIDDEN`.
+  - Forged, expired, edited and revoked tokens get `401`.
+  - Garbage input never causes a 5xx or leaks SQL.
+  - Another school's users and ids are always refused.
+  - No parent, student or teacher can read or change a child who is not
+    theirs.
+- **Persona tests** (`src/web/personas_http_test.go`) walk through the working
+  day of a parent, student, teacher, principal, accountant, trustee and
+  librarian, both what they can do and what they cannot.
+
 ### 7.2 On real Postgres
 
 `go test` uses in-memory SQLite by default, which is fast but does not know
