@@ -17,13 +17,29 @@ type Student struct {
 	Address         string     `json:"address,omitempty" gorm:"column:address"`
 	BloodGroup      string     `json:"bloodGroup,omitempty" gorm:"column:blood_group"`
 	// TCNumber is the number of the Transfer Certificate issued on leaving.
-	TCNumber  string    `json:"tcNumber,omitempty" gorm:"column:tc_number"`
+	TCNumber string `json:"tcNumber,omitempty" gorm:"column:tc_number"`
+	// DOBProof is the document that proved the date of birth (one of
+	// DOBProofs); shown wherever the date of birth is.
+	DOBProof  string    `json:"dobProof,omitempty" gorm:"column:dob_proof"`
 	CreatedAt time.Time `json:"createdAt" gorm:"column:created_at"`
 	UpdatedAt time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the GORM table name explicitly.
 func (Student) TableName() string { return "students" }
+
+// Documents accepted as proof of age. Under RTE s.14 no child may be
+// refused admission for want of one; a parent's declaration is enough.
+const (
+	DOBProofBirthCertificate  = "BIRTH_CERTIFICATE"
+	DOBProofHospitalRecord    = "HOSPITAL_RECORD"
+	DOBProofAnganwadiRecord   = "ANGANWADI_RECORD"
+	DOBProofParentDeclaration = "PARENT_DECLARATION"
+	DOBProofOther             = "OTHER"
+)
+
+// DOBProofs lists the accepted DOBProof values.
+var DOBProofs = []string{DOBProofBirthCertificate, DOBProofHospitalRecord, DOBProofAnganwadiRecord, DOBProofParentDeclaration, DOBProofOther}
 
 // StudentWithUser is a read-friendly projection joining the student and the
 // underlying user row, used for API responses.

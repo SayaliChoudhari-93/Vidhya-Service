@@ -5,14 +5,17 @@ package settings
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
+	"vidhya-service/src/util"
 )
 
 // cacheTTL bounds how long another server instance may keep serving a
@@ -26,6 +29,15 @@ type UpdateRequest struct {
 	AbsenceAlertDays     *int      `json:"absenceAlertDays,omitempty"`
 	Board                *string   `json:"board,omitempty"`
 	AffiliationNo        *string   `json:"affiliationNo,omitempty"`
+	MinorityInstitution  *bool     `json:"minorityInstitution,omitempty"`
+	// Grievance officer (DPDP Rule 14). Name and email are needed for a
+	// school to publish a privacy notice; "" clears a field.
+	GrievanceOfficerName  *string `json:"grievanceOfficerName,omitempty"`
+	GrievanceOfficerEmail *string `json:"grievanceOfficerEmail,omitempty"`
+	GrievanceOfficerPhone *string `json:"grievanceOfficerPhone,omitempty"`
+	// ChildProtectionOfficerID: a principal or teacher of the school ("" clears).
+	// The web layer checks the user belongs to the school.
+	ChildProtectionOfficerID *string `json:"childProtectionOfficerId,omitempty"`
 }
 
 type cached struct {
@@ -116,6 +128,19 @@ func (s *Service) Update(ctx context.Context, schoolID, actorID string, req Upda
 		}
 		st.AffiliationNo = v
 	}
+	if req.MinorityInstitution != nil {
+		st.MinorityInstitution = *req.MinorityInstitution
+	}
+	if err := grievanceOfficer(&st, req); err != nil {
+		return st, err
+	}
+	if req.ChildProtectionOfficerID != nil {
+		if v := strings.TrimSpace(*req.ChildProtectionOfficerID); v == "" {
+			st.ChildProtectionOfficerID = nil
+		} else {
+			st.ChildProtectionOfficerID = &v
+		}
+	}
 	st.UpdatedBy = &actorID
 	st.UpdatedAt = s.now().UTC()
 	if err := s.repo.Save(ctx, &st); err != nil {
@@ -147,4 +172,32 @@ func normalizeModules(in []string) (model.StringList, error) {
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// phonePattern accepts a phone number with an optional + and separators.
+var phonePattern = regexp.MustCompile(`^\+?[0-9][0-9 -]{5,18}[0-9]$`)
+
+func grievanceOfficer(st *model.SchoolSettings, req UpdateRequest) error {
+	if req.GrievanceOfficerName != nil {
+		v := strings.TrimSpace(*req.GrievanceOfficerName)
+		if utf8.RuneCountInString(v) > 100 {
+			return apperrors.WithMessage(apperrors.ErrInvalidPayload, "grievanceOfficerName must be at most 100 characters")
+		}
+		st.GrievanceOfficerName = v
+	}
+	if req.GrievanceOfficerEmail != nil {
+		v := strings.TrimSpace(*req.GrievanceOfficerEmail)
+		if v != "" && (len(v) > 254 || !util.IsValidEmail(v)) {
+			return apperrors.WithMessage(apperrors.ErrInvalidPayload, "grievanceOfficerEmail is not a valid email address")
+		}
+		st.GrievanceOfficerEmail = v
+	}
+	if req.GrievanceOfficerPhone != nil {
+		v := strings.TrimSpace(*req.GrievanceOfficerPhone)
+		if v != "" && !phonePattern.MatchString(v) {
+			return apperrors.WithMessage(apperrors.ErrInvalidPayload, "grievanceOfficerPhone is not a valid phone number")
+		}
+		st.GrievanceOfficerPhone = v
+	}
+	return nil
 }

@@ -28,6 +28,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/audit"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/academic"
 	"vidhya-service/src/services/activity"
@@ -35,6 +36,7 @@ import (
 	"vidhya-service/src/services/attendance"
 	"vidhya-service/src/services/auth"
 	"vidhya-service/src/services/calendar"
+	"vidhya-service/src/services/childprotection"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/fees"
@@ -45,6 +47,8 @@ import (
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/principal"
+	"vidhya-service/src/services/privacy"
+	"vidhya-service/src/services/records"
 	"vidhya-service/src/services/retention"
 	"vidhya-service/src/services/school"
 	"vidhya-service/src/services/sensitive"
@@ -461,16 +465,70 @@ var apiDocs = map[string]apiOp{
 	// --------------------------------------------------------- compliance
 	"POST /v1/schools/{school_id}/consents":                      {Tag: "Data protection", Summary: "Record parental consent", Req: compliance.ConsentRequest{}, Resp: model.ConsentRecord{}, Status: 201},
 	"GET /v1/schools/{school_id}/students/{student_id}/consents": {Tag: "Data protection", Summary: "A student's consents", Resp: []model.ConsentRecord{}},
-	"GET /v1/schools/{school_id}/students/{student_id}/export":   {Tag: "Data protection", Summary: "Export all of a student's data", Resp: compliance.StudentDataExport{}},
-	"GET /v1/schools/{school_id}/retention-policy":               {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
-	"PUT /v1/schools/{school_id}/retention-policy":               {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
-	"GET /v1/schools/{school_id}/analytics/dashboard":            {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
+	"GET /v1/schools/{school_id}/students/{student_id}/export": {Tag: "Data protection", Summary: "Export all of a student's data", Resp: compliance.StudentDataExport{},
+		Desc: "The right of access (DPDP Act s.11): profile, attendance, marks (a parent: published only), fees, consents with their history, " +
+			"data requests, the sensitive profile (Aadhaar masked) and who processes the data. The office, or a parent of the student."},
+	"POST /v1/schools/{school_id}/students/{student_id}/consents/parent": {Tag: "Data protection", Summary: "Give or withdraw consent (parent)", Req: compliance.ParentConsentRequest{}, Resp: model.ConsentRecord{},
+		Desc: "A linked parent gives or withdraws consent in the app after reading the privacy notice; `noticeVersion` must be the newest version (409 otherwise). Withdrawing is as easy as giving. Every change is kept in the history."},
+	"GET /v1/schools/{school_id}/students/{student_id}/consents/history": {Tag: "Data protection", Summary: "Every consent given or withdrawn", Resp: []model.ConsentHistory{},
+		Desc: "Who, when, how (OFFICE or PARENT_ONLINE), how the parent was verified, and against which notice version. Newest first."},
+	"POST /v1/schools/{school_id}/privacy-notices": {Tag: "Data protection", Summary: "Publish a new version of the privacy notice", Req: privacy.PublishNoticeRequest{}, Resp: privacy.NoticeVersion{}, Status: 201,
+		Desc: "English is required; add any of the 22 languages of the Eighth Schedule (ISO 639 codes). 409 until the grievance officer's name and email are set in settings."},
+	"GET /v1/schools/{school_id}/privacy-notices": {Tag: "Data protection", Summary: "Every version of the privacy notice", Resp: []privacy.NoticeVersion{}},
+	"GET /v1/schools/{school_id}/privacy-notice": {Tag: "Data protection", Summary: "The current privacy notice", Resp: privacy.CurrentNotice{},
+		Query: []string{"language:ISO 639 code, e.g. hi; English when the notice has no text in it"},
+		Desc:  "For everyone signed in, with the grievance officer's contact and the languages available. 404 until one is published."},
+	"POST /v1/schools/{school_id}/data-requests": {Tag: "Data protection", Summary: "File a grievance or a data-rights request", Req: privacy.SubmitRequest{}, Resp: model.DataRequest{}, Status: 201,
+		Desc: "Types: GRIEVANCE, ACCESS, CORRECTION, ERASURE, NOMINATION. A parent may name their child as `subjectUserId`; anyone else files about their own data. The school must answer within 90 days (`dueOn`)."},
+	"GET /v1/schools/{school_id}/data-requests": {Tag: "Data protection", Summary: "The office's queue of requests", Resp: []model.DataRequest{},
+		Query: []string{"status:OPEN, IN_PROGRESS, RESOLVED or REJECTED", "open:true for open and in-progress requests only"},
+		Desc:  "Oldest due date first; `overdue` marks requests past their 90 days."},
+	"GET /v1/schools/{school_id}/me/data-requests": {Tag: "Data protection", Summary: "My requests", Resp: []model.DataRequest{}},
+	"GET /v1/schools/{school_id}/data-requests/{request_id}": {Tag: "Data protection", Summary: "One request", Resp: model.DataRequest{},
+		Desc: "The office, or the person who filed it (404 for anyone else)."},
+	"POST /v1/schools/{school_id}/data-requests/{request_id}/status": {Tag: "Data protection", Summary: "Work on or answer a request", Req: privacy.UpdateRequestStatus{}, Resp: model.DataRequest{},
+		Desc: "IN_PROGRESS, or RESOLVED / REJECTED with a `resolution` (10+ characters). A closed request cannot change (409)."},
+	"POST /v1/schools/{school_id}/security-incidents": {Tag: "Data protection", Summary: "Record a security incident or data breach", Req: privacy.IncidentRequest{}, Resp: privacy.IncidentView{}, Status: 201,
+		Desc: "Starts the clocks: CERT-In within 6 hours of detection, the Data Protection Board within 72 hours. `certInOverdue` and `boardOverdue` show when they are missed."},
+	"GET /v1/schools/{school_id}/security-incidents":               {Tag: "Data protection", Summary: "Security incidents", Resp: []privacy.IncidentView{}},
+	"GET /v1/schools/{school_id}/security-incidents/{incident_id}": {Tag: "Data protection", Summary: "One security incident", Resp: privacy.IncidentView{}},
+	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}": {Tag: "Data protection", Summary: "Update a security incident", Req: privacy.UpdateIncidentRequest{}, Resp: privacy.IncidentView{},
+		Desc: "Record the CERT-In and Board reports and move the status (OPEN, CONTAINED, CLOSED). Closing needs both reports (409 otherwise); a closed incident cannot change."},
+	"POST /v1/schools/{school_id}/security-incidents/{incident_id}/notify-families": {Tag: "Data protection", Summary: "Tell affected families by email", Req: privacy.NotifyFamiliesRequest{}, Resp: privacy.NotifyResult{},
+		Desc: "Choose students by id, by class, or all. Each parent with an email gets one message; a student already told is skipped, so a retry is safe. `withoutContact` lists students no parent email reaches."},
+	"POST /v1/schools/{school_id}/child-protection-concerns": {Tag: "Child protection", Summary: "Raise a child-protection concern", Req: childprotection.ReportRequest{}, Resp: childprotection.Receipt{}, Status: 201,
+		Desc: "Any member of staff (POCSO Act s.19-21: failing to report is an offence). The text is encrypted; the reporter gets a receipt, not the text back. The police must be told within 24 hours."},
+	"GET /v1/schools/{school_id}/child-protection-concerns": {Tag: "Child protection", Summary: "Child-protection concerns", Resp: []childprotection.Concern{},
+		Query: []string{"status:OPEN, REPORTED or CLOSED"},
+		Desc:  "ADMIN, PRINCIPAL and the designated child-protection officer (settings) only. Each read is audited."},
+	"GET /v1/schools/{school_id}/child-protection-concerns/{concern_id}": {Tag: "Child protection", Summary: "One concern", Resp: childprotection.Concern{},
+		Desc: "ADMIN, PRINCIPAL and the designated officer only. Audited."},
+	"POST /v1/schools/{school_id}/child-protection-concerns/{concern_id}/status": {Tag: "Child protection", Summary: "Record the police report or close a concern", Req: childprotection.UpdateRequest{}, Resp: childprotection.Concern{},
+		Desc: "REPORTED needs `policeReportedAt` and `policeReference`; CLOSED needs a `closureNote`. A closed concern cannot change (409)."},
+	"PUT /v1/schools/{school_id}/users/{user_id}/police-verification": {Tag: "People", Summary: "Record a staff member's police verification", Req: records.PoliceVerificationRequest{},
+		Desc: "For principals, teachers, accountants and STAFF. An empty `verifiedOn` clears it."},
+	"GET /v1/schools/{school_id}/police-verifications/missing": {Tag: "People", Summary: "Staff without police verification", Resp: []repository.StaffVerification{},
+		Query: []string{"olderThanYears:Also list verifications older than this many years"}},
+	"GET /v1/schools/{school_id}/admission-register": {Tag: "People", Summary: "Admission and withdrawal register", Resp: []repository.RegisterEntry{},
+		Query: []string{"from:Admitted on or after (YYYY-MM-DD)", "to:Admitted on or before (YYYY-MM-DD)"},
+		Desc:  "Every student ever admitted, leavers included, with date of birth and the proof seen, leaving date and TC number. The register is kept for good. Audited as a read of dates of birth."},
+	"GET /v1/schools/{school_id}/fees/approvals/{year_id}": {Tag: "Fees", Summary: "Fee approval of an academic year", Resp: model.FeeApproval{},
+		Desc: "404 if the year's fees have not been approved."},
+	"POST /v1/schools/{school_id}/fees/approvals/{year_id}": {Tag: "Fees", Summary: "Record the fee approval and lock the year", Req: fees.ApproveRequest{}, Resp: model.FeeApproval{},
+		Desc: "After the School Level Fee Regulation Committee (or the Directorate) approves the fees. From then on fee items, plans and the policy of the year cannot change (409); billing from the approved plans goes on."},
+	"POST /v1/schools/{school_id}/fees/approvals/{year_id}/unlock": {Tag: "Fees", Summary: "Unlock an approved year (platform admin)", Req: fees.UnlockRequest{}, Resp: model.FeeApproval{},
+		Desc: "Only for a revision the committee approved; the reason is kept and audited."},
+	"GET /v1/schools/{school_id}/retention-policy":    {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
+	"PUT /v1/schools/{school_id}/retention-policy":    {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
+	"GET /v1/schools/{school_id}/analytics/dashboard": {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
 	"GET /v1/schools/{school_id}/audit-logs": {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true,
 		Desc: "ADMIN and PRINCIPAL only. Every change by any role, refused attempts, sign-ins, and reads of sensitive student data " +
 			"(action `SENSITIVE_READ`: one row per request, `details` lists the fields and the students). Newest first.",
 		Query: []string{"action:e.g. SENSITIVE_READ, API_POST, CUSTOM_ROLE_ASSIGNED", "actorId:Only this person's actions",
 			"actorRole:Only this role (TEACHER, PRINCIPAL, ...)", "studentId:Rows about this student, including list reads that returned them",
 			"from:From this day (YYYY-MM-DD)", "to:Up to and including this day (YYYY-MM-DD)"}},
+	"GET /v1/schools/{school_id}/audit-logs/verify": {Tag: "Reports", Summary: "Check the audit log has not been changed", Resp: audit.VerifyResult{},
+		Desc: "Every finished UTC day is sealed with a SHA-256 hash chained to the day before. This recomputes each sealed day and the chain; `problems` names any day whose rows were changed, added or deleted."},
 	"GET /v1/schools/{school_id}/settings": {Tag: "Settings", Summary: "School settings and module switches", Resp: model.SchoolSettings{},
 		Desc: "Defaults when the school has saved none: every module on, 75% minimum attendance, an alert after 3 absent days in a row."},
 	"PUT /v1/schools/{school_id}/settings": {Tag: "Settings", Summary: "Change school settings", Req: settings.UpdateRequest{}, Resp: model.SchoolSettings{},

@@ -50,6 +50,10 @@ type User struct {
 import "math/rand"
 var c = tls.Config{InsecureSkipVerify: true}
 `)
+	write(t, root, "src/services/class/divisions.go", `package class
+import "vidhya-service/src/services/sensitive"
+func sortByCategory(a *app.App) { a.SensitiveService.Get(ctx, "", "") }
+`)
 	write(t, root, "src/web/waived.go", `package web
 func f() { db.Where(fmt.Sprintf("x = %d", 1)) } // rulecheck:allow SQL-01 constant format, no user input
 `)
@@ -68,7 +72,7 @@ func f() { db.Where(fmt.Sprintf("x = %d", 1)) } // rulecheck:allow SQL-01 consta
 			t.Errorf("waiver ignored: %s", f)
 		}
 	}
-	for _, rule := range []string{"SEC-01", "SEC-02", "TEN-01", "TEN-02", "SQL-01", "LOG-01", "LAY-01", "DATA-01", "SEC-05", "SEC-06"} {
+	for _, rule := range []string{"SEC-01", "SEC-02", "TEN-01", "TEN-02", "SQL-01", "LOG-01", "LAY-01", "DATA-01", "DATA-10", "SEC-05", "SEC-06"} {
 		if got[rule] == 0 {
 			t.Errorf("rule %s did not fire; findings: %v", rule, c.findings)
 		}

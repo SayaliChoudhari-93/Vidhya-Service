@@ -105,6 +105,6 @@ func redactForStaff(ctx context.Context, s *model.StudentWithUser) {
 		return
 	}
 	s.Email, s.Phone = "", ""
-	s.DateOfBirth, s.ParentID = nil, nil
+	s.DateOfBirth, s.ParentID, s.DOBProof = nil, nil, ""
 	s.Gender, s.Address, s.BloodGroup = "", "", ""
 }

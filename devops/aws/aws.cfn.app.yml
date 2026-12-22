@@ -69,6 +69,14 @@ Parameters:
     Default: 2000
     Description: Requests per client IP per 5 minutes before WAF blocks it.
 
+Rules:
+  # Children's data and its logs stay in India (DPDP s.16 contract terms,
+  # CERT-In Directions 2022 for logs): Mumbai or Hyderabad only.
+  IndianRegionOnly:
+    Assertions:
+      - Assert: !Contains [[ap-south-1, ap-south-2], !Ref "AWS::Region"]
+        AssertDescription: Deploy Vidhya only in ap-south-1 (Mumbai) or ap-south-2 (Hyderabad).
+
 Conditions:
   IsProd: !Equals [!Ref Environment, prod]
 

@@ -502,3 +502,21 @@ func (r *FeeRepository) GetByID(ctx context.Context, dest interface{}, id string
 	}
 	return nil
 }
+
+// Approval returns the fee approval of a year, or gorm.ErrRecordNotFound.
+func (r *FeeRepository) Approval(ctx context.Context, schoolID, yearID string) (*model.FeeApproval, error) {
+	var a model.FeeApproval
+	if err := r.q(ctx).Where("school_id = ? AND academic_year_id = ?", schoolID, yearID).Take(&a).Error; err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+// SaveApproval inserts or replaces a year's fee approval.
+func (r *FeeRepository) SaveApproval(ctx context.Context, a *model.FeeApproval) error {
+	err := r.q(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "academic_year_id"}}, UpdateAll: true}).Create(a).Error
+	if err != nil {
+		return fmt.Errorf("FeeRepository.SaveApproval: %w", err)
+	}
+	return nil
+}

@@ -68,6 +68,10 @@ type User struct {
 	LeftOn               *time.Time `json:"leftOn,omitempty" gorm:"column:left_on;type:date"`
 	LeavingReason        string     `json:"leavingReason,omitempty" gorm:"column:leaving_reason"`
 	PersonalDataErasedAt *time.Time `json:"personalDataErasedAt,omitempty" gorm:"column:personal_data_erased_at"`
+	// Police verification of staff (child-safety directions): the date of
+	// the verification certificate and its reference.
+	PoliceVerifiedOn      *time.Time `json:"policeVerifiedOn,omitempty" gorm:"column:police_verified_on;type:date"`
+	PoliceVerificationRef string     `json:"policeVerificationRef,omitempty" gorm:"column:police_verification_ref"`
 
 	CreatedAt time.Time  `json:"createdAt" gorm:"column:created_at"`
 	UpdatedAt time.Time  `json:"updatedAt" gorm:"column:updated_at"`

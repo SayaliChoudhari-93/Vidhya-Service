@@ -249,7 +249,7 @@ func (r *RetentionRepository) EraseStaff(ctx context.Context, schoolID, userID s
 }
 
 // eraseLogin removes a user's contact details and every way to sign in,
-// and the free text of their leave applications. dropName also replaces
+// and the free text of their leave applications and data requests. dropName also replaces
 // the name (parents: their name is no longer tied to any child). It
 // returns false when the user is already erased.
 func eraseLogin(tx *gorm.DB, schoolID, userID string, now time.Time, dropName bool) (bool, error) {
@@ -263,7 +263,7 @@ func eraseLogin(tx *gorm.DB, schoolID, userID string, now time.Time, dropName bo
 	upd := map[string]interface{}{
 		"email": "erased-" + userID + "@erased.invalid", "phone": "", "password_hash": util.UnusablePasswordHash,
 		"is_active": false, "mfa_enabled": false, "mfa_secret": "", "mfa_pending_secret": "",
-		"failed_login_count": 0, "locked_until": nil,
+		"failed_login_count": 0, "locked_until": nil, "police_verification_ref": "",
 		"token_version": gorm.Expr("token_version + 1"), "personal_data_erased_at": now, "updated_at": now,
 	}
 	if dropName {
@@ -285,6 +285,12 @@ func eraseLogin(tx *gorm.DB, schoolID, userID string, now time.Time, dropName bo
 		Update("reason", "").Error; err != nil {
 		return false, err
 	}
+	// Grievances and data requests they wrote, or that were about them,
+	// keep their dates and outcome but lose the free text.
+	if err := tx.Model(&model.DataRequest{}).Where("school_id = ? AND (requester_id = ? OR subject_user_id = ?)", schoolID, userID, userID).
+		Updates(map[string]interface{}{"details": "", "resolution": ""}).Error; err != nil {
+		return false, err
+	}
 	// Queued or sent emails still hold the address and the message.
 	if err := tx.Where("recipient = ?", u.Email).Delete(&model.NotificationOutbox{}).Error; err != nil {
 		return false, err
@@ -292,20 +298,33 @@ func eraseLogin(tx *gorm.DB, schoolID, userID string, now time.Time, dropName bo
 	return true, nil
 }
 
-// PurgeAuditLogs deletes a school's audit rows older than cutoff (school ""
-// means platform rows, which have no school) and returns how many.
+// PurgeAuditLogs deletes a school's audit rows from before the UTC day of
+// cutoff (school "" means platform rows, which have no school) and returns
+// how many. Whole days go, so the seals of those days (audit_seals) are
+// marked purged instead of failing verification.
 func (r *RetentionRepository) PurgeAuditLogs(ctx context.Context, schoolID string, cutoff time.Time) (int64, error) {
-	q := r.db.WithContext(ctx).Where("created_at < ?", cutoff)
-	if schoolID == "" {
-		q = q.Where("school_id IS NULL")
-	} else {
-		q = q.Where("school_id = ?", schoolID)
+	c := cutoff.UTC()
+	day := time.Date(c.Year(), c.Month(), c.Day(), 0, 0, 0, 0, time.UTC)
+	var n int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		q := tx.Where("created_at < ?", day)
+		if schoolID == "" {
+			q = q.Where("school_id IS NULL")
+		} else {
+			q = q.Where("school_id = ?", schoolID)
+		}
+		res := q.Delete(&model.AuditLog{})
+		if res.Error != nil {
+			return res.Error
+		}
+		n = res.RowsAffected
+		return tx.Model(&model.AuditSeal{}).Where("scope = ? AND day < ? AND purged = ?", schoolID, day, false).
+			Update("purged", true).Error
+	})
+	if err != nil {
+		return 0, fmt.Errorf("RetentionRepository.PurgeAuditLogs: %w", err)
 	}
-	res := q.Delete(&model.AuditLog{})
-	if res.Error != nil {
-		return 0, fmt.Errorf("RetentionRepository.PurgeAuditLogs: %w", res.Error)
-	}
-	return res.RowsAffected, nil
+	return n, nil
 }
 
 // AuditYearsBySchool returns every school with its audit-log retention in

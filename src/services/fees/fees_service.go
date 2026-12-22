@@ -71,6 +71,9 @@ func (s *Service) CreateFeeItem(ctx context.Context, schoolID string, req Create
 	if req.Name == "" || req.Amount <= 0 {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "name and positive amount are required")
 	}
+	if err := s.checkUnlocked(ctx, schoolID, yearOf(req.AcademicYearID)); err != nil {
+		return nil, err
+	}
 	item := &model.FeeItem{
 		ID:             uuid.NewString(),
 		SchoolID:       schoolID,

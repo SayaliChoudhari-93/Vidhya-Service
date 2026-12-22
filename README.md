@@ -551,7 +551,34 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | GET | `…/retention-policy` | staff | Data retention policy |
 | PUT | `…/retention-policy` | staff | Set the data retention policy |
 | GET | `…/students/{student_id}/consents` | any | A student's consents |
-| GET | `…/students/{student_id}/export` | staff | Export all of a student's data |
+| GET | `…/students/{student_id}/export` | staff, parent | Everything held about a student (right of access): profile, attendance, marks, fees, consents and history, requests, sensitive profile masked, processors |
+| POST | `…/students/{student_id}/consents/parent` | parent | Give or withdraw consent against the newest privacy notice |
+| GET | `…/students/{student_id}/consents/history` | staff, parent | Every consent given or withdrawn, how and against which notice |
+| POST, GET | `…/privacy-notices` | staff | Publish a new version of the privacy notice (English + any Eighth Schedule language); list versions |
+| GET | `…/privacy-notice?language=` | signed in | The current notice with the grievance officer's contact |
+| POST | `…/data-requests` | signed in | File a grievance, or an access, correction, erasure or nomination request (due in 90 days) |
+| GET | `…/data-requests?status=&open=` | staff | The office's queue, oldest due first, `overdue` flagged |
+| GET | `…/me/data-requests` | signed in | My requests |
+| GET | `…/data-requests/{request_id}` | signed in | One request (the office or whoever filed it) |
+| POST | `…/data-requests/{request_id}/status` | staff | Work on, resolve or reject a request |
+| POST, GET | `…/security-incidents` | staff | Record a breach or cyber incident (CERT-In 6 h and Board 72 h deadlines); list them |
+| GET, PUT | `…/security-incidents/{incident_id}` | staff | Read; record the reports and close |
+| POST | `…/security-incidents/{incident_id}/notify-families` | staff | Email the affected families once each |
+
+#### Child protection and registers
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| POST | `…/child-protection-concerns` | all staff | Raise a POCSO concern; encrypted; the reporter gets a receipt |
+| GET | `…/child-protection-concerns?status=` | principal, designated officer | Concerns, with the 24-hour police deadline; reads audited |
+| GET | `…/child-protection-concerns/{concern_id}` | principal, designated officer | One concern |
+| POST | `…/child-protection-concerns/{concern_id}/status` | principal, designated officer | Record the police report or close |
+| PUT | `…/users/{user_id}/police-verification` | staff | Record a staff member's police verification |
+| GET | `…/police-verifications/missing?olderThanYears=` | staff | Staff not verified (or verified too long ago) |
+| GET | `…/admission-register?from=&to=` | staff | Admission and withdrawal register, kept for good |
+| GET | `…/fees/approvals/{year_id}` | staff, accountant | Fee approval of a year |
+| POST | `…/fees/approvals/{year_id}` | staff | Record the fee committee's approval; locks the year's fees |
+| POST | `…/fees/approvals/{year_id}/unlock` | admin | Unlock with a reason |
 
 #### Reports
 
@@ -559,6 +586,7 @@ reports but cannot see marks or attendance, and always uses 2FA.
 |---|---|---|---|
 | GET | `…/analytics/dashboard` | staff | School dashboard numbers |
 | GET | `…/audit-logs?action=&actorId=&actorRole=&studentId=&from=&to=` | staff | Audit log: every change by any role, refused attempts, sign-ins, and reads of date of birth, address, blood group, Aadhaar, category or medical details (`SENSITIVE_READ`, reveals with their reason). Never request bodies |
+| GET | `…/audit-logs/verify` | staff | Recompute the daily hash chain of the audit log and name any day changed since it was sealed |
 | GET | `…/alerts?date=` | staff | Today's alerts: classes with no attendance, students absent several days in a row or below the minimum attendance, exams with marks missing or unpublished, overdue fees, failed emails |
 
 #### Co-curricular activities

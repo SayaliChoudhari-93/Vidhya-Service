@@ -91,7 +91,7 @@ func (r *SensitiveRepository) save(ctx context.Context, p *model.StudentSensitiv
 		Columns: []clause.Column{{Name: "student_user_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{
 			"aadhaar_enc", "aadhaar_last4", "aadhaar_hash", "category_enc", "allergies_enc",
-			"emergency_conditions_enc", "medical_notes_enc", "updated_by", "updated_at",
+			"emergency_conditions_enc", "medical_notes_enc", "accommodations_enc", "updated_by", "updated_at",
 		}),
 	}).Create(p).Error
 }

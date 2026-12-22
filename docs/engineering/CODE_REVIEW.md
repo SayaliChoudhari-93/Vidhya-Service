@@ -34,6 +34,8 @@ security (see `.github/CODEOWNERS`).
 - [ ] A response that returns student records passes them through `limitStudentFields` (DATA-06); no new field classed S3 in `docs/architecture/sensitive-data.md` reaches teachers, accountants or STAFF; a new response or download carrying S3 fields records a `SENSITIVE_READ` (DATA-07).
 - [ ] Aadhaar, category, medical or similar data goes through `services/sensitive` (encrypted, masked) and never into a plain column, a log line or an error message (DATA-08).
 - [ ] A new table holding personal data is erased by `RetentionRepository` a year after leaving; a new query linking parents to children excludes active `parent_access_blocks` (DATA-09).
+- [ ] Category, Aadhaar or health data never filter, sort or allot anything (DATA-10, rulecheck); a change to consents, data requests, incidents or child-protection concerns keeps their deadlines, history and access limits (DATA-11).
+- [ ] No code updates or deletes `audit_logs` rows outside the retention purge (DATA-12); a new write to fee items, plans or policies calls `checkUnlocked` (DATA-13).
 
 ### Database
 - [ ] Queries are parameterised and filter by `school_id` (SQL-01, TEN-03).

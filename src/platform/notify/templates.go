@@ -95,3 +95,17 @@ func AnnouncementEmail(schoolName, title, body string) Message {
 		Body:    body + signature,
 	}
 }
+
+// BreachNoticeEmail tells a family about a personal data breach (DPDP
+// s.8(6), Rule 7): what happened and what the school is doing are in
+// message; the grievance contact is how to reach the school.
+func BreachNoticeEmail(schoolName, title, message, contact string) Message {
+	body := fmt.Sprintf("Dear parent,\n\n%s is writing to tell you about a personal data breach that may affect "+
+		"your child's records.\n\n%s\n\nIf you have questions, or want to know what data of your child is "+
+		"involved, please contact the school's grievance officer: %s.\n\nYou may also complain to the Data "+
+		"Protection Board of India.", schoolName, message, contact)
+	return Message{
+		Subject: fmt.Sprintf("[%s] Important: %s", schoolName, title),
+		Body:    body + signature,
+	}
+}

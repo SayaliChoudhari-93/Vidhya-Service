@@ -53,12 +53,13 @@ func TestSensitiveProfileRolesAndMasking(t *testing.T) {
 	require.Nil(t, ct["aadhaar"])
 	require.Nil(t, ct["category"])
 	require.Nil(t, ct["rteQuota"])
-	require.ElementsMatch(t, []interface{}{"healthAlerts", "medicalNotes"}, ct["sections"])
+	require.ElementsMatch(t, []interface{}{"healthAlerts", "medicalNotes", "accommodations"}, ct["sections"])
 
 	st := view(w.Teacher2Tok)
 	require.Equal(t, "Peanuts", st["allergies"], "every teacher of the child sees allergies")
 	require.Equal(t, "Asthma, inhaler in bag", st["emergencyConditions"])
 	require.Nil(t, st["medicalNotes"], "subject teacher does not see medical notes")
+	require.ElementsMatch(t, []interface{}{"healthAlerts", "accommodations"}, st["sections"])
 	require.Nil(t, st["aadhaar"])
 	require.Nil(t, st["category"])
 
@@ -127,6 +128,28 @@ func TestSensitiveProfileWhoWrites(t *testing.T) {
 	}
 	// A parent of another child of the school.
 	e.must(403, "PUT", base+"/students/"+w.Student2+"/sensitive-profile", w.Parent1Tok, map[string]string{"allergies": "x"})
+
+	// Disability accommodations (RPwD Act): the parent records them, every
+	// teacher of the child sees them, the accountant does not.
+	e.must(201, "POST", base+"/classes/"+w.Class1+"/subjects", w.PrincipalTok, map[string]string{"subjectId": w.Science, "teacherId": w.Teacher2})
+	got = e.must(200, "PUT", path, w.Parent1Tok, map[string]string{"accommodations": "Extra 20 minutes in exams; a scribe"}).m()
+	require.Equal(t, "Extra 20 minutes in exams; a scribe", got["accommodations"])
+	for _, tok := range []string{w.Teacher1Tok, w.Teacher2Tok, w.PrincipalTok} {
+		require.Equal(t, "Extra 20 minutes in exams; a scribe", e.must(200, "GET", path, tok, nil).m()["accommodations"], e.must(200, "GET", path, tok, nil).Body.String())
+	}
+	require.Nil(t, e.must(200, "GET", path, w.AccountantTok, nil).m()["accommodations"])
+	e.must(400, "PUT", path, w.Parent1Tok, map[string]string{"accommodations": strings.Repeat("x", 1001)})
+	var acc map[string]interface{}
+	require.NoError(t, e.a.DB.Table("student_sensitive_profiles").Where("student_user_id = ?", w.Student1).Take(&acc).Error)
+	dump, _ := json.Marshal(acc)
+	require.NotContains(t, string(dump), "scribe", "accommodations are encrypted at rest")
+
+	// A minority institution (Art. 30) records no RTE quota admission.
+	e.must(200, "PUT", base+"/settings", w.PrincipalTok, map[string]bool{"minorityInstitution": true})
+	e.must(400, "PUT", path, w.PrincipalTok, map[string]interface{}{"category": "EWS", "rteQuota": true})
+	e.must(200, "PUT", path, w.PrincipalTok, map[string]interface{}{"category": "EWS"})
+	e.must(200, "PUT", base+"/settings", w.PrincipalTok, map[string]bool{"minorityInstitution": false})
+	e.must(200, "PUT", path, w.PrincipalTok, map[string]interface{}{"category": "EWS", "rteQuota": true})
 
 	// Validation and duplicates.
 	e.must(400, "PUT", path, w.PrincipalTok, map[string]string{"aadhaar": "1234 5678 9012"})

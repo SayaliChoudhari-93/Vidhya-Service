@@ -108,7 +108,7 @@ func limitStudents(r *http.Request, a *app.App, rows []model.StudentWithUser, li
 	}
 	for i := range rows {
 		if !d.may(&rows[i]) {
-			rows[i].DateOfBirth = nil
+			rows[i].DateOfBirth, rows[i].DOBProof = nil, ""
 		}
 		// Accountants need contact details for fees, not where a child
 		// lives or their health (decision S).

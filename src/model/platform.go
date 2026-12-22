@@ -321,6 +321,11 @@ type ConsentRecord struct {
 	Granted       bool      `json:"granted" gorm:"column:granted"`
 	GrantedBy     *string   `json:"grantedBy,omitempty" gorm:"column:granted_by"`
 	RecordedAt    time.Time `json:"recordedAt" gorm:"column:recorded_at"`
+	// How the consent was given: the notice version shown, OFFICE or
+	// PARENT_ONLINE, and how the parent was verified (DPDP s.9, Rule 10).
+	NoticeVersion *int   `json:"noticeVersion,omitempty" gorm:"column:notice_version"`
+	Method        string `json:"method" gorm:"column:method;default:OFFICE"`
+	Verification  string `json:"verification,omitempty" gorm:"column:verification"`
 }
 
 func (ConsentRecord) TableName() string { return "consent_records" }

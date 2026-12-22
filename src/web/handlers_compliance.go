@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
 	"vidhya-service/src/platform/metrics"
 	"vidhya-service/src/repository"
@@ -29,7 +30,7 @@ func handleRecordConsent(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		c, err := a.ComplianceService.RecordConsent(r.Context(), schoolID, claims.UserID, req)
+		c, err := a.ComplianceService.RecordConsent(r.Context(), schoolID, claims.UserID, claims.Role, req)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -90,23 +91,85 @@ func handleExportMarksCSV(a *app.App) http.HandlerFunc {
 	}
 }
 
+// handleExportStudentData handles GET .../students/{student_id}/export:
+// everything the school holds about the student (DPDP s.11, right of
+// access), for the office or a parent of the student. Aadhaar stays masked;
+// a parent sees published marks only.
 func handleExportStudentData(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, studentID, err := studentScope(r, a)
+		schoolID, studentID, err := studentScope(r, a)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
-		data, err := a.ComplianceService.ExportStudentData(r.Context(), studentID)
+		data, err := a.ComplianceService.ExportStudentData(r.Context(), schoolID, studentID, publishedOnly(r))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
+		sections, err := sensitiveSections(r, a, studentID)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		p, err := a.SensitiveService.Get(r.Context(), schoolID, studentID)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		data.Sensitive = buildSensitiveView(r, a, p, sections)
 		// A download of the whole record is a read of every sensitive field.
 		recordRead(r, a, "student", studentID, sensitiveRead{
 			Fields:     []string{fieldAddress, fieldBloodGroup, fieldDateOfBirth},
 			StudentIDs: []string{studentID}, Count: 1, Export: true})
 		util.WriteOK(w, data)
+	}
+}
+
+// handleGiveConsent handles POST .../students/{student_id}/consents/parent:
+// a parent gives or withdraws a consent in the app, having been shown the
+// newest privacy notice (DPDP s.6, s.9).
+func handleGiveConsent(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, studentID, err := studentScope(r, a)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		claims := ClaimsFromContext(r.Context())
+		if claims.Role != model.RoleParent {
+			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrForbidden,
+				"only a parent can give consent here; the office records paper consents at POST /consents"))
+			return
+		}
+		var req compliance.ParentConsentRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		c, err := a.ComplianceService.GiveConsent(r.Context(), schoolID, studentID, claims.UserID, req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, c)
+	}
+}
+
+// handleConsentHistory handles GET .../students/{student_id}/consents/history.
+func handleConsentHistory(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, studentID, err := studentScope(r, a)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		rows, err := a.ComplianceService.ConsentHistory(r.Context(), schoolID, studentID)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, rows)
 	}
 }
 

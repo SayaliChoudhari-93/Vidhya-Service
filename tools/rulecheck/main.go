@@ -289,6 +289,13 @@ var (
 	sensitiveTag  = regexp.MustCompile(`(?i)^(PasswordHash|MFASecret|MFAPendingSecret|TokenHash|Secret|Password)$`)
 )
 
+// sensitiveReaders may use the sensitive-profile service (DATA-10).
+var sensitiveReaders = map[string]bool{
+	"src/app/app.go":                 true,
+	"src/web/handlers_sensitive.go":  true,
+	"src/web/handlers_compliance.go": true,
+}
+
 func (c *checker) checkGoFile(path string) {
 	isTest := strings.HasSuffix(path, "_test.go")
 	src, err := os.ReadFile(path)
@@ -350,7 +357,19 @@ func (c *checker) checkGoFile(path string) {
 					}
 				}
 			}
+		case *ast.SelectorExpr:
+			// DATA-10: a student's category, Aadhaar or health details never
+			// drive anything else (division allotment, sorting, fees): only
+			// the sensitive-profile and data-export handlers read them.
+			if !isTest && (x.Sel.Name == "SensitiveService" || x.Sel.Name == "NewSensitiveRepository") && !sensitiveReaders[rel] {
+				c.report("DATA-10", path, c.fset.Position(x.Pos()).Line,
+					"%s is used only by the sensitive-profile and export handlers; category and health data must not drive other features", x.Sel.Name)
+			}
 		case *ast.ImportSpec:
+			if x.Path.Value == `"vidhya-service/src/services/sensitive"` && !isTest && !sensitiveReaders[rel] {
+				c.report("DATA-10", path, c.fset.Position(x.Pos()).Line,
+					"only the sensitive-profile and export handlers may import services/sensitive")
+			}
 			if x.Path.Value == `"math/rand"` && !isTest && (strings.Contains(rel, "util/") || strings.Contains(rel, "services/auth")) {
 				c.report("SEC-06", path, c.fset.Position(x.Pos()).Line, "use crypto/rand for anything security related")
 			}

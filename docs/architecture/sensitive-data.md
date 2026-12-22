@@ -59,8 +59,13 @@ Notes:
   digit) and shown as `XXXX-XXXX-1234`. The full number needs a separate
   **Reveal** by ADMIN or PRINCIPAL with a written reason (10–300
   characters), logged with who and why.
-- **Category** is recorded by the office; `rteQuota` needs EWS or DG.
-  Teachers do not see it, so RTE students are not identifiable in class.
+- **Category** is recorded by the office; `rteQuota` needs EWS or DG, and
+  is refused in a school marked `minorityInstitution` (Art. 30).
+  Teachers do not see it, so RTE students are not identifiable in class,
+  and no feature may sort, filter or allot by it (rule DATA-10).
+- **Accommodations** (RPwD Act: extra exam time, a scribe, seating) are
+  recorded by the office or the parent, encrypted like the medical fields,
+  and visible to every teacher of the child; not to the accountant.
 - **Medical.** Parents update allergies, emergency conditions and notes
   **directly, without approval**; teachers see the change at once. Every
   change is in the write audit (values are never logged).
@@ -116,7 +121,9 @@ does **not** stop attendance, marks or fees for want of consent (that
 would break the school's own legal duties). Instead:
 
 - the office records consents (`DATA_PROCESSING` at admission, `PHOTO`,
-  `PUBLICITY`, `THIRD_PARTY_SHARING`);
+  `PUBLICITY`, `THIRD_PARTY_SHARING`) with how the parent was verified,
+  and parents give or withdraw them in the app against the newest
+  privacy notice; every change is kept in the consent history;
 - `GET …/consents/missing?consentType=` lists current students without a
   granted consent, so the office can follow up;
 - optional purposes (photos, publicity, sharing outside the school) are

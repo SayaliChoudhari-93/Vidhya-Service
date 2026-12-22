@@ -135,6 +135,9 @@ func (s *Service) SavePolicy(ctx context.Context, schoolID, yearID, actorID stri
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkUnlocked(ctx, schoolID, yearID); err != nil {
+		return nil, err
+	}
 	p, err := s.fees.GetPolicy(ctx, schoolID, yearID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		p = &model.FeePolicy{ID: uuid.NewString(), SchoolID: schoolID, AcademicYearID: yearID, CreatedAt: s.now()}

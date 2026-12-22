@@ -50,7 +50,7 @@ func (r *StudentRepository) GetByUserID(ctx context.Context, userID string) (*mo
 func (r *StudentRepository) Update(ctx context.Context, s *model.Student) error {
 	if err := r.db.WithContext(ctx).Model(&model.Student{}).Where("user_id = ?", s.UserID).
 		// Select names the columns so cleared values ("" / nil) are written too.
-		Select("roll_number", "class_id", "parent_id", "date_of_birth", "gender", "address", "blood_group", "updated_at").
+		Select("roll_number", "class_id", "parent_id", "date_of_birth", "dob_proof", "gender", "address", "blood_group", "updated_at").
 		Updates(s).Error; err != nil {
 		return fmt.Errorf("StudentRepository.Update: %w", err)
 	}

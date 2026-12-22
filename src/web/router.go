@@ -55,6 +55,15 @@ var feeReaders = allRoles
 // everything, a parent of the student the medical details only.
 var sensitiveEditors = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleParent}
 
+// consentGivers are the office and a parent of the student (the handler's
+// studentScope narrows a parent to their own children): consent history and
+// the full data export (DPDP s.11).
+var consentGivers = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleParent}
+
+// concernReporters may raise a child-protection concern: every member of
+// staff (a STAFF custom-role holder too, e.g. a bus attendant).
+var concernReporters = withStaff(staffTeachersAndAccountant)
+
 // adminOnly is the platform administrator role.
 var adminOnly = []model.Role{model.RoleAdmin}
 
@@ -216,6 +225,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/users/{user_id}/exit", handleStaffExit(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/users/{user_id}/exit", handleUndoStaffExit(a), http.MethodDelete, staff...)
 	route("/v1/schools/{school_id}/departures", handleListLeavers(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}/police-verification", handleSetPoliceVerification(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/police-verifications/missing", handleUnverifiedStaff(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/admission-register", handleAdmissionRegister(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/notifications", handleListNotifications(a), http.MethodGet, staff...)
 
 	// ------------------------------------- custom roles (ADMIN only) ---
@@ -408,14 +420,45 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/student-fees/{student_fee_id}/waive", handleWaiveFee(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/fees/late-fees/apply", handleApplyLateFees(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/fees/outstanding", handleOutstanding(a), http.MethodGet, staffAndAccountant...)
+	// Delhi fee law: an approved year's fees are locked; only ADMIN unlocks.
+	route("/v1/schools/{school_id}/fees/approvals/{year_id}", handleGetFeeApproval(a), http.MethodGet, staffAndAccountant...)
+	route("/v1/schools/{school_id}/fees/approvals/{year_id}", handleApproveFees(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/fees/approvals/{year_id}/unlock", handleUnlockFees(a), http.MethodPost, adminOnly...)
 
 	// --------------------------------------------------------- compliance ---
 	route("/v1/schools/{school_id}/consents", handleRecordConsent(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/consents/missing", handleStudentsWithoutConsent(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}/consents", handleListConsents(a), http.MethodGet, anyRole...)
-	route("/v1/schools/{school_id}/students/{student_id}/export", handleExportStudentData(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/students/{student_id}/export", handleExportStudentData(a), http.MethodGet, consentGivers...)
+	route("/v1/schools/{school_id}/students/{student_id}/consents/parent", handleGiveConsent(a), http.MethodPost, model.RoleAdmin, model.RoleParent)
+	route("/v1/schools/{school_id}/students/{student_id}/consents/history", handleConsentHistory(a), http.MethodGet, consentGivers...)
 	route("/v1/schools/{school_id}/retention-policy", handleGetRetentionPolicy(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/retention-policy", handleUpsertRetentionPolicy(a), http.MethodPut, staff...)
+
+	// ------------------------------------------ privacy (DPDP Act 2023) ---
+	// The notice families read before data is collected; grievances and
+	// data-rights requests answered within 90 days; personal data breaches.
+	route("/v1/schools/{school_id}/privacy-notices", handlePublishPrivacyNotice(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/privacy-notices", handleListPrivacyNotices(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/privacy-notice", handleCurrentPrivacyNotice(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/data-requests", handleSubmitDataRequest(a), http.MethodPost, signedIn...)
+	route("/v1/schools/{school_id}/data-requests", handleListDataRequests(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/me/data-requests", handleMyDataRequests(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/data-requests/{request_id}", handleGetDataRequest(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/data-requests/{request_id}/status", handleUpdateDataRequest(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/security-incidents", handleCreateIncident(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/security-incidents", handleListIncidents(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/security-incidents/{incident_id}", handleGetIncident(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/security-incidents/{incident_id}", handleUpdateIncident(a), http.MethodPut, staff...)
+	bulkRoute("/v1/schools/{school_id}/security-incidents/{incident_id}/notify-families", handleNotifyFamilies(a), http.MethodPost, staff...)
+
+	// ------------------------------------------- child protection (POCSO) ---
+	// Any member of staff raises a concern; the principal and the designated
+	// child-protection officer read and act on it.
+	route("/v1/schools/{school_id}/child-protection-concerns", handleReportConcern(a), http.MethodPost, concernReporters...)
+	route("/v1/schools/{school_id}/child-protection-concerns", handleListConcerns(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}", handleGetConcern(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}/status", handleUpdateConcern(a), http.MethodPost, staffAndTeachers...)
 
 	// ---------------------------------------------------------- analytics ---
 	route("/v1/schools/{school_id}/analytics/dashboard", handleSchoolDashboard(a), http.MethodGet, staff...)
@@ -428,6 +471,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// -------------------------------------------------------------- audit ---
 	route("/v1/schools/{school_id}/audit-logs", handleListAuditLogs(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/audit-logs/verify", handleVerifyAuditLog(a), http.MethodGet, staff...)
 
 	return router
 }

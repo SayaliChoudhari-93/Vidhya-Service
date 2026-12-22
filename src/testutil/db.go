@@ -48,6 +48,8 @@ func AllModels() []interface{} {
 		&model.CustomRole{}, &model.StaffAssignment{}, &model.StaffAssignmentClass{},
 		&model.Activity{}, &model.ActivityAudience{}, &model.ActivityInCharge{}, &model.ActivityRegistration{},
 		&model.StudentSensitiveProfile{}, &model.ParentAccessBlock{},
+		&model.PrivacyNotice{}, &model.ConsentHistory{}, &model.DataRequest{}, &model.SecurityIncident{},
+		&model.SecurityIncidentStudent{}, &model.AuditSeal{}, &model.FeeApproval{}, &model.ChildProtectionConcern{},
 	}
 }
 

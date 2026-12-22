@@ -16,6 +16,7 @@ type StudentSensitiveProfile struct {
 	AllergiesEnc           *string   `gorm:"column:allergies_enc"`
 	EmergencyConditionsEnc *string   `gorm:"column:emergency_conditions_enc"`
 	MedicalNotesEnc        *string   `gorm:"column:medical_notes_enc"`
+	AccommodationsEnc      *string   `gorm:"column:accommodations_enc"`
 	UpdatedBy              *string   `gorm:"column:updated_by"`
 	CreatedAt              time.Time `gorm:"column:created_at"`
 	UpdatedAt              time.Time `gorm:"column:updated_at"`

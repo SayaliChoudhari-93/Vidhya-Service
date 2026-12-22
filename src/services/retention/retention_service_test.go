@@ -146,6 +146,10 @@ func TestErasureAfterOneYearKeepsAcademicRecord(t *testing.T) {
 		Status: model.OutboxPending, CreatedAt: *now}).Error)
 	require.NoError(t, db.Create(&model.LeaveRequest{ID: "lr1", SchoolID: "s1", UserID: "c", UserType: "STUDENT", FromDate: *now, ToDate: *now,
 		Reason: "Fever and vomiting", Status: model.LeavePending, CreatedAt: *now}).Error)
+	pcID := "pc"
+	require.NoError(t, db.Create(&model.DataRequest{ID: "dr1", SchoolID: "s1", RequesterID: &pcID, RequesterRole: "PARENT", SubjectUserID: "c",
+		RequestType: model.DataRequestCorrection, Details: "Her date of birth is 2012-05-02", Status: model.DataRequestResolved,
+		DueOn: *now, CreatedAt: *now, UpdatedAt: *now, ResolvedAt: now, Resolution: "Corrected from the birth certificate"}).Error)
 
 	res, err := s.Run(ctx)
 	require.NoError(t, err)
@@ -172,6 +176,11 @@ func TestErasureAfterOneYearKeepsAcademicRecord(t *testing.T) {
 	var lr model.LeaveRequest
 	require.NoError(t, db.Where("id = ?", "lr1").Take(&lr).Error)
 	require.Empty(t, lr.Reason)
+	var dr model.DataRequest
+	require.NoError(t, db.Where("id = ?", "dr1").Take(&dr).Error)
+	require.Empty(t, dr.Details, "request text about an erased child is gone")
+	require.Empty(t, dr.Resolution)
+	require.Equal(t, model.DataRequestResolved, dr.Status, "the record that it was answered stays")
 
 	pc := user(t, db, "pc")
 	require.NotNil(t, pc.PersonalDataErasedAt)

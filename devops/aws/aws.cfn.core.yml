@@ -61,6 +61,14 @@ Parameters:
     AllowedValues: ["true", "false"]
     Default: "true"
 
+Rules:
+  # Children's data and its logs stay in India (DPDP s.16 contract terms,
+  # CERT-In Directions 2022 for logs): Mumbai or Hyderabad only.
+  IndianRegionOnly:
+    Assertions:
+      - Assert: !Contains [[ap-south-1, ap-south-2], !Ref "AWS::Region"]
+        AssertDescription: Deploy Vidhya only in ap-south-1 (Mumbai) or ap-south-2 (Hyderabad).
+
 Conditions:
   ShouldCreateDeployerUser: !Equals [!Ref CreateDeployerUser, "true"]
   UseGitHubOidc: !Not [!Equals [!Ref GitHubRepository, ""]]
@@ -365,7 +373,9 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub ${ServiceName}-${Environment}
-      RetentionInDays: 30
+      # CERT-In Directions 2022: ICT logs kept 180 days, in India (this
+      # stack runs in ap-south-1, Mumbai). See legal-compliance.md.
+      RetentionInDays: 180
 
   # ------------------------------------------------------ parameters: access ---
   # Consumed by aws.cfn.app.yml so the two stacks can be deployed

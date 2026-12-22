@@ -86,6 +86,9 @@ func (s *Service) CreatePlan(ctx context.Context, schoolID, actorID string, req 
 	if paise(req.Amount) <= 0 {
 		return nil, invalid("amount must be greater than 0")
 	}
+	if err := s.checkUnlocked(ctx, schoolID, req.AcademicYearID); err != nil {
+		return nil, err
+	}
 	req.Frequency = strings.ToUpper(strings.TrimSpace(req.Frequency))
 	if !contains(model.FeeFrequencies, req.Frequency) {
 		return nil, invalid("frequency must be one of " + strings.Join(model.FeeFrequencies, ", "))
@@ -198,6 +201,9 @@ func (s *Service) plan(ctx context.Context, schoolID, planID string) (*model.Fee
 func (s *Service) DeletePlan(ctx context.Context, schoolID, planID string) error {
 	p, err := s.plan(ctx, schoolID, planID)
 	if err != nil {
+		return err
+	}
+	if err := s.checkUnlocked(ctx, schoolID, p.AcademicYearID); err != nil {
 		return err
 	}
 	n, err := s.fees.CountFeesForPlan(ctx, p.ID)

@@ -22,16 +22,20 @@ import (
 //	category, RTE  yes   yes        -       -          yes         yes
 //	healthAlerts   yes   yes        yes     yes        -           yes
 //	medicalNotes   yes   yes        yes     -          -           yes
+//	accommodations yes   yes        yes     yes        -           yes
 //
 // * teachers of a division the student is in (studentScope already refuses
 // the rest). healthAlerts are allergies and emergency conditions: every
 // teacher of the child needs them, on trips and on the sports field too.
+// accommodations are what a child with a disability needs in class and in
+// exams (RPwD Act 2016 s.16), so every teacher of the child sees them too.
 // STAFF (custom roles) sees none of it.
 const (
-	sectionAadhaar      = "aadhaar"
-	sectionCategory     = "category"
-	sectionHealthAlerts = "healthAlerts"
-	sectionMedicalNotes = "medicalNotes"
+	sectionAadhaar        = "aadhaar"
+	sectionCategory       = "category"
+	sectionHealthAlerts   = "healthAlerts"
+	sectionMedicalNotes   = "medicalNotes"
+	sectionAccommodations = "accommodations"
 )
 
 // sensitiveProfileView is what a caller receives. Sections lists what the
@@ -45,6 +49,7 @@ type sensitiveProfileView struct {
 	Allergies           string     `json:"allergies,omitempty"`
 	EmergencyConditions string     `json:"emergencyConditions,omitempty"`
 	MedicalNotes        string     `json:"medicalNotes,omitempty"`
+	Accommodations      string     `json:"accommodations,omitempty"`
 	UpdatedAt           *time.Time `json:"updatedAt,omitempty"`
 }
 
@@ -54,7 +59,7 @@ func sensitiveSections(r *http.Request, a *app.App, studentID string) ([]string,
 	claims := ClaimsFromContext(r.Context())
 	switch claims.Role {
 	case model.RoleAdmin, model.RolePrincipal, model.RoleStudent, model.RoleParent:
-		return []string{sectionAadhaar, sectionCategory, sectionHealthAlerts, sectionMedicalNotes}, nil
+		return []string{sectionAadhaar, sectionCategory, sectionHealthAlerts, sectionMedicalNotes, sectionAccommodations}, nil
 	case model.RoleAccountant:
 		return []string{sectionCategory}, nil
 	case model.RoleTeacher:
@@ -67,9 +72,9 @@ func sensitiveSections(r *http.Request, a *app.App, studentID string) ([]string,
 			return nil, err
 		}
 		if classID != "" && d.classTeach[classID] {
-			return []string{sectionHealthAlerts, sectionMedicalNotes}, nil
+			return []string{sectionHealthAlerts, sectionMedicalNotes, sectionAccommodations}, nil
 		}
-		return []string{sectionHealthAlerts}, nil
+		return []string{sectionHealthAlerts, sectionAccommodations}, nil
 	}
 	return []string{}, nil
 }
@@ -104,6 +109,10 @@ func buildSensitiveView(r *http.Request, a *app.App, p sensitive.Profile, sectio
 			if v.MedicalNotes = p.MedicalNotes; v.MedicalNotes != "" {
 				fields = append(fields, "medicalNotes")
 			}
+		case sectionAccommodations:
+			if v.Accommodations = p.Accommodations; v.Accommodations != "" {
+				fields = append(fields, "accommodations")
+			}
 		}
 	}
 	if len(fields) > 0 {
@@ -136,8 +145,9 @@ func handleGetSensitiveProfile(a *app.App) http.HandlerFunc {
 
 // handleUpdateSensitiveProfile handles PUT .../students/{student_id}/sensitive-profile.
 // ADMIN and PRINCIPAL may change everything; a PARENT of the student may
-// change the medical details (allergies, emergency conditions, notes)
-// directly, without approval. Every change is in the audit log (the PUT
+// change the medical details (allergies, emergency conditions, notes,
+// accommodations) directly, without approval. A minority institution
+// cannot record an RTE quota admission. Every change is in the audit log (the PUT
 // row names the student; the values are never logged).
 func handleUpdateSensitiveProfile(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -156,6 +166,18 @@ func handleUpdateSensitiveProfile(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrForbidden,
 				"parents may update medical details; Aadhaar and category are recorded by the school office"))
 			return
+		}
+		if req.RTEQuota != nil && *req.RTEQuota {
+			st, err := a.SettingsService.Get(r.Context(), schoolID)
+			if err != nil {
+				util.WriteError(w, r, err)
+				return
+			}
+			if st.MinorityInstitution {
+				util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrInvalidPayload,
+					"this school is a minority institution: the RTE 25% quota does not apply to it (Art. 30)"))
+				return
+			}
 		}
 		p, err := a.SensitiveService.Save(r.Context(), schoolID, studentID, claims.UserID, req)
 		if err != nil {

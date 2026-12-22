@@ -391,6 +391,32 @@ components:
         - date
         - status
       type: object
+    AuditProblem:
+      properties:
+        day:
+          type: string
+        reason:
+          type: string
+      type: object
+    AuditVerifyResult:
+      properties:
+        chainHead:
+          type: string
+        daysChecked:
+          type: integer
+        daysPurged:
+          type: integer
+        ok:
+          type: boolean
+        problems:
+          items:
+            $ref: '#/components/schemas/AuditProblem'
+          type: array
+        rowsChecked:
+          type: integer
+        sealedUntil:
+          type: string
+      type: object
     AuthChangePasswordRequest:
       properties:
         currentPassword:
@@ -612,20 +638,124 @@ components:
         startDate:
           type: string
       type: object
+    ChildprotectionConcern:
+      properties:
+        closedAt:
+          format: date-time
+          type: string
+        closureNote:
+          type: string
+        description:
+          type: string
+        id:
+          type: string
+        policeOverdue:
+          type: boolean
+        policeReference:
+          type: string
+        policeReportDueBy:
+          format: date-time
+          type: string
+        policeReportedAt:
+          format: date-time
+          type: string
+        reportedAt:
+          format: date-time
+          type: string
+        reportedBy:
+          type: string
+        status:
+          type: string
+        studentId:
+          type: string
+        studentName:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    ChildprotectionReceipt:
+      properties:
+        id:
+          type: string
+        reportedAt:
+          format: date-time
+          type: string
+        status:
+          type: string
+      type: object
+    ChildprotectionReportRequest:
+      properties:
+        description:
+          type: string
+        studentId:
+          type: string
+      type: object
+    ChildprotectionUpdateRequest:
+      properties:
+        closureNote:
+          type: string
+        policeReference:
+          type: string
+        policeReportedAt:
+          format: date-time
+          type: string
+        status:
+          type: string
+      type: object
+    ComplianceAttendanceDay:
+      properties:
+        classId:
+          type: string
+        date:
+          type: string
+        status:
+          type: string
+      type: object
     ComplianceConsentRequest:
       properties:
         consentType:
           type: string
         granted:
           type: boolean
+        noticeVersion:
+          type: integer
         studentUserId:
+          type: string
+        verification:
           type: string
       required:
         - studentUserId
         - consentType
       type: object
+    ComplianceParentConsentRequest:
+      properties:
+        consentType:
+          type: string
+        granted:
+          type: boolean
+        noticeVersion:
+          type: integer
+      type: object
+    ComplianceProcessor:
+      properties:
+        location:
+          type: string
+        name:
+          type: string
+        purpose:
+          type: string
+      type: object
     ComplianceStudentDataExport:
       properties:
+        attendance:
+          items:
+            $ref: '#/components/schemas/ComplianceAttendanceDay'
+          type: array
+        consentHistory:
+          items:
+            $ref: '#/components/schemas/ModelConsentHistory'
+          type: array
         consents:
           items:
             $ref: '#/components/schemas/ModelConsentRecord'
@@ -637,6 +767,21 @@ components:
           items:
             $ref: '#/components/schemas/ModelStudentFee'
           type: array
+        marks:
+          items:
+            $ref: '#/components/schemas/ModelMarksheetEntry'
+          type: array
+        processors:
+          items:
+            $ref: '#/components/schemas/ComplianceProcessor'
+          type: array
+        profile:
+          $ref: '#/components/schemas/ModelStudentWithUser'
+        requests:
+          items:
+            $ref: '#/components/schemas/ModelDataRequest'
+          type: array
+        sensitiveProfile: {}
         studentUserId:
           type: string
       type: object
@@ -825,6 +970,15 @@ components:
           items:
             type: integer
           type: array
+      type: object
+    FeesApproveRequest:
+      properties:
+        approvedBy:
+          type: string
+        approvedOn:
+          type: string
+        reference:
+          type: string
       type: object
     FeesAssignStudentFeeRequest:
       properties:
@@ -1122,6 +1276,11 @@ components:
             $ref: '#/components/schemas/RepositoryParentContact'
           type: array
         studentUserId:
+          type: string
+      type: object
+    FeesUnlockRequest:
+      properties:
+        reason:
           type: string
       type: object
     FeesUpdateFeeItemRequest:
@@ -1504,6 +1663,32 @@ components:
         teacherId:
           type: string
       type: object
+    ModelConsentHistory:
+      properties:
+        actorId:
+          type: string
+        actorRole:
+          type: string
+        consentType:
+          type: string
+        granted:
+          type: boolean
+        id:
+          type: string
+        method:
+          type: string
+        noticeVersion:
+          type: integer
+        recordedAt:
+          format: date-time
+          type: string
+        schoolId:
+          type: string
+        studentUserId:
+          type: string
+        verification:
+          type: string
+      type: object
     ModelConsentRecord:
       properties:
         consentType:
@@ -1514,12 +1699,18 @@ components:
           type: string
         id:
           type: string
+        method:
+          type: string
+        noticeVersion:
+          type: integer
         recordedAt:
           format: date-time
           type: string
         schoolId:
           type: string
         studentUserId:
+          type: string
+        verification:
           type: string
       type: object
     ModelCustomRole:
@@ -1542,6 +1733,43 @@ components:
             type: string
           type: array
         schoolId:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    ModelDataRequest:
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        details:
+          type: string
+        dueOn:
+          format: date-time
+          type: string
+        id:
+          type: string
+        overdue:
+          type: boolean
+        requestType:
+          type: string
+        requesterId:
+          type: string
+        requesterRole:
+          type: string
+        resolution:
+          type: string
+        resolvedAt:
+          format: date-time
+          type: string
+        resolvedBy:
+          type: string
+        schoolId:
+          type: string
+        status:
+          type: string
+        subjectUserId:
           type: string
         updatedAt:
           format: date-time
@@ -1620,6 +1848,34 @@ components:
           type: string
         updatedAt:
           format: date-time
+          type: string
+      type: object
+    ModelFeeApproval:
+      properties:
+        academicYearId:
+          type: string
+        approvedBy:
+          type: string
+        approvedOn:
+          format: date-time
+          type: string
+        locked:
+          type: boolean
+        recordedAt:
+          format: date-time
+          type: string
+        recordedBy:
+          type: string
+        reference:
+          type: string
+        schoolId:
+          type: string
+        unlockReason:
+          type: string
+        unlockedAt:
+          format: date-time
+          type: string
+        unlockedBy:
           type: string
       type: object
     ModelFeeConcessionType:
@@ -1933,6 +2189,26 @@ components:
         key:
           type: string
       type: object
+    ModelPrivacyNotice:
+      properties:
+        body:
+          type: string
+        id:
+          type: string
+        language:
+          type: string
+        publishedAt:
+          format: date-time
+          type: string
+        publishedBy:
+          type: string
+        schoolId:
+          type: string
+        title:
+          type: string
+        version:
+          type: integer
+      type: object
     ModelReportCardRemark:
       properties:
         academicYearId:
@@ -1985,10 +2261,20 @@ components:
           type: integer
         board:
           type: string
+        childProtectionOfficerId:
+          type: string
         disabledModules:
           items:
             type: string
           type: array
+        grievanceOfficerEmail:
+          type: string
+        grievanceOfficerName:
+          type: string
+        grievanceOfficerPhone:
+          type: string
+        minorityInstitution:
+          type: boolean
         schoolId:
           type: string
         updatedAt:
@@ -2105,6 +2391,8 @@ components:
           type: string
         dateOfBirth:
           format: date-time
+          type: string
+        dobProof:
           type: string
         email:
           type: string
@@ -2242,6 +2530,11 @@ components:
           format: date-time
           type: string
         phone:
+          type: string
+        policeVerificationRef:
+          type: string
+        policeVerifiedOn:
+          format: date-time
           type: string
         role:
           enum:
@@ -2798,6 +3091,204 @@ components:
         - email
         - phone
       type: object
+    PrivacyCurrentNotice:
+      properties:
+        body:
+          type: string
+        grievanceOfficer:
+          $ref: '#/components/schemas/PrivacyGrievanceContact'
+        id:
+          type: string
+        language:
+          type: string
+        languages:
+          items:
+            type: string
+          type: array
+        publishedAt:
+          format: date-time
+          type: string
+        publishedBy:
+          type: string
+        schoolId:
+          type: string
+        title:
+          type: string
+        version:
+          type: integer
+      type: object
+    PrivacyGrievanceContact:
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+      type: object
+    PrivacyIncidentRequest:
+      properties:
+        dataCategories:
+          type: string
+        description:
+          type: string
+        detectedAt:
+          format: date-time
+          type: string
+        severity:
+          type: string
+        title:
+          type: string
+      type: object
+    PrivacyIncidentView:
+      properties:
+        boardDueBy:
+          format: date-time
+          type: string
+        boardOverdue:
+          type: boolean
+        boardReference:
+          type: string
+        boardReportedAt:
+          format: date-time
+          type: string
+        certInDueBy:
+          format: date-time
+          type: string
+        certInOverdue:
+          type: boolean
+        certInReference:
+          type: string
+        certInReportedAt:
+          format: date-time
+          type: string
+        closedAt:
+          format: date-time
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        dataCategories:
+          type: string
+        description:
+          type: string
+        detectedAt:
+          format: date-time
+          type: string
+        familiesNotifiedAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        schoolId:
+          type: string
+        severity:
+          type: string
+        status:
+          type: string
+        studentsNotified:
+          type: integer
+        title:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    PrivacyNoticeText:
+      properties:
+        body:
+          type: string
+        language:
+          type: string
+        title:
+          type: string
+      type: object
+    PrivacyNoticeVersion:
+      properties:
+        publishedAt:
+          format: date-time
+          type: string
+        texts:
+          items:
+            $ref: '#/components/schemas/ModelPrivacyNotice'
+          type: array
+        version:
+          type: integer
+      type: object
+    PrivacyNotifyFamiliesRequest:
+      properties:
+        allStudents:
+          type: boolean
+        classIds:
+          items:
+            type: string
+          type: array
+        message:
+          type: string
+        studentIds:
+          items:
+            type: string
+          type: array
+      type: object
+    PrivacyNotifyResult:
+      properties:
+        alreadyNotified:
+          type: integer
+        emailsQueued:
+          type: integer
+        students:
+          type: integer
+        withoutContact:
+          items:
+            type: string
+          type: array
+      type: object
+    PrivacyPublishNoticeRequest:
+      properties:
+        texts:
+          items:
+            $ref: '#/components/schemas/PrivacyNoticeText'
+          type: array
+      type: object
+    PrivacySubmitRequest:
+      properties:
+        details:
+          type: string
+        requestType:
+          type: string
+        subjectUserId:
+          type: string
+      type: object
+    PrivacyUpdateIncidentRequest:
+      properties:
+        boardReference:
+          type: string
+        boardReportedAt:
+          format: date-time
+          type: string
+        certInReference:
+          type: string
+        certInReportedAt:
+          format: date-time
+          type: string
+        dataCategories:
+          type: string
+        description:
+          type: string
+        severity:
+          type: string
+        status:
+          type: string
+      type: object
+    PrivacyUpdateRequestStatus:
+      properties:
+        resolution:
+          type: string
+        status:
+          type: string
+      type: object
     PublishActivityResult:
       properties:
         activity:
@@ -2806,6 +3297,13 @@ components:
           items:
             $ref: '#/components/schemas/OperationsAnnouncementResult'
           type: array
+      type: object
+    RecordsPoliceVerificationRequest:
+      properties:
+        reference:
+          type: string
+        verifiedOn:
+          type: string
       type: object
     RepositoryClassRef:
       properties:
@@ -2929,6 +3427,36 @@ components:
         students:
           type: integer
       type: object
+    RepositoryRegisterEntry:
+      properties:
+        admissionNumber:
+          type: string
+        admittedOn:
+          format: date-time
+          type: string
+        classId:
+          type: string
+        dateOfBirth:
+          format: date-time
+          type: string
+        dobProof:
+          type: string
+        firstName:
+          type: string
+        gender:
+          type: string
+        lastName:
+          type: string
+        leavingReason:
+          type: string
+        leftOn:
+          format: date-time
+          type: string
+        tcNumber:
+          type: string
+        userId:
+          type: string
+      type: object
     RepositoryRegistrationRow:
       properties:
         activityId:
@@ -2992,6 +3520,29 @@ components:
         section:
           type: string
         studentUserId:
+          type: string
+      type: object
+    RepositoryStaffVerification:
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        policeVerificationRef:
+          type: string
+        policeVerifiedOn:
+          format: date-time
+          type: string
+        role:
+          enum:
+            - ADMIN
+            - PRINCIPAL
+            - TEACHER
+            - STUDENT
+            - PARENT
+            - ACCOUNTANT
+          type: string
+        userId:
           type: string
       type: object
     RepositoryStandardDivision:
@@ -3113,6 +3664,8 @@ components:
       properties:
         aadhaar:
           type: string
+        accommodations:
+          type: string
         allergies:
           type: string
         category:
@@ -3137,6 +3690,8 @@ components:
       properties:
         aadhaar:
           type: string
+        accommodations:
+          type: string
         allergies:
           type: string
         category:
@@ -3158,10 +3713,20 @@ components:
           type: integer
         board:
           type: string
+        childProtectionOfficerId:
+          type: string
         disabledModules:
           items:
             type: string
           type: array
+        grievanceOfficerEmail:
+          type: string
+        grievanceOfficerName:
+          type: string
+        grievanceOfficerPhone:
+          type: string
+        minorityInstitution:
+          type: boolean
       type: object
     StaffAssignRequest:
       properties:
@@ -3225,6 +3790,8 @@ components:
           type: string
         dateOfBirth:
           type: string
+        dobProof:
+          type: string
         email:
           type: string
         firstName:
@@ -3257,6 +3824,8 @@ components:
         classId:
           type: string
         dateOfBirth:
+          type: string
+        dobProof:
           type: string
         firstName:
           type: string
@@ -5824,6 +6393,74 @@ paths:
         - STAFF
         - STUDENT
         - TEACHER
+  /v1/schools/{school_id}/admission-register:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Every student ever admitted, leavers included, with date of birth and the proof seen, leaving date and TC number. The register is kept for good. Audited as a read of dates of birth.
+      operationId: getSchoolsSchoolIdAdmissionRegister
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Admitted on or after (YYYY-MM-DD)
+          in: query
+          name: from
+          schema:
+            type: string
+        - description: Admitted on or before (YYYY-MM-DD)
+          in: query
+          name: to
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RepositoryRegisterEntry'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Admission and withdrawal register
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/alerts:
     get:
       description: |-
@@ -6488,6 +7125,320 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/audit-logs/verify:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Every finished UTC day is sealed with a SHA-256 hash chained to the day before. This recomputes each sealed day and the chain; `problems` names any day whose rows were changed, added or deleted.
+      operationId: getSchoolsSchoolIdAuditLogsVerify
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerifyResult'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Check the audit log has not been changed
+      tags:
+        - Reports
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/child-protection-concerns:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        ADMIN, PRINCIPAL and the designated child-protection officer (settings) only. Each read is audited.
+      operationId: getSchoolsSchoolIdChildProtectionConcerns
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: OPEN, REPORTED or CLOSED
+          in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ChildprotectionConcern'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Child-protection concerns
+      tags:
+        - Child protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+    post:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, STAFF, TEACHER.
+
+        Any member of staff (POCSO Act s.19-21: failing to report is an offence). The text is encrypted; the reporter gets a receipt, not the text back. The police must be told within 24 hours.
+      operationId: postSchoolsSchoolIdChildProtectionConcerns
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChildprotectionReportRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChildprotectionReceipt'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Raise a child-protection concern
+      tags:
+        - Child protection
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+        - STAFF
+        - TEACHER
+  /v1/schools/{school_id}/child-protection-concerns/{concern_id}:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        ADMIN, PRINCIPAL and the designated officer only. Audited.
+      operationId: getSchoolsSchoolIdChildProtectionConcernsConcernId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: concern_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChildprotectionConcern'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: One concern
+      tags:
+        - Child protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/child-protection-concerns/{concern_id}/status:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        REPORTED needs `policeReportedAt` and `policeReference`; CLOSED needs a `closureNote`. A closed concern cannot change (409).
+      operationId: postSchoolsSchoolIdChildProtectionConcernsConcernIdStatus
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: concern_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChildprotectionUpdateRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChildprotectionConcern'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record the police report or close a concern
+      tags:
+        - Child protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
   /v1/schools/{school_id}/classes:
     get:
       description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, TEACHER.'
@@ -7899,6 +8850,279 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+  /v1/schools/{school_id}/data-requests:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Oldest due date first; `overdue` marks requests past their 90 days.
+      operationId: getSchoolsSchoolIdDataRequests
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: OPEN, IN_PROGRESS, RESOLVED or REJECTED
+          in: query
+          name: status
+          schema:
+            type: string
+        - description: true for open and in-progress requests only
+          in: query
+          name: open
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelDataRequest'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: The office's queue of requests
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        Types: GRIEVANCE, ACCESS, CORRECTION, ERASURE, NOMINATION. A parent may name their child as `subjectUserId`; anyone else files about their own data. The school must answer within 90 days (`dueOn`).
+      operationId: postSchoolsSchoolIdDataRequests
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivacySubmitRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDataRequest'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: File a grievance or a data-rights request
+      tags:
+        - Data protection
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/data-requests/{request_id}:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        The office, or the person who filed it (404 for anyone else).
+      operationId: getSchoolsSchoolIdDataRequestsRequestId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: request_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDataRequest'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: One request
+      tags:
+        - Data protection
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/data-requests/{request_id}/status:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        IN_PROGRESS, or RESOLVED / REJECTED with a `resolution` (10+ characters). A closed request cannot change (409).
+      operationId: postSchoolsSchoolIdDataRequestsRequestIdStatus
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: request_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivacyUpdateRequestStatus'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDataRequest'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Work on or answer a request
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/departures:
     get:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -9396,6 +10620,200 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/fees/approvals/{year_id}:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.
+
+        404 if the year's fees have not been approved.
+      operationId: getSchoolsSchoolIdFeesApprovalsYearId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: year_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeeApproval'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Fee approval of an academic year
+      tags:
+        - Fees
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        After the School Level Fee Regulation Committee (or the Directorate) approves the fees. From then on fee items, plans and the policy of the year cannot change (409); billing from the approved plans goes on.
+      operationId: postSchoolsSchoolIdFeesApprovalsYearId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: year_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesApproveRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeeApproval'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record the fee approval and lock the year
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/fees/approvals/{year_id}/unlock:
+    post:
+      description: |-
+        **Roles:** ADMIN.
+
+        Only for a revision the committee approved; the reason is kept and audited.
+      operationId: postSchoolsSchoolIdFeesApprovalsYearIdUnlock
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: year_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeesUnlockRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelFeeApproval'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Unlock an approved year (platform admin)
+      tags:
+        - Fees
+      x-roles:
+        - ADMIN
   /v1/schools/{school_id}/fees/late-fees/apply:
     post:
       description: |-
@@ -10671,6 +12089,60 @@ paths:
       x-roles:
         - ADMIN
         - TEACHER
+  /v1/schools/{school_id}/me/data-requests:
+    get:
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.'
+      operationId: getSchoolsSchoolIdMeDataRequests
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelDataRequest'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: My requests
+      tags:
+        - Data protection
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
   /v1/schools/{school_id}/me/leave-requests:
     get:
       description: |-
@@ -11429,6 +12901,66 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/police-verifications/missing:
+    get:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdPoliceVerificationsMissing
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Also list verifications older than this many years
+          in: query
+          name: olderThanYears
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RepositoryStaffVerification'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Staff without police verification
+      tags:
+        - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/principals:
     post:
       description: '**Roles:** ADMIN.'
@@ -11493,6 +13025,188 @@ paths:
         - People
       x-roles:
         - ADMIN
+  /v1/schools/{school_id}/privacy-notice:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        For everyone signed in, with the grievance officer's contact and the languages available. 404 until one is published.
+      operationId: getSchoolsSchoolIdPrivacyNotice
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: ISO 639 code, e.g. hi; English when the notice has no text in it
+          in: query
+          name: language
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivacyCurrentNotice'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: The current privacy notice
+      tags:
+        - Data protection
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/privacy-notices:
+    get:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdPrivacyNotices
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/PrivacyNoticeVersion'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Every version of the privacy notice
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        English is required; add any of the 22 languages of the Eighth Schedule (ISO 639 codes). 409 until the grievance officer's name and email are set in settings.
+      operationId: postSchoolsSchoolIdPrivacyNotices
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivacyPublishNoticeRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivacyNoticeVersion'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Publish a new version of the privacy notice
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/promotions:
     get:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -11781,6 +13495,313 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
       summary: Set the data retention policy
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/security-incidents:
+    get:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdSecurityIncidents
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/PrivacyIncidentView'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Security incidents
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Starts the clocks: CERT-In within 6 hours of detection, the Data Protection Board within 72 hours. `certInOverdue` and `boardOverdue` show when they are missed.
+      operationId: postSchoolsSchoolIdSecurityIncidents
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivacyIncidentRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivacyIncidentView'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record a security incident or data breach
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/security-incidents/{incident_id}:
+    get:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdSecurityIncidentsIncidentId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: incident_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivacyIncidentView'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: One security incident
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Record the CERT-In and Board reports and move the status (OPEN, CONTAINED, CLOSED). Closing needs both reports (409 otherwise); a closed incident cannot change.
+      operationId: putSchoolsSchoolIdSecurityIncidentsIncidentId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: incident_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivacyUpdateIncidentRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivacyIncidentView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Update a security incident
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/security-incidents/{incident_id}/notify-families:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Choose students by id, by class, or all. Each parent with an email gets one message; a student already told is skipped, so a retry is safe. `withoutContact` lists students no parent email reaches.
+      operationId: postSchoolsSchoolIdSecurityIncidentsIncidentIdNotifyFamilies
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: incident_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivacyNotifyFamiliesRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivacyNotifyResult'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Tell affected families by email
       tags:
         - Data protection
       x-roles:
@@ -13293,6 +15314,137 @@ paths:
         - PRINCIPAL
         - STUDENT
         - TEACHER
+  /v1/schools/{school_id}/students/{student_id}/consents/history:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL.
+
+        Who, when, how (OFFICE or PARENT_ONLINE), how the parent was verified, and against which notice version. Newest first.
+      operationId: getSchoolsSchoolIdStudentsStudentIdConsentsHistory
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelConsentHistory'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Every consent given or withdrawn
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+  /v1/schools/{school_id}/students/{student_id}/consents/parent:
+    post:
+      description: |-
+        **Roles:** ADMIN, PARENT.
+
+        A linked parent gives or withdraws consent in the app after reading the privacy notice; `noticeVersion` must be the newest version (409 otherwise). Withdrawing is as easy as giving. Every change is kept in the history.
+      operationId: postSchoolsSchoolIdStudentsStudentIdConsentsParent
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComplianceParentConsentRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelConsentRecord'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Give or withdraw consent (parent)
+      tags:
+        - Data protection
+      x-roles:
+        - ADMIN
+        - PARENT
   /v1/schools/{school_id}/students/{student_id}/exit:
     delete:
       description: |-
@@ -13418,7 +15570,10 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/students/{student_id}/export:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL.
+
+        The right of access (DPDP Act s.11): profile, attendance, marks (a parent: published only), fees, consents with their history, data requests, the sensitive profile (Aadhaar masked) and who processes the data. The office, or a parent of the student.
       operationId: getSchoolsSchoolIdStudentsStudentIdExport
       parameters:
         - in: path
@@ -13467,6 +15622,7 @@ paths:
         - Data protection
       x-roles:
         - ADMIN
+        - PARENT
         - PRINCIPAL
   /v1/schools/{school_id}/students/{student_id}/fees:
     get:
@@ -15693,6 +17849,69 @@ paths:
       summary: Reset a user's 2FA (lost phone)
       tags:
         - Users
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/users/{user_id}/police-verification:
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        For principals, teachers, accountants and STAFF. An empty `verifiedOn` clears it.
+      operationId: putSchoolsSchoolIdUsersUserIdPoliceVerification
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: user_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordsPoliceVerificationRequest'
+        required: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record a staff member's police verification
+      tags:
+        - People
       x-roles:
         - ADMIN
         - PRINCIPAL

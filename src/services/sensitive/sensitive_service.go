@@ -33,6 +33,7 @@ const (
 	MaxAllergies           = 500
 	MaxEmergencyConditions = 1000
 	MaxMedicalNotes        = 2000
+	MaxAccommodations      = 1000
 )
 
 // Field contexts: each ciphertext is bound to "<field>:<student id>".
@@ -42,6 +43,9 @@ const (
 	ctxAllergies = "allergies"
 	ctxEmergency = "emergency"
 	ctxNotes     = "medical-notes"
+	// ctxAccommodations: disability accommodations (RPwD Act 2016 s.16),
+	// e.g. extra time in exams, a scribe, a seat near the board.
+	ctxAccommodations = "accommodations"
 )
 
 // Service encrypts, validates and stores sensitive student details.
@@ -77,6 +81,7 @@ type Profile struct {
 	Allergies           string
 	EmergencyConditions string
 	MedicalNotes        string
+	Accommodations      string
 	UpdatedBy           string
 	UpdatedAt           *time.Time
 }
@@ -132,6 +137,7 @@ func (s *Service) decrypt(studentID string, row *model.StudentSensitiveProfile) 
 		{row.AllergiesEnc, ctxAllergies, &p.Allergies},
 		{row.EmergencyConditionsEnc, ctxEmergency, &p.EmergencyConditions},
 		{row.MedicalNotesEnc, ctxNotes, &p.MedicalNotes},
+		{row.AccommodationsEnc, ctxAccommodations, &p.Accommodations},
 	} {
 		if f.enc == nil {
 			continue
@@ -174,6 +180,7 @@ type Update struct {
 	Allergies           *string `json:"allergies,omitempty"`
 	EmergencyConditions *string `json:"emergencyConditions,omitempty"`
 	MedicalNotes        *string `json:"medicalNotes,omitempty"`
+	Accommodations      *string `json:"accommodations,omitempty"`
 }
 
 // OfficeFields reports whether the update touches Aadhaar or category,
@@ -184,7 +191,7 @@ func (u Update) OfficeFields() bool {
 
 // Empty reports whether the update changes nothing.
 func (u Update) Empty() bool {
-	return !u.OfficeFields() && u.Allergies == nil && u.EmergencyConditions == nil && u.MedicalNotes == nil
+	return !u.OfficeFields() && u.Allergies == nil && u.EmergencyConditions == nil && u.MedicalNotes == nil && u.Accommodations == nil
 }
 
 // Save validates, encrypts and stores the update, and returns the new
@@ -209,6 +216,7 @@ func (s *Service) Save(ctx context.Context, schoolID, studentID, actorID string,
 		{u.Allergies, MaxAllergies, "allergies"},
 		{u.EmergencyConditions, MaxEmergencyConditions, "emergencyConditions"},
 		{u.MedicalNotes, MaxMedicalNotes, "medicalNotes"},
+		{u.Accommodations, MaxAccommodations, "accommodations"},
 	}
 	for _, t := range texts {
 		if t.v == nil {
@@ -247,6 +255,7 @@ func (s *Service) Save(ctx context.Context, schoolID, studentID, actorID string,
 			{u.Allergies, ctxAllergies, &p.AllergiesEnc},
 			{u.EmergencyConditions, ctxEmergency, &p.EmergencyConditionsEnc},
 			{u.MedicalNotes, ctxNotes, &p.MedicalNotesEnc},
+			{u.Accommodations, ctxAccommodations, &p.AccommodationsEnc},
 		} {
 			if f.v == nil {
 				continue

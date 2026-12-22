@@ -35,9 +35,12 @@ type CreateRequest struct {
 	ClassID         *string `json:"classId,omitempty"`
 	ParentID        *string `json:"parentId,omitempty"`
 	DateOfBirth     *string `json:"dateOfBirth,omitempty"` // RFC3339 date, e.g. "2012-05-01"
-	Gender          string  `json:"gender,omitempty"`
-	Address         string  `json:"address,omitempty"`
-	BloodGroup      string  `json:"bloodGroup,omitempty"`
+	// DOBProof: the document that proved the date of birth (optional; RTE
+	// s.14 forbids refusing admission for want of one).
+	DOBProof   string `json:"dobProof,omitempty"`
+	Gender     string `json:"gender,omitempty"`
+	Address    string `json:"address,omitempty"`
+	BloodGroup string `json:"bloodGroup,omitempty"`
 }
 
 // UpdateRequest is the payload for PUT /students/{id} - partial update of
@@ -51,6 +54,7 @@ type UpdateRequest struct {
 	BloodGroup *string `json:"bloodGroup,omitempty"`
 	// DateOfBirth corrects the date of birth (YYYY-MM-DD); "" clears it.
 	DateOfBirth *string `json:"dateOfBirth,omitempty"`
+	DOBProof    *string `json:"dobProof,omitempty"`
 	FirstName   *string `json:"firstName,omitempty"`
 	LastName    *string `json:"lastName,omitempty"`
 	Phone       *string `json:"phone,omitempty"`
@@ -86,6 +90,10 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 	}
 
 	dob, err := parseDateOfBirth(req.DateOfBirth)
+	if err != nil {
+		return nil, err
+	}
+	proof, err := parseDOBProof(req.DOBProof)
 	if err != nil {
 		return nil, err
 	}
@@ -140,6 +148,7 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 		ClassID:         req.ClassID,
 		ParentID:        req.ParentID,
 		DateOfBirth:     dob,
+		DOBProof:        proof,
 		Gender:          req.Gender,
 		Address:         req.Address,
 		BloodGroup:      req.BloodGroup,
@@ -225,6 +234,13 @@ func (s *Service) Update(ctx context.Context, userID string, req UpdateRequest) 
 		}
 		studentRow.DateOfBirth = dob
 	}
+	if req.DOBProof != nil {
+		proof, err := parseDOBProof(*req.DOBProof)
+		if err != nil {
+			return nil, err
+		}
+		studentRow.DOBProof = proof
+	}
 	if err := s.studentRepo.Update(ctx, &studentRow); err != nil {
 		return nil, fmt.Errorf("student.Update: %w", err)
 	}
@@ -306,4 +322,18 @@ func parseDateOfBirth(v *string) (*time.Time, error) {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be a past date")
 	}
 	return &parsed, nil
+}
+
+// parseDOBProof accepts "" or one of model.DOBProofs (any case).
+func parseDOBProof(v string) (string, error) {
+	v = strings.ToUpper(strings.TrimSpace(v))
+	if v == "" {
+		return "", nil
+	}
+	for _, p := range model.DOBProofs {
+		if p == v {
+			return v, nil
+		}
+	}
+	return "", apperrors.WithMessage(apperrors.ErrInvalidPayload, "dobProof must be one of "+strings.Join(model.DOBProofs, ", "))
 }
