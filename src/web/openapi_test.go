@@ -37,6 +37,7 @@ import (
 	"vidhya-service/src/services/auth"
 	"vidhya-service/src/services/calendar"
 	"vidhya-service/src/services/childprotection"
+	"vidhya-service/src/services/complaint"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/fees"
@@ -534,6 +535,19 @@ var apiDocs = map[string]apiOp{
 		Desc: "ADMIN, PRINCIPAL and the designated officer only. Audited."},
 	"POST /v1/schools/{school_id}/child-protection-concerns/{concern_id}/status": {Tag: "Child protection", Summary: "Record the police report or close a concern", Req: childprotection.UpdateRequest{}, Resp: childprotection.Concern{},
 		Desc: "REPORTED needs `policeReportedAt` and `policeReference`; CLOSED needs a `closureNote`. A closed concern cannot change (409)."},
+	"POST /v1/schools/{school_id}/complaints": {Tag: "Complaint box", Summary: "File a complaint (abuse or bullying)", Req: complaint.FileRequest{}, Resp: complaint.Receipt{}, Status: 201,
+		Desc: "A STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING or OTHER. `aboutPrincipal` hides it from the principal: only trustees see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`."},
+	"GET /v1/schools/{school_id}/me/complaints": {Tag: "Complaint box", Summary: "Complaints I filed", Resp: []complaint.Complaint{},
+		Desc: "The caller's own complaints with their status and the outcome note."},
+	"GET /v1/schools/{school_id}/complaints": {Tag: "Complaint box", Summary: "The complaint box", Resp: []complaint.Complaint{},
+		Query: []string{"status:OPEN, IN_PROGRESS or RESOLVED"},
+		Desc:  "PRINCIPAL (complaints about the principal are left out) and trustees: STAFF with `complaints.handle` for all divisions (everything). Teachers, accountants and the platform admin cannot. Each read is audited. `mandatoryReport` marks sexual abuse, which must go to the police without delay (POCSO s.19)."},
+	"GET /v1/schools/{school_id}/complaints/summary": {Tag: "Complaint box", Summary: "The complaint box in numbers", Resp: repository.ComplaintCounts{},
+		Desc: "Total, pending (open + in progress), resolved, new in the last 24 hours, by category, and when the oldest pending complaint was filed. The same numbers go to the principal and trustees every day at 08:00 IST."},
+	"GET /v1/schools/{school_id}/complaints/{complaint_id}": {Tag: "Complaint box", Summary: "One complaint", Resp: complaint.Complaint{},
+		Desc: "Its filer, the principal (not if it is about the principal) or a trustee. Anyone else gets 404, so its existence does not leak. Audited."},
+	"POST /v1/schools/{school_id}/complaints/{complaint_id}/status": {Tag: "Complaint box", Summary: "Take up or resolve a complaint", Req: complaint.UpdateRequest{}, Resp: complaint.Complaint{},
+		Desc: "IN_PROGRESS (optional `note`) or RESOLVED (a `note` of 10 to 2000 characters, shown to the filer). Resolved is final (409). The filer is told there is an update, without the text in the email."},
 	"PUT /v1/schools/{school_id}/users/{user_id}/police-verification": {Tag: "People", Summary: "Record a staff member's police verification", Req: records.PoliceVerificationRequest{},
 		Desc: "For principals, teachers, accountants and STAFF. An empty `verifiedOn` clears it."},
 	"GET /v1/schools/{school_id}/police-verifications/missing": {Tag: "People", Summary: "Staff without police verification", Resp: []repository.StaffVerification{},

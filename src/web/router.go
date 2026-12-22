@@ -68,6 +68,15 @@ var concernReporters = withStaff(staffTeachersAndAccountant)
 // adminOnly is the platform administrator role.
 var adminOnly = []model.Role{model.RoleAdmin}
 
+// complaintFilers file in the complaint box and follow what they filed.
+var complaintFilers = []model.Role{model.RoleStudent, model.RoleParent}
+
+// principalOnly: the complaint box is not the platform admin's to read.
+var principalOnly = []model.Role{model.RolePrincipal}
+
+// complaintReaders open one complaint: the principal, or its filer.
+var complaintReaders = []model.Role{model.RolePrincipal, model.RoleStudent, model.RoleParent}
+
 // withStaff adds STAFF (custom-role holders) to a role list. STAFF reaches
 // such a route only through the custom-role checks in StaffGrants.
 func withStaff(roles []model.Role) []model.Role {
@@ -487,6 +496,16 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/child-protection-concerns", handleListConcerns(a), http.MethodGet, staffAndTeachers...)
 	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}", handleGetConcern(a), http.MethodGet, staffAndTeachers...)
 	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}/status", handleUpdateConcern(a), http.MethodPost, staffAndTeachers...)
+
+	// Complaint box: a student or a parent files; only the filer, the
+	// principal and trustees (STAFF with complaints.handle) read. Teachers,
+	// accountants and the platform admin are left out on purpose.
+	route("/v1/schools/{school_id}/complaints", handleFileComplaint(a), http.MethodPost, complaintFilers...)
+	route("/v1/schools/{school_id}/me/complaints", handleMyComplaints(a), http.MethodGet, complaintFilers...)
+	permRoute("/v1/schools/{school_id}/complaints", handleListComplaints(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)
+	permRoute("/v1/schools/{school_id}/complaints/summary", handleComplaintSummary(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)
+	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}", handleGetComplaint(a), http.MethodGet, model.PermComplaintsHandle, complaintReaders...)
+	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/status", handleUpdateComplaint(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
 
 	// ---------------------------------------------------------- analytics ---
 	// Trustees and management-committee members get a custom role with

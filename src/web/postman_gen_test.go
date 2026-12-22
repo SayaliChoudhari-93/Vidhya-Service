@@ -65,7 +65,7 @@ var folderOrder = []string{
 	"Auth", "Two-factor sign-in", "Schools", "Onboarding", "Users", "Calendar", "Classes and subjects", "People", "Students",
 	"Timetable and homework", "Attendance", "Exams and marks", "Fees", "Announcements", "Leave",
 	"Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Settings",
-	"Me", "Reports", "Data protection", "Child protection", "System",
+	"Me", "Reports", "Data protection", "Child protection", "Complaint box", "System",
 }
 
 // pmAlias maps a request field to the path variable holding its value.
@@ -298,6 +298,9 @@ var pmTokens = map[string]string{
 	"GET /v1/schools/{school_id}/me/meetings":                   "parentToken",
 	sp + "/data-requests":                                       "parentToken",
 	sp + "/students/{student_id}/consents/parent":               "parentToken",
+	sp + "/complaints":                                          "parentToken",
+	"GET /v1/schools/{school_id}/me/complaints":                 "parentToken",
+	"GET /v1/schools/{school_id}/complaints/{complaint_id}":     "parentToken",
 }
 
 // pmProvides: requests the setup folder must include, standing for a
@@ -342,8 +345,11 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/security-incidents/{incident_id}/notify-families":       {"allStudents": true, "studentIds": nil, "classIds": nil},
 	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}": {"severity": "LOW", "status": "CONTAINED", "detectedAt": "{{now}}", "certInReportedAt": nil, "boardReportedAt": nil, "familiesNotifiedAt": nil, "containedAt": nil, "resolvedAt": nil},
 	sp + "/child-protection-concerns/{concern_id}/status":          {"status": "CLOSED"},
-	sp + "/exams/standard":                                         {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_month}}", "gradeLevel": 6},
-	sp + "/promotions/bulk":                                        {"holdBack": nil},
+	sp + "/complaints": {"category": model.ComplaintBullying, "aboutPrincipal": false,
+		"description": "Older boys take my son's lunch every day near the bus stop and push him."},
+	sp + "/complaints/{complaint_id}/status": {"status": model.ComplaintInProgress, "note": "We are speaking to the class teacher and the bus staff."},
+	sp + "/exams/standard":                   {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_month}}", "gradeLevel": 6},
+	sp + "/promotions/bulk":                  {"holdBack": nil},
 	// The run moves the sample student Class 6-A -> 6-B (moves), back to
 	// 6-A (promotion), then promotes all of 6-A to 6-B (bulk).
 	sp + "/promotions":     {"fromClassId": "{{class2_id}}", "toClassId": "{{class_id}}"},
@@ -394,6 +400,11 @@ var pmExpect = map[string][]int{
 	"PUT /v1/schools/{school_id}/meetings/{meeting_id}/outcome":    {200, 409},
 	"PUT /v1/schools/{school_id}/activities/{activity_id}/results": {200, 409},
 	sp + "/activities/{activity_id}/complete":                      {200, 409},
+	// The run signs in as the platform admin, who may not read the
+	// complaint box: send these with the principal's token to see 200.
+	"GET /v1/schools/{school_id}/complaints":         {200, 403},
+	"GET /v1/schools/{school_id}/complaints/summary": {200, 403},
+	sp + "/complaints/{complaint_id}/status":         {200, 403},
 	// The sample fee was paid in full in the setup folder.
 	sp + "/student-fees/{student_fee_id}/waive": {200, 409},
 	// Deleting refuses while the sample data still uses the record

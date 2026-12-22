@@ -136,3 +136,16 @@ func AbsenceEmail(schoolName, firstName, title, body string) Message {
 		Body:    greeting + ",\n\n" + body + signature,
 	}
 }
+
+// ComplaintEmail is a complaint-box notice: it never carries the account
+// or the child's name, only that there is something to read in the app.
+func ComplaintEmail(schoolName, firstName, title, body string) Message {
+	greeting := "Dear " + firstName
+	if firstName == "" {
+		greeting = "Hello"
+	}
+	return Message{
+		Subject: fmt.Sprintf("[%s] %s", schoolName, title),
+		Body:    greeting + ",\n\n" + body + signature,
+	}
+}

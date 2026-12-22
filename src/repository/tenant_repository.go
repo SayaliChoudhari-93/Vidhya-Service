@@ -33,6 +33,8 @@ const (
 	// that it is of the school; services/meeting then refuses another
 	// person's notification (404).
 	ResNotification Resource = "notification"
+	// ResComplaint is a complaint-box entry.
+	ResComplaint Resource = "complaint"
 )
 
 // TenantRepository answers "does record X belong to school S?" - the check
@@ -85,6 +87,8 @@ func (r *TenantRepository) BelongsToSchool(ctx context.Context, res Resource, id
 		err = q.Model(&model.Activity{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResMeeting:
 		err = q.Model(&model.Meeting{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResComplaint:
+		err = q.Model(&model.Complaint{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResNotification:
 		err = q.Model(&model.UserNotification{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	default:

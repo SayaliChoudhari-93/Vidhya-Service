@@ -1403,6 +1403,57 @@
               "script": {
                 "exec": [
                   "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('complaint_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "File a complaint (abuse or bullying)",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{parentToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aboutPrincipal\": false,\n  \"category\": \"BULLYING\",\n  \"description\": \"Older boys take my son's lunch every day near the bus stop and push him.\",\n  \"studentId\": \"{{student_id}}\"\n}"
+            },
+            "description": "**Roles:** PARENT, STUDENT.\n\nA STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING or OTHER. `aboutPrincipal` hides it from the principal: only trustees see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "complaints"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
                   "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('request_id', v); } catch (e) {} }"
                 ],
                 "type": "text/javascript"
@@ -9070,6 +9121,229 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Take up or resolve a complaint",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"We are speaking to the class teacher and the bus staff.\",\n  \"status\": \"IN_PROGRESS\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, STAFF.\n\nIN_PROGRESS (optional `note`) or RESOLVED (a `note` of 10 to 2000 characters, shown to the filer). Resolved is final (409). The filer is told there is an update, without the text in the email.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "complaints",
+                "{{complaint_id}}",
+                "status"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints/{{complaint_id}}/status"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "The complaint box",
+          "request": {
+            "description": "**Roles:** PRINCIPAL, STAFF.\n\nPRINCIPAL (complaints about the principal are left out) and trustees: STAFF with `complaints.handle` for all divisions (everything). Teachers, accountants and the platform admin cannot. Each read is audited. `mandatoryReport` marks sexual abuse, which must go to the police without delay (POCSO s.19).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "complaints"
+              ],
+              "query": [
+                {
+                  "description": "OPEN, IN_PROGRESS or RESOLVED",
+                  "disabled": true,
+                  "key": "status",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "The complaint box in numbers",
+          "request": {
+            "description": "**Roles:** PRINCIPAL, STAFF.\n\nTotal, pending (open + in progress), resolved, new in the last 24 hours, by category, and when the oldest pending complaint was filed. The same numbers go to the principal and trustees every day at 08:00 IST.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "complaints",
+                "summary"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints/summary"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "One complaint",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{parentToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "description": "**Roles:** PARENT, PRINCIPAL, STAFF, STUDENT.\n\nIts filer, the principal (not if it is about the principal) or a trustee. Anyone else gets 404, so its existence does not leak. Audited.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "complaints",
+                "{{complaint_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints/{{complaint_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Complaints I filed",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{parentToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "description": "**Roles:** PARENT, STUDENT.\n\nThe caller's own complaints with their status and the outcome note.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "me",
+                "complaints"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/me/complaints"
+            }
+          }
+        }
+      ],
+      "name": "26 - Complaint box"
+    },
+    {
+      "description": "",
+      "item": [
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
@@ -9276,7 +9550,7 @@
           }
         }
       ],
-      "name": "26 - System"
+      "name": "27 - System"
     },
     {
       "description": "Worst cases. Each request passes only when the API refuses it (401, 403 or 400).",
@@ -9689,7 +9963,7 @@
           }
         }
       ],
-      "name": "27 - Negative checks (must be refused)"
+      "name": "28 - Negative checks (must be refused)"
     },
     {
       "description": "Deletes, exits, deactivation and sign-out. They run last so they do not break the requests before them.",
@@ -11090,7 +11364,7 @@
           }
         }
       ],
-      "name": "28 - Last: sign out, switch off and delete"
+      "name": "29 - Last: sign out, switch off and delete"
     }
   ],
   "variable": [
@@ -11176,6 +11450,11 @@
     },
     {
       "key": "class_subject_id",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "complaint_id",
       "type": "string",
       "value": ""
     },

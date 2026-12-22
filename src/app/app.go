@@ -25,6 +25,7 @@ import (
 	"vidhya-service/src/services/auth"
 	"vidhya-service/src/services/calendar"
 	"vidhya-service/src/services/childprotection"
+	"vidhya-service/src/services/complaint"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/fees"
@@ -94,6 +95,9 @@ type App struct {
 	MeetingService *meeting.Service
 	// ChildProtectionService: POCSO concerns, encrypted, officers only.
 	ChildProtectionService *childprotection.Service
+	// ComplaintService: the complaint box (abuse reported by students and
+	// parents), read only by the filer, the principal and trustees.
+	ComplaintService *complaint.Service
 	// RecordsService: staff police verification, admission register.
 	RecordsService *records.Service
 
@@ -233,6 +237,11 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.MeetingService = meeting.NewService(meetingRepo, parentRepo, a.NotifyOutbox)
 	// Parents hear the same day when their child is marked absent.
 	a.AttendanceService.EnableFamilyAlerts(parentRepo, meetingRepo, a.NotifyOutbox)
+	a.ComplaintService, err = complaint.NewService(repository.NewComplaintRepository(gormDB), cfg.Security.PIIEncryptionKey,
+		a.StaffService, meetingRepo, a.NotifyOutbox)
+	if err != nil {
+		return nil, fmt.Errorf("app.New: %w", err)
+	}
 	a.MailDispatcher = notify.NewDispatcher(gormDB, notify.NewSender(cfg.Mail), cfg.Mail.DispatchInterval, cfg.Mail.MaxAttempts)
 	logger.Log.Info("", "Email: driver=%s sending domain=%s; two-factor sign-in mandatory for %v",
 		cfg.Mail.Driver, cfg.Mail.FromDomain(), cfg.Security.MFARequiredRoles)
@@ -247,6 +256,8 @@ func (a *App) StartBackground(ctx context.Context) {
 	logger.Log.Info("", "Mail dispatcher started (driver=%s)", a.Config.Mail.Driver)
 	go a.RetentionService.RunDaily(ctx)
 	go a.AuditRecorder.RunDaily(ctx)
+	go a.ComplaintService.RunDaily(ctx)
+	logger.Log.Info("", "Complaint box daily summary started (08:00 IST to principals and trustees)")
 	logger.Log.Info("", "Audit seal job started (each day's audit rows hashed and chained)")
 	logger.Log.Info("", "Retention job started (personal data erased 1 year after leaving)")
 }
