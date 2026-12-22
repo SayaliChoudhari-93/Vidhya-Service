@@ -123,3 +123,16 @@ func MeetingEmail(schoolName, firstName, title, body string) Message {
 		Body:    greeting + ",\n\n" + body + signature,
 	}
 }
+
+// AbsenceEmail tells a parent about their child's attendance for a day
+// (absent, or a correction of an earlier "absent").
+func AbsenceEmail(schoolName, firstName, title, body string) Message {
+	greeting := "Dear parent"
+	if firstName != "" {
+		greeting = "Dear " + firstName
+	}
+	return Message{
+		Subject: fmt.Sprintf("[%s] %s", schoolName, title),
+		Body:    greeting + ",\n\n" + body + signature,
+	}
+}

@@ -44,13 +44,18 @@ type BulkEntry struct {
 
 // Service implements attendance marking/retrieval.
 type Service struct {
-	repo *repository.AttendanceRepository
+	repo   *repository.AttendanceRepository
+	alerts *familyAlerts // nil: parents are not told (unit tests of marking only)
+	now    func() time.Time
 }
 
 // NewService creates an attendance Service.
 func NewService(repo *repository.AttendanceRepository) *Service {
-	return &Service{repo: repo}
+	return &Service{repo: repo, now: time.Now}
 }
+
+// SetClock replaces the clock (tests).
+func (s *Service) SetClock(now func() time.Time) { s.now = now }
 
 // Mark records/updates a single attendance entry.
 func (s *Service) Mark(ctx context.Context, schoolID, markedBy string, req MarkRequest) (*model.Attendance, error) {
@@ -73,9 +78,11 @@ func (s *Service) Mark(ctx context.Context, schoolID, markedBy string, req MarkR
 		MarkedBy:  markedBy,
 		Remarks:   req.Remarks,
 	}
-	if err := s.repo.Upsert(ctx, record); err != nil {
+	previous, err := s.repo.Upsert(ctx, record)
+	if err != nil {
 		return nil, fmt.Errorf("attendance.Mark: %w", err)
 	}
+	s.alertFamilies(ctx, schoolID, date, record.SubjectID, []change{{studentID: record.StudentID, before: previous, after: record.Status}})
 	return record, nil
 }
 
@@ -93,6 +100,7 @@ func (s *Service) MarkBulk(ctx context.Context, schoolID, markedBy string, req B
 	}
 
 	results := make([]model.Attendance, 0, len(req.Entries))
+	changes := make([]change, 0, len(req.Entries))
 	for _, entry := range req.Entries {
 		status := model.AttendanceStatus(entry.Status)
 		if !status.IsValid() {
@@ -109,11 +117,14 @@ func (s *Service) MarkBulk(ctx context.Context, schoolID, markedBy string, req B
 			MarkedBy:  markedBy,
 			Remarks:   entry.Remarks,
 		}
-		if err := s.repo.Upsert(ctx, record); err != nil {
+		previous, err := s.repo.Upsert(ctx, record)
+		if err != nil {
 			return nil, fmt.Errorf("attendance.MarkBulk: student %s: %w", entry.StudentID, err)
 		}
 		results = append(results, *record)
+		changes = append(changes, change{studentID: record.StudentID, before: previous, after: record.Status})
 	}
+	s.alertFamilies(ctx, schoolID, date, req.SubjectID, changes)
 	return results, nil
 }
 

@@ -81,6 +81,10 @@ const (
 	NotifyMeetingUpdated   = "MEETING_UPDATED"
 	NotifyMeetingCancelled = "MEETING_CANCELLED"
 	NotifyMeetingSummary   = "MEETING_SUMMARY"
+	// NotifyAbsent tells a parent their child was marked absent for the day.
+	NotifyAbsent = "ATTENDANCE_ABSENT"
+	// NotifyAbsenceCorrected tells them an earlier "absent" was a mistake.
+	NotifyAbsenceCorrected = "ATTENDANCE_CORRECTED"
 )
 
 // UserNotification is one entry of a person's in-app inbox (the

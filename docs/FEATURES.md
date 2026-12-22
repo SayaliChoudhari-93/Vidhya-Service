@@ -39,6 +39,7 @@ explains why it exists (`src/services/<module>/`). For the endpoints, see
 | Academic years, terms, holidays | The school calendar. Every signed-in person sees the holidays and term dates. | `services/calendar` |
 | Timetable and homework | Per division. | `services/operations` |
 | Attendance | Daily and in bulk, kept consistent with the division, with a summary and CSV export. | `services/attendance` |
+| **Absence alerts to parents** (new) | When a child is marked absent for the day, each parent gets an in-app notification and an email the same day, naming only their own child. If the teacher corrects the mark, the family gets a correction. Saving the register again sends nothing more. No alert for period-wise marks, for registers older than two days or future dates, when approved leave covers the day, or to a parent barred by a court order. Sending never blocks the save; a failure is logged as `ABSENCE_ALERT_FAILED` with the request ID. | `services/attendance/alerts.go` |
 | Exams and marks | Per division or for a whole standard. Marks are entered singly or in bulk. Results are hidden from families until the principal publishes them, and frozen after that. | `services/exam` |
 | Grading bands | Each school sets its own grading scale. | `services/grading` |
 | Report card (progress card) | Marks, percentage, grade, attendance and the teacher's remark, as JSON and as a real PDF. Parents and students see only published results. | `services/exam/report_card.go` |

@@ -31,7 +31,9 @@ func (r *AttendanceRepository) Create(ctx context.Context, a *model.Attendance) 
 // Upsert inserts an attendance record, or updates the status/remarks if one
 // already exists for the same (student, date, subject) - this is what
 // backs "mark attendance" being safely called more than once per day.
-func (r *AttendanceRepository) Upsert(ctx context.Context, a *model.Attendance) error {
+// It returns the status the record had before, or "" for a new record, so
+// the caller can tell a parent only when their child newly became absent.
+func (r *AttendanceRepository) Upsert(ctx context.Context, a *model.Attendance) (model.AttendanceStatus, error) {
 	var existing model.Attendance
 	q := r.db.WithContext(ctx).Where("student_id = ? AND date = ?", a.StudentID, a.Date)
 	if a.SubjectID != nil {
@@ -43,21 +45,22 @@ func (r *AttendanceRepository) Upsert(ctx context.Context, a *model.Attendance) 
 	err := q.First(&existing).Error
 	switch {
 	case err == nil:
+		previous := existing.Status
 		existing.Status = a.Status
 		existing.Remarks = a.Remarks
 		existing.MarkedBy = a.MarkedBy
 		if err := r.db.WithContext(ctx).Save(&existing).Error; err != nil {
-			return fmt.Errorf("AttendanceRepository.Upsert: update: %w", err)
+			return "", fmt.Errorf("AttendanceRepository.Upsert: update: %w", err)
 		}
 		*a = existing
-		return nil
+		return previous, nil
 	case err == gorm.ErrRecordNotFound:
 		if err := r.db.WithContext(ctx).Create(a).Error; err != nil {
-			return fmt.Errorf("AttendanceRepository.Upsert: create: %w", err)
+			return "", fmt.Errorf("AttendanceRepository.Upsert: create: %w", err)
 		}
-		return nil
+		return "", nil
 	default:
-		return fmt.Errorf("AttendanceRepository.Upsert: lookup: %w", err)
+		return "", fmt.Errorf("AttendanceRepository.Upsert: lookup: %w", err)
 	}
 }
 
@@ -134,4 +137,47 @@ func (r *AttendanceRepository) Summary(ctx context.Context, studentID string, fr
 		summary.AttendancePct = float64(summary.PresentDays+summary.LateDays+summary.HalfDays) / float64(summary.TotalDays) * 100
 	}
 	return summary, nil
+}
+
+// StudentFirstNames returns the first name of each of the school's students
+// (for the absence message to their parents).
+func (r *AttendanceRepository) StudentFirstNames(ctx context.Context, schoolID string, studentIDs []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(studentIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		ID        string
+		FirstName string
+	}
+	err := r.db.WithContext(ctx).Model(&model.User{}).Select("id, first_name").
+		Where("school_id = ? AND id IN ? AND role = ?", schoolID, studentIDs, model.RoleStudent).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("AttendanceRepository.StudentFirstNames: %w", err)
+	}
+	for _, row := range rows {
+		out[row.ID] = row.FirstName
+	}
+	return out, nil
+}
+
+// OnApprovedLeave returns which of the students have approved leave that
+// covers the date: their parents asked for the absence, so no alert is due.
+func (r *AttendanceRepository) OnApprovedLeave(ctx context.Context, schoolID string, studentIDs []string, date time.Time) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(studentIDs) == 0 {
+		return out, nil
+	}
+	var ids []string
+	err := r.db.WithContext(ctx).Model(&model.LeaveRequest{}).
+		Where("school_id = ? AND user_id IN ? AND status = ? AND from_date <= ? AND to_date >= ?",
+			schoolID, studentIDs, model.LeaveApproved, date, date).
+		Pluck("user_id", &ids).Error
+	if err != nil {
+		return nil, fmt.Errorf("AttendanceRepository.OnApprovedLeave: %w", err)
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
 }

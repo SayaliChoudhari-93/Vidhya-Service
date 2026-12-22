@@ -7038,7 +7038,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
 
-        Teachers only for classes they teach.
+        Teachers only for classes they teach. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day.
 
         STAFF callers need the `attendance.mark` custom-role permission, and reach only the divisions it is assigned for.
       operationId: postSchoolsSchoolIdAttendance
@@ -7165,7 +7165,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
 
-        Send an `Idempotency-Key` header.
+        Send an `Idempotency-Key` header. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day.
 
         STAFF callers need the `attendance.mark` custom-role permission, and reach only the divisions it is assigned for.
       operationId: postSchoolsSchoolIdAttendanceBulk

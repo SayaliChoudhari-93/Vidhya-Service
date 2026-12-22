@@ -1333,7 +1333,7 @@
               "mode": "raw",
               "raw": "{\n  \"classId\": \"{{class_id}}\",\n  \"date\": \"{{today}}\",\n  \"remarks\": \"Postman sample remarks\",\n  \"status\": \"PRESENT\",\n  \"studentId\": \"{{student_id}}\",\n  \"subjectId\": \"{{subject_id}}\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nTeachers only for classes they teach.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nTeachers only for classes they teach. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day.",
             "header": [
               {
                 "key": "Content-Type",
@@ -4146,7 +4146,7 @@
               "mode": "raw",
               "raw": "{\n  \"classId\": \"{{class_id}}\",\n  \"date\": \"{{today}}\",\n  \"entries\": [\n    {\n      \"remarks\": \"Postman sample remarks\",\n      \"status\": \"PRESENT\",\n      \"studentId\": \"{{student_id}}\"\n    }\n  ],\n  \"subjectId\": \"{{subject_id}}\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nSend an `Idempotency-Key` header.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nSend an `Idempotency-Key` header. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day.",
             "header": [
               {
                 "key": "Content-Type",

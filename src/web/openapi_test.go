@@ -298,9 +298,9 @@ var apiDocs = map[string]apiOp{
 
 	// --------------------------------------------------------- attendance
 	"POST /v1/schools/{school_id}/attendance": {Tag: "Attendance", Summary: "Mark one student's attendance", Req: attendance.MarkRequest{}, Resp: model.Attendance{}, Status: 201,
-		Desc: "Teachers only for classes they teach."},
+		Desc: "Teachers only for classes they teach. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day."},
 	"POST /v1/schools/{school_id}/attendance/bulk": {Tag: "Attendance", Summary: "Mark a whole class", Req: attendance.BulkMarkRequest{}, Resp: []model.Attendance{}, Status: 201,
-		Desc: "Send an `Idempotency-Key` header."},
+		Desc: "Send an `Idempotency-Key` header. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day."},
 	"DELETE /v1/schools/{school_id}/attendance/{attendance_id}": {Tag: "Attendance", Summary: "Delete an attendance record", Status: 204},
 	"GET /v1/schools/{school_id}/classes/{class_id}/attendance": {Tag: "Attendance", Summary: "A class's attendance on a date", Resp: []model.Attendance{},
 		Query: []string{"date:YYYY-MM-DD (required)"}},

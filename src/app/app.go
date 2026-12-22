@@ -229,7 +229,10 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	}
 	a.RecordsService = records.NewService(repository.NewRecordsRepository(gormDB))
 	a.PrivacyService = privacy.NewService(privacyRepo, parentRepo, a.SettingsService, a.NotifyOutbox)
-	a.MeetingService = meeting.NewService(repository.NewMeetingRepository(gormDB), parentRepo, a.NotifyOutbox)
+	meetingRepo := repository.NewMeetingRepository(gormDB)
+	a.MeetingService = meeting.NewService(meetingRepo, parentRepo, a.NotifyOutbox)
+	// Parents hear the same day when their child is marked absent.
+	a.AttendanceService.EnableFamilyAlerts(parentRepo, meetingRepo, a.NotifyOutbox)
 	a.MailDispatcher = notify.NewDispatcher(gormDB, notify.NewSender(cfg.Mail), cfg.Mail.DispatchInterval, cfg.Mail.MaxAttempts)
 	logger.Log.Info("", "Email: driver=%s sending domain=%s; two-factor sign-in mandatory for %v",
 		cfg.Mail.Driver, cfg.Mail.FromDomain(), cfg.Security.MFARequiredRoles)
