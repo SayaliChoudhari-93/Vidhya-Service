@@ -61,9 +61,18 @@ func ValidatePasswordPolicy(password, email string) string {
 	return ""
 }
 
+// passwordCost is the bcrypt cost of new hashes.
+var passwordCost = bcrypt.DefaultCost
+
+// UseFastPasswordHashingForTests lowers the bcrypt cost of new hashes to
+// the minimum so test suites that create many users run quickly. Only
+// _test.go files may call it (rulecheck SEC-11); production always uses
+// bcrypt.DefaultCost.
+func UseFastPasswordHashingForTests() { passwordCost = bcrypt.MinCost }
+
 // HashPassword hashes a plaintext password using bcrypt.
 func HashPassword(plain string) (string, error) {
-	hashed, err := bcrypt.GenerateFromPassword([]byte(plain), bcrypt.DefaultCost)
+	hashed, err := bcrypt.GenerateFromPassword([]byte(plain), passwordCost)
 	if err != nil {
 		return "", err
 	}

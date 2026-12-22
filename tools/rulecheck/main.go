@@ -358,6 +358,10 @@ func (c *checker) checkGoFile(path string) {
 				}
 			}
 		case *ast.SelectorExpr:
+			// SEC-11: weak password hashing is for test binaries only.
+			if !isTest && x.Sel.Name == "UseFastPasswordHashingForTests" {
+				c.report("SEC-11", path, c.fset.Position(x.Pos()).Line, "UseFastPasswordHashingForTests may be called only from _test.go files")
+			}
 			// DATA-10: a student's category, Aadhaar or health details never
 			// drive anything else (division allotment, sorting, fees): only
 			// the sensitive-profile and data-export handlers read them.

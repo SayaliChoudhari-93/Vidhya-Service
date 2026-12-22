@@ -4,6 +4,8 @@ import (
 	"encoding/base32"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -135,4 +137,13 @@ func TestPhoneAndEmailValidation(t *testing.T) {
 	require.Equal(t, "+919876543210", NormalizePhone("+91 98765-43210"))
 	require.True(t, IsValidEmail("a@b.in"))
 	require.False(t, IsValidEmail("nope"))
+}
+
+func TestProductionPasswordCost(t *testing.T) {
+	h, err := HashPassword("Correct-Horse-9!")
+	require.NoError(t, err)
+	cost, err := bcrypt.Cost([]byte(h))
+	require.NoError(t, err)
+	require.Equal(t, bcrypt.DefaultCost, cost, "only test binaries lower the cost")
+	require.True(t, ComparePassword(h, "Correct-Horse-9!"))
 }

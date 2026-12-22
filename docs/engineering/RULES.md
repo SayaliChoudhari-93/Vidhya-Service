@@ -30,6 +30,7 @@ A rule may be waived only on a single line, with a reason, using
 | SEC-08 | Error responses never contain stack traces, SQL, driver errors or internal messages. Return `apperrors` values; unexpected errors become a generic 500. | [auto] `TestErrorsNeverLeakInternals` · [review] |
 | SEC-10 | Two-factor sign-in is **mandatory for `ADMIN`, `PRINCIPAL` and `TEACHER`**. It is the default for `APP_MFA_REQUIRED_ROLES`, and production refuses to start if any of these roles is removed. Until they enrol, these users can call only the `/v1/auth/*` enrolment endpoints and get no refresh token. Students and parents can opt in. A TOTP code is accepted only once; recovery codes are one-time and stored only as hashes. | [auto] `TestMFAMandatoryForStaffByDefault`, `TestTOTPCodeCannotBeReused`, `TestRecoveryCodesSignInOnceEach`, `src/config/config_test.go` |
 | SEC-09 | Production config is validated at start-up (strong JWT and MFA keys, no `*` CORS origin, DB TLS on, real SMTP, default seed password changed). Do not weaken `config.validate()`. | [review] |
+| SEC-11 | Passwords are hashed with `bcrypt.DefaultCost`. `util.UseFastPasswordHashingForTests` exists only to keep the test suites fast and may be called only from `_test.go` files. | [auto] rulecheck, `TestProductionPasswordCost` |
 
 ## 2. Role-based access control
 
