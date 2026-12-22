@@ -1065,6 +1065,63 @@ components:
         remarks:
           type: string
       type: object
+    FamilyconcernConcern:
+      properties:
+        childFirstName:
+          type: string
+        closedAt:
+          format: date-time
+          type: string
+        closedBy:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        messages:
+          items:
+            $ref: '#/components/schemas/ModelFamilyConcernMessage'
+          type: array
+        raisedBy:
+          type: string
+        raisedByRole:
+          enum:
+            - ADMIN
+            - PRINCIPAL
+            - TEACHER
+            - STUDENT
+            - PARENT
+            - ACCOUNTANT
+          type: string
+        schoolId:
+          type: string
+        status:
+          type: string
+        studentUserId:
+          type: string
+        subject:
+          type: string
+        topic:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    FamilyconcernMessageRequest:
+      properties:
+        message:
+          type: string
+      type: object
+    FamilyconcernRaiseRequest:
+      properties:
+        message:
+          type: string
+        subject:
+          type: string
+        topic:
+          type: string
+      type: object
     FeesAddPlanClassesRequest:
       properties:
         classIds:
@@ -2118,6 +2175,66 @@ components:
           format: date-time
           type: string
       type: object
+    ModelFamilyConcern:
+      properties:
+        closedAt:
+          format: date-time
+          type: string
+        closedBy:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        raisedBy:
+          type: string
+        raisedByRole:
+          enum:
+            - ADMIN
+            - PRINCIPAL
+            - TEACHER
+            - STUDENT
+            - PARENT
+            - ACCOUNTANT
+          type: string
+        schoolId:
+          type: string
+        status:
+          type: string
+        studentUserId:
+          type: string
+        subject:
+          type: string
+        topic:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    ModelFamilyConcernMessage:
+      properties:
+        authorId:
+          type: string
+        authorRole:
+          enum:
+            - ADMIN
+            - PRINCIPAL
+            - TEACHER
+            - STUDENT
+            - PARENT
+            - ACCOUNTANT
+          type: string
+        body:
+          type: string
+        concernId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+      type: object
     ModelFeeApproval:
       properties:
         academicYearId:
@@ -3151,6 +3268,8 @@ components:
           type: integer
         id:
           type: string
+        parentsNotified:
+          type: integer
         publishedAt:
           format: date-time
           type: string
@@ -6972,7 +7091,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        Addresses the whole school, one division (`classId`) or a whole standard (`gradeLevel`, including divisions opened later). With `notifyEmail`, emails the audience's students, parents and teachers.
+        Addresses the whole school, one division (`classId`) or a whole standard (`gradeLevel`, including divisions opened later). Every parent in the audience also gets it in the app (bell); `parentsNotified` says how many. With `notifyEmail`, it is also emailed to the audience's students, parents and teachers.
       operationId: postSchoolsSchoolIdAnnouncements
       parameters:
         - in: path
@@ -10594,6 +10713,277 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/family-concerns:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, TEACHER.
+
+        Principal: every concern of the school. Teacher: concerns they raised, and those about children of a division they are class teacher of. Parent: concerns about their children. Newest activity first, at most 200.
+      operationId: getSchoolsSchoolIdFamilyConcerns
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: OPEN or CLOSED
+          in: query
+          name: status
+          schema:
+            type: string
+        - description: Only concerns about this child
+          in: query
+          name: studentId
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelFamilyConcern'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Family concerns I can see
+      tags:
+        - Family concerns
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/family-concerns/{family_concern_id}:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, TEACHER.
+
+        A concern the caller may not see is 404. Each read is audited.
+      operationId: getSchoolsSchoolIdFamilyConcernsFamilyConcernId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: family_concern_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyconcernConcern'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: One family concern, with its messages
+      tags:
+        - Family concerns
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/family-concerns/{family_concern_id}/close:
+    post:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, TEACHER.
+
+        Either side may close it, with an optional last message; the other side is told.
+      operationId: postSchoolsSchoolIdFamilyConcernsFamilyConcernIdClose
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: family_concern_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FamilyconcernMessageRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyconcernConcern'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Close a concern
+      tags:
+        - Family concerns
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/family-concerns/{family_concern_id}/messages:
+    post:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, TEACHER.
+
+        Adds a message (2-4000 characters) and tells the other side. 409 once the concern is closed.
+      operationId: postSchoolsSchoolIdFamilyConcernsFamilyConcernIdMessages
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: family_concern_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FamilyconcernMessageRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyconcernConcern'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Reply
+      tags:
+        - Family concerns
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - TEACHER
   /v1/schools/{school_id}/fee-items:
     get:
       description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.'
@@ -12000,7 +12390,10 @@ paths:
         - STUDENT
         - TEACHER
     post:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        A holiday in the next 30 days is short notice: every parent of the school is told in the app and by email. Holidays further ahead are only in the calendar.
       operationId: postSchoolsSchoolIdHolidays
       parameters:
         - in: path
@@ -12065,7 +12458,10 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/holidays/{holiday_id}:
     delete:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Cancelling a holiday in the next 30 days tells every parent that school is open that day.
       operationId: deleteSchoolsSchoolIdHolidaysHolidayId
       parameters:
         - in: path
@@ -12115,7 +12511,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        Omitted fields keep their value; an empty `academicYearId` clears it. 409 if another holiday is on the date.
+        Omitted fields keep their value; an empty `academicYearId` clears it. 409 if another holiday is on the date. Moving a holiday from or to a date in the next 30 days tells every parent.
       operationId: putSchoolsSchoolIdHolidaysHolidayId
       parameters:
         - in: path
@@ -14342,7 +14738,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        For a bounced cheque or a wrong entry. The payment stays on record as REVERSED and the dues it settled are open again.
+        For a bounced cheque or a wrong entry. The payment stays on record as REVERSED and the dues it settled are open again. The child's parents are told, with the reason.
       operationId: postSchoolsSchoolIdPaymentsPaymentIdReverse
       parameters:
         - in: path
@@ -17127,6 +17523,81 @@ paths:
         - ADMIN
         - PARENT
         - PRINCIPAL
+  /v1/schools/{school_id}/students/{student_id}/family-concerns:
+    post:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, TEACHER.
+
+        Opens a two-way thread between the child's parents and the school. A parent raises it about their own child (not one a court order bars them from); a teacher about a child they teach; the principal about any child. The other side is told at once in the app and by email (the child's first name and the subject only, never the message). Topics: ACADEMIC, BEHAVIOUR, HEALTH, WELLBEING, ATTENDANCE, OTHER. Abuse belongs in the complaint box or a child-protection concern.
+      operationId: postSchoolsSchoolIdStudentsStudentIdFamilyConcerns
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FamilyconcernRaiseRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyconcernConcern'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Raise a concern about a child
+      tags:
+        - Family concerns
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - TEACHER
   /v1/schools/{school_id}/students/{student_id}/fees:
     get:
       description: |-
@@ -17847,7 +18318,7 @@ paths:
       description: |-
         **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, STAFF.
 
-        Issues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice.
+        Issues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice. The child's parents are told at once (amount, date, mode, receipt number), in the app and by email. Separately, every morning families are reminded 3 days before an instalment falls due (with the late fee that applies) and told the day after it falls due unpaid.
 
         STAFF callers need the `fees.collect` custom-role permission, and reach only the divisions it is assigned for.
       operationId: postSchoolsSchoolIdStudentsStudentIdPayments

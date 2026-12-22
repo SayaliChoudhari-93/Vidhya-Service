@@ -65,7 +65,7 @@ var folderOrder = []string{
 	"Auth", "Two-factor sign-in", "Schools", "Onboarding", "Users", "Calendar", "Classes and subjects", "People", "Students",
 	"Timetable and homework", "Attendance", "Exams and marks", "Fees", "Announcements", "Leave",
 	"Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Settings",
-	"Me", "Reports", "Data protection", "Child protection", "Complaint box", "System",
+	"Me", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "System",
 }
 
 // pmAlias maps a request field to the path variable holding its value.
@@ -347,9 +347,13 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/child-protection-concerns/{concern_id}/status":          {"status": "CLOSED"},
 	sp + "/complaints": {"category": model.ComplaintBullying, "aboutPrincipal": false,
 		"description": "Older boys take my son's lunch every day near the bus stop and push him."},
-	sp + "/complaints/{complaint_id}/status": {"status": model.ComplaintInProgress, "note": "We are speaking to the class teacher and the bus staff."},
-	sp + "/exams/standard":                   {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_month}}", "gradeLevel": 6},
-	sp + "/promotions/bulk":                  {"holdBack": nil},
+	sp + "/students/{student_id}/family-concerns": {"topic": "WELLBEING", "subject": "Seems quiet after lunch",
+		"message": "She has been quiet after the lunch break this week. Is everything all right at home?"},
+	sp + "/family-concerns/{family_concern_id}/messages": {"message": "Thank you for telling us. We will talk with her this evening."},
+	sp + "/family-concerns/{family_concern_id}/close":    {"message": "She is happier now. Thank you."},
+	sp + "/complaints/{complaint_id}/status":             {"status": model.ComplaintInProgress, "note": "We are speaking to the class teacher and the bus staff."},
+	sp + "/exams/standard":                               {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_month}}", "gradeLevel": 6},
+	sp + "/promotions/bulk":                              {"holdBack": nil},
 	// The run moves the sample student Class 6-A -> 6-B (moves), back to
 	// 6-A (promotion), then promotes all of 6-A to 6-B (bulk).
 	sp + "/promotions":     {"fromClassId": "{{class2_id}}", "toClassId": "{{class_id}}"},
@@ -423,6 +427,7 @@ var pmQuery = map[string][]string{
 
 // pmSaves adds variables saved from a route's response.
 var pmSaves = map[string]map[string]string{
+	sp + "/students/{student_id}/family-concerns":  {"family_concern_id": "j.id"},
 	sp + "/students/{student_id}/payments":         {"payment_id": "j.id || (j.payment && j.payment.id)"},
 	sp + "/classes/divisions":                      {"class2_id": "j[1].id"},
 	"GET /v1/schools/{school_id}/me/notifications": {"notification_id": "j.notifications[0].id"},
@@ -433,6 +438,8 @@ var pmSaves = map[string]map[string]string{
 // approved before the approval is read). Lower runs first; the defaults
 // are POST 0, GET 1, PUT 2, POST on a record 3, DELETE 4.
 var pmRank = map[string]int{
+	sp + "/family-concerns/{family_concern_id}/messages":                  3,
+	sp + "/family-concerns/{family_concern_id}/close":                     5,
 	"POST /v1/auth/mfa/setup":                                             -2,
 	"POST /v1/auth/mfa/enable":                                            -1,
 	"POST /v1/auth/mfa/recovery-codes":                                    0,

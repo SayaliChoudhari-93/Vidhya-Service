@@ -171,6 +171,13 @@ var expectedRBAC = map[string]string{
 	// Complaint box: never TEACHER, ACCOUNTANT or ADMIN (security review: a
 	// complaint is often about a teacher; the platform admin is outside the
 	// school). STAFF only with complaints.handle for all divisions.
+	// Family concerns: parents, teachers and the principal; the service
+	// decides which concerns each may see (class teacher, raiser, parents).
+	"POST /v1/schools/{school_id}/students/{student_id}/family-concerns":               "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/family-concerns":                                      "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/family-concerns/{family_concern_id}":                  "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/messages":        "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/close":           "ADMIN,PARENT,PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/complaints":                                          "PARENT,STUDENT",
 	"GET /v1/schools/{school_id}/me/complaints":                                        "PARENT,STUDENT",
 	"GET /v1/schools/{school_id}/complaints":                                           "PRINCIPAL,STAFF",

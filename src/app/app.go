@@ -28,6 +28,8 @@ import (
 	"vidhya-service/src/services/complaint"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/services/exam"
+	"vidhya-service/src/services/familyconcern"
+	"vidhya-service/src/services/familynotify"
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/services/grading"
 	"vidhya-service/src/services/me"
@@ -98,6 +100,10 @@ type App struct {
 	// ComplaintService: the complaint box (abuse reported by students and
 	// parents), read only by the filer, the principal and trustees.
 	ComplaintService *complaint.Service
+	// FamilyNotifier sends in-app + email notices to parents and staff.
+	FamilyNotifier *familynotify.Notifier
+	// FamilyConcernService is the two-way thread about a child.
+	FamilyConcernService *familyconcern.Service
 	// RecordsService: staff police verification, admission register.
 	RecordsService *records.Service
 
@@ -236,7 +242,19 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	meetingRepo := repository.NewMeetingRepository(gormDB)
 	a.MeetingService = meeting.NewService(meetingRepo, parentRepo, a.NotifyOutbox)
 	// Parents hear the same day when their child is marked absent.
-	a.AttendanceService.EnableFamilyAlerts(parentRepo, meetingRepo, a.NotifyOutbox)
+	familyRepo := repository.NewFamilyRepository(gormDB)
+	a.AttendanceService.EnableFamilyAlerts(parentRepo, meetingRepo, a.NotifyOutbox, familyRepo, a.SettingsService)
+	// One notifier for every notice to families and staff (fees, holidays,
+	// announcements, family concerns).
+	a.FamilyNotifier = familynotify.New(familyRepo, parentRepo, meetingRepo, a.NotifyOutbox)
+	a.FeesService.EnableFamilyNotices(a.FamilyNotifier)
+	a.CalendarService.EnableFamilyNotices(a.FamilyNotifier)
+	a.OperationsService.EnableFamilyNotices(a.FamilyNotifier)
+	fc, err := familyconcern.NewService(repository.NewFamilyConcernRepository(gormDB), cfg.Security.PIIEncryptionKey, parentRepo, a.Tenant, a.FamilyNotifier)
+	if err != nil {
+		return nil, err
+	}
+	a.FamilyConcernService = fc
 	a.ComplaintService, err = complaint.NewService(repository.NewComplaintRepository(gormDB), cfg.Security.PIIEncryptionKey,
 		a.StaffService, meetingRepo, a.NotifyOutbox)
 	if err != nil {
@@ -257,6 +275,7 @@ func (a *App) StartBackground(ctx context.Context) {
 	go a.RetentionService.RunDaily(ctx)
 	go a.AuditRecorder.RunDaily(ctx)
 	go a.ComplaintService.RunDaily(ctx)
+	go a.FeesService.RunDailyReminders(ctx)
 	logger.Log.Info("", "Complaint box daily summary started (08:00 IST to principals and trustees)")
 	logger.Log.Info("", "Audit seal job started (each day's audit rows hashed and chained)")
 	logger.Log.Info("", "Retention job started (personal data erased 1 year after leaving)")

@@ -18,6 +18,9 @@ package attendance
 //   - Parents come from ContactsOf, which leaves out inactive parents and
 //     those barred from the child by a court order.
 //   - Each message names only that family's child.
+//   - When the child has been absent several school days in a row (the
+//     school's absenceAlertDays, 3 by default), the message says so and
+//     asks the family to contact the school: kind ATTENDANCE_ABSENT_STREAK.
 //   - Failing to send never fails the save: the register is what matters;
 //     the error is logged with the request's ID.
 
@@ -57,15 +60,72 @@ type Mailer interface {
 	EnqueueEmail(ctx context.Context, schoolID *string, to string, msg notify.Message) error
 }
 
+// StreakSettings gives the school's "absent N days in a row" threshold.
+type StreakSettings interface {
+	Get(ctx context.Context, schoolID string) (model.SchoolSettings, error)
+}
+
 type familyAlerts struct {
 	contacts Contacts
 	inbox    Inbox
 	mail     Mailer
+	family   *repository.FamilyRepository
+	settings StreakSettings
 }
 
-// EnableFamilyAlerts turns on absence alerts to parents.
-func (s *Service) EnableFamilyAlerts(contacts Contacts, inbox Inbox, mail Mailer) {
-	s.alerts = &familyAlerts{contacts: contacts, inbox: inbox, mail: mail}
+// EnableFamilyAlerts turns on absence alerts to parents. With family and
+// settings set, a child absent several school days in a row gets a
+// stronger message (settings.absenceAlertDays, the same threshold the
+// principal's alert uses).
+func (s *Service) EnableFamilyAlerts(contacts Contacts, inbox Inbox, mail Mailer, family *repository.FamilyRepository, settings StreakSettings) {
+	s.alerts = &familyAlerts{contacts: contacts, inbox: inbox, mail: mail, family: family, settings: settings}
+}
+
+// absentStreak counts the school days in a row, ending on the newest mark,
+// that the child was absent. A day on approved leave ends the run (the
+// family knew), as does any day present, late or on half day. Days with no
+// mark (weekends, holidays) are skipped because they have no row.
+func absentStreak(rows []model.Attendance, leaves []model.LeaveRequest) int {
+	n := 0
+	for _, r := range rows {
+		if r.Status != model.AttendanceAbsent {
+			break
+		}
+		onLeave := false
+		for _, l := range leaves {
+			if !r.Date.Before(l.FromDate) && !r.Date.After(l.ToDate) {
+				onLeave = true
+				break
+			}
+		}
+		if onLeave {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+// streakOf returns how many days in a row the student has been absent up
+// to date, and the school's threshold; (0, 0) when it cannot tell.
+func (s *Service) streakOf(ctx context.Context, schoolID, studentID string, date time.Time) (int, int) {
+	a := s.alerts
+	if a.family == nil || a.settings == nil {
+		return 0, 0
+	}
+	st, err := a.settings.Get(ctx, schoolID)
+	if err != nil || st.AbsenceAlertDays < 2 {
+		return 0, 0
+	}
+	rows, err := a.family.RecentWholeDayAttendance(ctx, schoolID, studentID, date, 31)
+	if err != nil || len(rows) == 0 {
+		return 0, 0
+	}
+	leaves, err := a.family.ApprovedLeaves(ctx, schoolID, studentID, rows[len(rows)-1].Date, date)
+	if err != nil {
+		return 0, 0
+	}
+	return absentStreak(rows, leaves), st.AbsenceAlertDays
 }
 
 // change is one student's mark before and after a save.
@@ -140,6 +200,12 @@ func (s *Service) sendAlerts(ctx context.Context, schoolID string, date time.Tim
 			continue // no alert went out, so no correction is due either
 		}
 		title, body := absenceMessage(kind, names[sid], date)
+		if kind == model.NotifyAbsent {
+			if n, min := s.streakOf(ctx, schoolID, sid, date); min > 0 && n >= min {
+				kind = model.NotifyAbsentStreak
+				title, body = streakMessage(names[sid], n, date)
+			}
+		}
 		for _, p := range contacts[sid] {
 			inbox = append(inbox, model.UserNotification{
 				ID: uuid.NewString(), SchoolID: schoolID, UserID: p.UserID, Kind: kind,
@@ -158,6 +224,16 @@ func (s *Service) sendAlerts(ctx context.Context, schoolID string, date time.Tim
 	}
 	logger.Log.InfoCtx(ctx, "absence alerts: %d notification(s) for %d student(s)", len(inbox), len(ids))
 	return nil
+}
+
+// streakMessage is the stronger message for several absences in a row.
+func streakMessage(child string, days int, date time.Time) (title, body string) {
+	if child == "" {
+		child = "Your child"
+	}
+	return fmt.Sprintf("%s has been absent %d school days in a row", child, days),
+		fmt.Sprintf("%s has been marked absent for %d school days in a row, up to %s.\n\nIf %s is unwell or away, please tell the class teacher or apply for leave in the app. If you did not know, please contact the school today.",
+			child, days, date.Format("Monday 2 January 2006"), child)
 }
 
 // absenceMessage writes the text a parent sees.

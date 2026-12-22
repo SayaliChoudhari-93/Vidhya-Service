@@ -68,6 +68,10 @@ var concernReporters = withStaff(staffTeachersAndAccountant)
 // adminOnly is the platform administrator role.
 var adminOnly = []model.Role{model.RoleAdmin}
 
+// concernParties take part in family concerns: parents, teachers and the
+// principal (the service decides which concerns each may see).
+var concernParties = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleParent}
+
 // complaintFilers file in the complaint box and follow what they filed.
 var complaintFilers = []model.Role{model.RoleStudent, model.RoleParent}
 
@@ -501,6 +505,13 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// principal and trustees (STAFF with complaints.handle) read. Teachers,
 	// accountants and the platform admin are left out on purpose.
 	route("/v1/schools/{school_id}/complaints", handleFileComplaint(a), http.MethodPost, complaintFilers...)
+	// Family concerns: a two-way thread about a child between the parents
+	// and the school (class teacher, the raiser, the principal).
+	route("/v1/schools/{school_id}/students/{student_id}/family-concerns", handleRaiseFamilyConcern(a), http.MethodPost, concernParties...)
+	route("/v1/schools/{school_id}/family-concerns", handleListFamilyConcerns(a), http.MethodGet, concernParties...)
+	route("/v1/schools/{school_id}/family-concerns/{family_concern_id}", handleGetFamilyConcern(a), http.MethodGet, concernParties...)
+	route("/v1/schools/{school_id}/family-concerns/{family_concern_id}/messages", handleReplyFamilyConcern(a), http.MethodPost, concernParties...)
+	route("/v1/schools/{school_id}/family-concerns/{family_concern_id}/close", handleCloseFamilyConcern(a), http.MethodPost, concernParties...)
 	route("/v1/schools/{school_id}/me/complaints", handleMyComplaints(a), http.MethodGet, complaintFilers...)
 	permRoute("/v1/schools/{school_id}/complaints", handleListComplaints(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)
 	permRoute("/v1/schools/{school_id}/complaints/summary", handleComplaintSummary(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)

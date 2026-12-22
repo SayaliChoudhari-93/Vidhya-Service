@@ -10,6 +10,8 @@ import (
 	"io"
 	"strings"
 	"time"
+	"vidhya-service/src/logger"
+	"vidhya-service/src/services/familynotify"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -75,6 +77,8 @@ type AnnouncementRequest struct {
 type AnnouncementResult struct {
 	model.Announcement
 	EmailsQueued int `json:"emailsQueued"`
+	// ParentsNotified is how many parents got it in the app (bell).
+	ParentsNotified int `json:"parentsNotified"`
 }
 
 // TeacherAttendanceRequest is the payload for marking teacher attendance.
@@ -108,7 +112,12 @@ type Service struct {
 	studentRepo *repository.StudentRepository
 	studentSvc  *student.Service
 	outbox      *notify.Outbox
+	notices     *familynotify.Notifier // nil: no in-app notices (tests)
 }
+
+// EnableFamilyNotices puts every announcement in the bell of the parents
+// it is addressed to (email stays the publisher's choice, notifyEmail).
+func (s *Service) EnableFamilyNotices(n *familynotify.Notifier) { s.notices = n }
 
 // NewService creates an operations Service.
 func NewService(repo *repository.PilotRepository, studentRepo *repository.StudentRepository, studentSvc *student.Service, outbox *notify.Outbox) *Service {
@@ -305,6 +314,14 @@ func (s *Service) PublishAnnouncement(ctx context.Context, schoolID, publishedBy
 		return nil, fmt.Errorf("operations.PublishAnnouncement: %w", err)
 	}
 	res := &AnnouncementResult{Announcement: *a}
+	if s.notices != nil {
+		n, err := s.notices.Audience(ctx, schoolID, req.ClassID, req.GradeLevel, familynotify.Notice{
+			Kind: model.NotifyAnnouncement, Title: req.Title, Body: req.Body, LinkType: "ANNOUNCEMENT", LinkID: a.ID, InAppOnly: true})
+		if err != nil {
+			logger.Log.ErrorCtx(ctx, "ANNOUNCEMENT_NOTICE_FAILED", "announcement %s published but the parents' notices failed: %v", a.ID, err)
+		}
+		res.ParentsNotified = n
+	}
 	if req.NotifyEmail && s.outbox != nil {
 		recipients, schoolName, err := s.repo.ListAnnouncementRecipients(ctx, schoolID, req.ClassID, req.GradeLevel)
 		if err != nil {

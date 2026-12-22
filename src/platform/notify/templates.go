@@ -149,3 +149,16 @@ func ComplaintEmail(schoolName, firstName, title, body string) Message {
 		Body:    greeting + ",\n\n" + body + signature,
 	}
 }
+
+// NoticeEmail is a short notice to a parent or member of staff, mirroring
+// an in-app notification.
+func NoticeEmail(schoolName, firstName, title, body string) Message {
+	greeting := "Dear " + firstName
+	if firstName == "" {
+		greeting = "Hello"
+	}
+	return Message{
+		Subject: fmt.Sprintf("[%s] %s", schoolName, title),
+		Body:    greeting + ",\n\n" + body + signature,
+	}
+}
