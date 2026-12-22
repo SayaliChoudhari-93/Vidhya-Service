@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm"
 
 	"vidhya-service/src/apperrors"
+	"vidhya-service/src/logger"
 	"vidhya-service/src/model"
 	"vidhya-service/src/platform/notify"
 	"vidhya-service/src/repository"
@@ -685,6 +686,13 @@ func (s *Service) EnableMFA(ctx context.Context, userID, code string) (*LoginRes
 	}
 	if user.MFAPendingSecret == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "call /auth/mfa/setup first")
+	}
+	// A half-finished enrolment sealed under an earlier MFA_ENCRYPTION_KEY
+	// cannot be read. Nothing is lost (it was never switched on), so ask
+	// the user to start again rather than fail with a 500.
+	if _, err := s.box.Open(user.MFAPendingSecret); err != nil {
+		logger.Log.WarnCtx(ctx, "MFA_PENDING_UNREADABLE: pending two-factor secret cannot be decrypted (was MFA_ENCRYPTION_KEY changed?); user asked to set up again")
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "this enrolment has expired; call /auth/mfa/setup again")
 	}
 	ok, err := s.checkTOTP(ctx, user, user.MFAPendingSecret, code)
 	if err != nil {

@@ -4,6 +4,8 @@ package analytics
 import (
 	"context"
 	"fmt"
+	"math"
+	"time"
 
 	"vidhya-service/src/repository"
 )
@@ -14,6 +16,12 @@ type DashboardStats struct {
 	TeacherCount      int64 `json:"teacherCount"`
 	ClassCount        int64 `json:"classCount"`
 	PendingLeaveCount int64 `json:"pendingLeaveCount"`
+	// Totals a trustee or management committee asks for. Aggregates only:
+	// no field names or identifies a child.
+	AttendanceRate30d  float64 `json:"attendanceRate30d"`  // % of marked student-days present, last 30 days
+	FeesCollected30d   float64 `json:"feesCollected30d"`   // successful payments, last 30 days
+	FeesCollectedTotal float64 `json:"feesCollectedTotal"` // successful payments, all time
+	UpcomingMeetings   int64   `json:"upcomingMeetings"`   // scheduled parent-teacher meetings ahead
 }
 
 // Service implements analytics queries.
@@ -44,10 +52,22 @@ func (s *Service) SchoolDashboard(ctx context.Context, schoolID string) (*Dashbo
 	if err != nil {
 		return nil, fmt.Errorf("analytics.SchoolDashboard: %w", err)
 	}
+	t, err := s.repo.Totals(ctx, schoolID, time.Now())
+	if err != nil {
+		return nil, fmt.Errorf("analytics.SchoolDashboard: %w", err)
+	}
+	rate := 0.0
+	if t.MarkedDays > 0 {
+		rate = math.Round(float64(t.PresentDays)*1000/float64(t.MarkedDays)) / 10
+	}
 	return &DashboardStats{
-		StudentCount:      students,
-		TeacherCount:      teachers,
-		ClassCount:        classes,
-		PendingLeaveCount: pending,
+		StudentCount:       students,
+		TeacherCount:       teachers,
+		ClassCount:         classes,
+		PendingLeaveCount:  pending,
+		AttendanceRate30d:  rate,
+		FeesCollected30d:   t.Collected30d,
+		FeesCollectedTotal: t.CollectedEver,
+		UpcomingMeetings:   t.UpcomingMeetings,
 	}, nil
 }

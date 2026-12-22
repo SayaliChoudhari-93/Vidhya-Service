@@ -1,143 +1,100 @@
-# Postman — Vidhya Service API
+# Postman: every Vidhya Service API
 
-Import these files into Postman to test the API without writing curl commands.
-
-## Files
+`vidhya-service.postman_collection.json` holds **every route of the service**:
+248 routes in 259 requests, in 29 folders. Import it, sign in once, and you
+can call any API, or run the whole collection in one go.
 
 | File | Purpose |
 |------|---------|
-| `vidhya-service-local.postman_environment.json` | Local variables (`baseUrl`, tokens, IDs) |
-| `vidhya-service.postman_collection.json` | 45 core requests in folders, with scripts that save tokens and IDs |
+| `vidhya-service.postman_collection.json` | All requests, with example bodies, scripts that save IDs and tokens, and a test on every request |
+| `vidhya-service-local.postman_environment.json` | Only `baseUrl`, `adminEmail`, `adminPassword` |
 
-For **every** endpoint (123 operations), import `docs/api/openapi.yaml`
-instead: Postman → **Import** → select the file → it builds a collection
-from the spec, which is generated from the code and always up to date.
+**The collection is generated from the code; do not edit it by hand.**
+`src/web/postman_gen_test.go` builds it from the router and the OpenAPI
+request types. Three tests keep it right:
 
-**Two-factor sign-in:** ADMIN, PRINCIPAL and TEACHER must use 2FA by default,
-so **Login (admin)** returns `mfaSetupRequired` and a token that only works
-for `/v1/auth/*`. For local testing, run the service with
-`APP_MFA_REQUIRED_ROLES=none` (local only), or enrol with
-`/v1/auth/mfa/setup` and `/v1/auth/mfa/enable` first (see the main README, 3.2).
+| Test | What it proves |
+|------|----------------|
+| `TestPostmanCollectionCoversEveryRoute` | Every registered route has a request; a new route without one fails CI |
+| `TestPostmanCollectionIsUpToDate` | The committed file is what the generator produces |
+| `TestPostmanCollectionRunsAgainstTheAPI` | Every request, in collection order, gets the status its test expects from the real handlers |
+| `TestPostmanCollectionMatchesRoutes` | Every request calls a real route; the negative checks accept no 2xx |
 
-## Import steps
+After changing a route or a request type, regenerate the file:
 
-1. Start the service locally (`make local-up`, `make migrate`, `make run`).
-2. Open Postman → **Import** → select both JSON files in this folder.
-3. Top-right environment dropdown → choose **Vidhya Service - Local**.
-4. Open collection **Vidhya Service API** → folder **00 - Setup** → run **Login (admin)**.
-   - `accessToken` is saved automatically to the environment.
-5. Run **Create school**, **Create class**, etc. — IDs (`school_id`, `class_id`, …) are saved from responses when possible.
-6. Use other folders for attendance, exams, marksheet.
-
-## Base URL
-
-```
-http://localhost:8080/vidhyaservice
+```bash
+UPDATE_POSTMAN=1 go test ./src/web -run TestPostmanCollectionIsUpToDate
 ```
 
-## Default admin (seed user)
+If the run test fails because a new route needs a real value (an enum,
+a date, a query parameter), add it to `pmOverrides`, `pmQuery` or `pmRank`
+in `postman_gen_test.go`. If a request cannot succeed in a scripted run, add
+it to `pmExpect` with the reason.
 
-| Field | Value |
-|-------|-------|
-| Email | `admin@vidhya.local` |
-| Password | `Vidhya@Local1` |
+## Import and run
 
-## Suggested test order
+1. Start the service locally on Postgres (`make local-up`, `make migrate`,
+   `make run`). For local testing, turn two-factor sign-in off:
+   `APP_MFA_REQUIRED_ROLES=none make run`. Keep it on everywhere else:
+   ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT and STAFF must use it.
+2. Postman → **Import** → select both JSON files in this folder.
+3. Top-right environment list → **Vidhya Service - Local**. The seed admin is
+   `admin@vidhya.local` / `Vidhya@Local1` (local only; set `SEED_ADMIN_*`
+   elsewhere).
+4. Run **00 - Start here → Login (admin)**. It saves `accessToken`, which the
+   whole collection uses (collection-level Bearer auth).
+5. Either:
+   - **run everything**: right-click the collection → **Run collection** →
+     **Run**. The requests run in order: folder 01 builds a sample school
+     (year, classes, teachers, a student, a parent, fees, an exam, a meeting
+     …) and saves every new ID; the later folders use those IDs; the last
+     folder signs out and deletes. Each run creates a new school with fresh
+     names and emails, so you can run it again and again; or
+   - **call one API**: run folder **01 - Set up a sample school** once (it
+     fills `school_id`, `class_id`, `student_id` …), then open any request
+     and press **Send**.
 
-1. Login (admin)
-2. Create school
-3. Create teacher *(before assigning class teacher)*
-4. Create class
-5. Create subject
-6. Assign subject to class
-7. Create student
-8. Mark attendance
-9. Create exam → record results → marksheet
+With two-factor sign-in on, Login returns `mfaRequired` and a short
+`mfaToken`. Put the code from your authenticator app in the `mfaCode`
+collection variable and run **Two-factor code (if asked)**: it saves the
+full `accessToken`.
 
-## All endpoints (quick reference)
+Checked with newman against the service on Postgres migrated by Liquibase:
+259 requests and 518 assertions passed, twice in a row on the same database.
 
-### Public
-| Method | Path |
-|--------|------|
-| GET | `/health` |
-| GET | `/version` |
-| POST | `/v1/auth/login` |
+```bash
+npx newman run docs/postman/vidhya-service.postman_collection.json \
+  -e docs/postman/vidhya-service-local.postman_environment.json
+```
 
-### Auth
-| Method | Path | Roles |
-|--------|------|-------|
-| GET | `/v1/auth/me` | any |
+## Folders
 
-### Schools `/v1/schools`
-| Method | Path | Roles |
-|--------|------|-------|
-| POST | `/v1/schools` | ADMIN |
-| GET | `/v1/schools` | ADMIN |
-| GET | `/v1/schools/{school_id}` | any |
-| PUT | `/v1/schools/{school_id}` | ADMIN, PRINCIPAL |
-| DELETE | `/v1/schools/{school_id}` | ADMIN |
+| # | Folder | What is in it |
+|---|--------|---------------|
+| 00 | Start here | Login (admin), two-factor code |
+| 01 | Set up a sample school | Every create request, in dependency order; each saves its ID |
+| 02-26 | One folder per area | Auth, two-factor, schools, onboarding, users, calendar, classes, people, timetable, attendance, exams, fees, announcements, leave, meetings, notifications, activities, custom roles, settings, me, reports, data protection, child protection, system |
+| 27 | Negative checks (must be refused) | No token, garbage token, a parent reading all students or the audit log or another school, malformed JSON. Each test fails if the API lets it through |
+| 28 | Last: sign out, switch off and delete | Promotions, exits, deletes, password change, deactivating the school, logout |
 
-### Classes `/v1/schools/{school_id}/classes`
-| Method | Path | Roles |
-|--------|------|-------|
-| POST | `/classes` | staff |
-| GET | `/classes` | staff + teachers |
-| GET | `/classes/{class_id}` | any |
-| PUT | `/classes/{class_id}` | staff |
-| DELETE | `/classes/{class_id}` | staff |
+Requests a parent makes (answering a meeting invite, the notification inbox,
+parent consent, a data-rights request) use `parentToken`. Folder 01 saves it
+by signing in as the sample parent.
 
-### Subjects `/v1/schools/{school_id}/subjects`
-| Method | Path | Roles |
-|--------|------|-------|
-| POST | `/subjects` | staff |
-| GET | `/subjects` | staff + teachers |
-| PUT | `/subjects/{subject_id}` | staff |
-| DELETE | `/subjects/{subject_id}` | staff |
+## Variables
 
-### Class subjects `/v1/schools/{school_id}/classes/{class_id}/subjects`
-| Method | Path | Roles |
-|--------|------|-------|
-| POST | `/` | staff |
-| GET | `/` | staff + teachers |
-| DELETE | `/{class_subject_id}` | staff |
+All IDs are **collection variables** (`school_id`, `class_id`, `student_id`,
+`exam_id` …), filled by the requests that create them. Keep them out of the
+environment: an environment value would override them. Every request also
+gets fresh values from the collection pre-request script: `{{rand_email_1}}`,
+`{{rand_phone_1}}`, `{{rand_code_1}}`, `{{today}}`, `{{next_week}}` and so on.
 
-### Teachers `/v1/schools/{school_id}/teachers`
-| Method | Path | Roles |
-|--------|------|-------|
-| POST | `/` | staff |
-| GET | `/` | staff |
-| GET | `/{teacher_id}` | staff |
-| DELETE | `/{teacher_id}` | staff |
+## Tracing a request in the logs
 
-### Students `/v1/schools/{school_id}/students`
-| Method | Path | Roles |
-|--------|------|-------|
-| POST | `/` | staff |
-| GET | `/` (`?classId=`) | staff + teachers |
-| GET | `/{student_id}` | any |
-| PUT | `/{student_id}` | staff |
-| DELETE | `/{student_id}` | staff |
+Every request sends an `X-Request-Id` header (`pm-<uuid>`), and the test
+prints the ID the service answered with. To find what the service did for a
+request, search the logs for that ID. An error body carries it too, as
+`requestId`. See `docs/operations/logging-and-correlation.md`.
 
-### Attendance
-| Method | Path | Roles |
-|--------|------|-------|
-| POST | `/v1/schools/{school_id}/attendance` | staff + teachers |
-| POST | `/v1/schools/{school_id}/attendance/bulk` | staff + teachers |
-| DELETE | `/v1/schools/{school_id}/attendance/{attendance_id}` | staff + teachers |
-| GET | `/v1/schools/{school_id}/classes/{class_id}/attendance?date=` | staff + teachers |
-| GET | `/v1/schools/{school_id}/students/{student_id}/attendance` | any |
-| GET | `/v1/schools/{school_id}/students/{student_id}/attendance/summary` | any |
-
-### Exams
-| Method | Path | Roles |
-|--------|------|-------|
-| POST | `/v1/schools/{school_id}/exams` | staff + teachers |
-| GET | `/v1/schools/{school_id}/classes/{class_id}/exams` | any |
-| GET | `/v1/schools/{school_id}/exams/{exam_id}` | staff + teachers |
-| DELETE | `/v1/schools/{school_id}/exams/{exam_id}` | staff + teachers |
-| POST | `/v1/schools/{school_id}/exams/{exam_id}/results` | staff + teachers |
-| POST | `/v1/schools/{school_id}/exams/{exam_id}/results/bulk` | staff + teachers |
-| GET | `/v1/schools/{school_id}/exams/{exam_id}/results` | staff + teachers |
-| GET | `/v1/schools/{school_id}/students/{student_id}/marksheet` | any |
-
-**Role groups:** `staff` = ADMIN, PRINCIPAL · `staff + teachers` = ADMIN, PRINCIPAL, TEACHER · `any` = all five roles (with row-level checks in handlers).
+The OpenAPI file (`docs/api/openapi.yaml`) can also be imported into Postman.
+That gives a plain list of operations with no scripts.

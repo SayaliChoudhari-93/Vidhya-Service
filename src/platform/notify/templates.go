@@ -109,3 +109,17 @@ func BreachNoticeEmail(schoolName, title, message, contact string) Message {
 		Body:    body + signature,
 	}
 }
+
+// MeetingEmail tells a parent about a parent-teacher meeting: an
+// invitation, a change, a cancellation or notes shared afterwards. title
+// and body are the same text the parent sees in the app's notifications.
+func MeetingEmail(schoolName, firstName, title, body string) Message {
+	greeting := "Dear parent"
+	if firstName != "" {
+		greeting = "Dear " + firstName
+	}
+	return Message{
+		Subject: fmt.Sprintf("[%s] %s", schoolName, title),
+		Body:    greeting + ",\n\n" + body + signature,
+	}
+}

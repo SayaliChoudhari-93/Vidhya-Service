@@ -113,6 +113,18 @@ func TestFeatureHappyPaths(t *testing.T) {
 	t.Run("daily operations", func(t *testing.T) {
 		r := e.req("POST", base+"/timetable", P, map[string]interface{}{"classId": w.Class1, "dayOfWeek": 1, "periodNumber": 1, "subjectId": w.Maths, "teacherId": w.Teacher1})
 		require.Contains(t, []int{200, 201}, r.Code, r.Body.String())
+		// Bad slots are refused by the service on every database, not only
+		// by Postgres's CHECK constraint (found by the Postman run).
+		for name, bad := range map[string]map[string]interface{}{
+			"day 7":         {"dayOfWeek": 7, "periodNumber": 1},
+			"day -1":        {"dayOfWeek": -1, "periodNumber": 1},
+			"period 0":      {"dayOfWeek": 1, "periodNumber": 0},
+			"bad time":      {"dayOfWeek": 1, "periodNumber": 2, "startTime": "9am"},
+			"ends at start": {"dayOfWeek": 1, "periodNumber": 2, "startTime": "09:00", "endTime": "09:00"},
+		} {
+			bad["classId"], bad["subjectId"] = w.Class1, w.Maths
+			require.Equal(t, 400, e.req("POST", base+"/timetable", P, bad).Code, name)
+		}
 		e.must(200, "GET", base+"/classes/"+w.Class1+"/timetable", w.Student1Tok, nil)
 		e.must(201, "POST", base+"/homework", w.Teacher1Tok, map[string]string{"classId": w.Class1, "subjectId": w.Maths, "title": "Ex 1.1", "dueDate": "2026-07-15"})
 		require.Equal(t, 403, e.req("POST", base+"/homework", w.Teacher1Tok, map[string]string{"classId": w.Class2, "subjectId": w.Science, "title": "X", "dueDate": "2026-07-15"}).Code)

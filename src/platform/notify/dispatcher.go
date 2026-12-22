@@ -9,6 +9,7 @@ import (
 
 	"vidhya-service/src/logger"
 	"vidhya-service/src/model"
+	"vidhya-service/src/requestid"
 )
 
 func base64Std(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
@@ -38,8 +39,10 @@ func (d *Dispatcher) Run(ctx context.Context) {
 	ticker := time.NewTicker(d.interval)
 	defer ticker.Stop()
 	for {
-		if _, err := d.DispatchOnce(ctx); err != nil && ctx.Err() == nil {
-			logger.Log.Error("", "MAIL_DISPATCH_ERROR", "%s", err)
+		// Each poll is one job run with its own correlation ID.
+		run := requestid.ForJob(ctx, "mail")
+		if _, err := d.DispatchOnce(run); err != nil && ctx.Err() == nil {
+			logger.Log.ErrorCtx(run, "MAIL_DISPATCH_ERROR", "%s", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -91,16 +94,27 @@ func (d *Dispatcher) DispatchOnce(ctx context.Context) (int, error) {
 		updates := map[string]interface{}{"last_error": truncate(sendErr.Error(), 500)}
 		if attempt >= d.maxAttempts {
 			updates["status"] = model.OutboxFailed
-			logger.Log.Error("", "MAIL_FAILED", "giving up on notification %s after %d attempts: %s", row.ID, attempt, sendErr)
+			// Logged under the ID of the request that queued the email, so
+			// the failure joins that request's lines.
+			logger.Log.Error(originOf(ctx, row), "MAIL_FAILED", "giving up on notification %s after %d attempts: %s", row.ID, attempt, sendErr)
 		} else {
 			// Exponential back-off: 30s, 1m, 2m, 4m, ...
 			backoff := time.Duration(30<<uint(attempt-1)) * time.Second
 			updates["next_attempt_at"] = time.Now().Add(backoff)
-			logger.Log.Warn("", "notification %s attempt %d failed, retrying in %s: %s", row.ID, attempt, backoff, sendErr)
+			logger.Log.Warn(originOf(ctx, row), "notification %s attempt %d failed, retrying in %s: %s", row.ID, attempt, backoff, sendErr)
 		}
 		d.db.WithContext(ctx).Model(&model.NotificationOutbox{}).Where("id = ?", row.ID).Updates(updates)
 	}
 	return sent, nil
+}
+
+// originOf is the correlation ID to log a delivery under: the request that
+// queued the email, else the dispatcher run.
+func originOf(ctx context.Context, row model.NotificationOutbox) string {
+	if row.RequestID != "" {
+		return row.RequestID
+	}
+	return requestid.FromContext(ctx)
 }
 
 func truncate(s string, n int) string {

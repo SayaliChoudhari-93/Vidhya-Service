@@ -90,6 +90,9 @@ func AuthMiddleware(issuer *util.JWTIssuer, users UserLookup) func(http.Handler)
 				return
 			}
 
+			// Record the verified caller for the access log and every *Ctx
+			// log line of this request (IDs only).
+			requestid.InfoFrom(r.Context()).Set(claims.UserID, string(claims.Role), claims.SchoolID)
 			next.ServeHTTP(w, r.WithContext(withClaims(r.Context(), claims)))
 		})
 	}
@@ -227,9 +230,11 @@ func RecoverMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				logger.Log.Error(requestid.FromContext(r.Context()), "PANIC", "%s %s: %v\n%s",
+				// requestid.Middleware runs outside this one (see NewRouter), so
+				// the panic line carries the request's correlation ID.
+				logger.Log.ErrorCtx(r.Context(), "PANIC", "%s %s: %v\n%s",
 					r.Method, r.URL.Path, rec, debug.Stack())
-				util.WriteJSON(w, http.StatusInternalServerError, map[string]interface{}{"error": apperrors.ErrInternal})
+				util.WriteJSON(w, http.StatusInternalServerError, util.ErrorBody(r.Context(), *apperrors.ErrInternal))
 			}
 		}()
 		next.ServeHTTP(w, r)

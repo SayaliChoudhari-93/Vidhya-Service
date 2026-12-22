@@ -18,8 +18,18 @@ func RequestIDFromContext(ctx context.Context) string {
 }
 
 // errorEnvelope is the JSON shape returned for every failed API call.
+// RequestID is the request's correlation ID (also in the X-Request-Id
+// header). A user who reports an error quotes it, and support finds the
+// request's log lines and audit rows with one search.
 type errorEnvelope struct {
-	Error apperrors.AppError `json:"error"`
+	Error     apperrors.AppError `json:"error"`
+	RequestID string             `json:"requestId,omitempty"`
+}
+
+// ErrorBody is the error envelope for code that writes an error without an
+// *http.Request at hand (the panic and not-found handlers).
+func ErrorBody(ctx context.Context, e apperrors.AppError) interface{} {
+	return errorEnvelope{Error: e, RequestID: requestid.FromContext(ctx)}
 }
 
 // WriteJSON writes any value as a JSON response body with the given status.
@@ -39,7 +49,7 @@ func WriteJSON(w http.ResponseWriter, status int, body interface{}) {
 // an internal server error (its details are logged, not exposed to the client).
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	if appErr, ok := err.(*apperrors.AppError); ok {
-		WriteJSON(w, appErr.HTTPStatus, errorEnvelope{Error: *appErr})
+		WriteJSON(w, appErr.HTTPStatus, errorEnvelope{Error: *appErr, RequestID: RequestIDFromContext(r.Context())})
 		return
 	}
 
@@ -47,13 +57,12 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	// slipping past an application-level pre-check due to a race) is
 	// translated into a clean 4xx instead of leaking a 500.
 	if translated, ok := apperrors.TranslateDBError(err).(*apperrors.AppError); ok {
-		WriteJSON(w, translated.HTTPStatus, errorEnvelope{Error: *translated})
+		WriteJSON(w, translated.HTTPStatus, errorEnvelope{Error: *translated, RequestID: RequestIDFromContext(r.Context())})
 		return
 	}
 
-	reqID := RequestIDFromContext(r.Context())
-	logger.Log.Error(reqID, "UNHANDLED_ERROR", "%s %s: %v", r.Method, r.URL.Path, err)
-	WriteJSON(w, http.StatusInternalServerError, errorEnvelope{Error: *apperrors.ErrInternal})
+	logger.Log.ErrorCtx(r.Context(), "UNHANDLED_ERROR", "%s %s: %v", r.Method, r.URL.Path, err)
+	WriteJSON(w, http.StatusInternalServerError, errorEnvelope{Error: *apperrors.ErrInternal, RequestID: RequestIDFromContext(r.Context())})
 }
 
 // WriteCreated writes a 201 Created response with the given body.

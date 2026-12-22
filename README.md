@@ -173,8 +173,12 @@ curl -s http://localhost:8080/vidhyaservice/health
 Login: `admin@vidhya.local` / `Vidhya@Local1` → `POST http://localhost:8080/vidhyaservice/v1/auth/login`
 
 **Postman:** import `docs/postman/vidhya-service.postman_collection.json` and
-`docs/postman/vidhya-service-local.postman_environment.json` (see
-`docs/postman/README.md`).
+`docs/postman/vidhya-service-local.postman_environment.json`. The collection
+has every route (248 routes in 259 requests). It is generated from the code,
+and a test runs it against the API on every push. Run **00 - Start here →
+Login (admin)**, then any request, or the whole collection with the Collection
+Runner. Start the service with `APP_MFA_REQUIRED_ROLES=none` to skip
+two-factor sign-in locally. See `docs/postman/README.md`.
 
 ### 3.4 Stopping / resetting
 
@@ -531,7 +535,36 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | GET | `…/fees/outstanding?classId=&asOf=` | staff, accountant | Defaulters with ageing |
 | POST | `…/accountants` | staff | Create an accountant |
 
-#### Custom roles (ADMIN only)
+#### Parent-teacher meetings and notifications
+
+How a meeting runs, and what the UI shows:
+
+1. **Schedule** (class teacher, subject teacher of the division, or
+   principal): `POST …/meetings` with `classId`, `title`, `agenda` (a list of
+   points), `mode` (`IN_PERSON`, `ONLINE` with an https link, or `PHONE`),
+   `location`, `startsAt`, `endsAt` and `slotMinutes` (0 = everyone at the
+   start). Add `studentIds` to invite chosen students only. Slots follow
+   roll order.
+2. **Invite**: every active parent of each invited student gets one email
+   and one in-app notification naming their child's slot and the agenda. A
+   parent under a court-order block gets nothing.
+3. **Parent's view**: the bell badge (`GET …/me/notifications/unread-count`),
+   the notifications page (`GET …/me/notifications`), and the meeting
+   (`GET …/me/meetings` or `GET …/meetings/{id}`) with only their own child's
+   slot. The parent answers with
+   `POST …/meetings/{id}/invites/{student_id}/response
+   {"response":"ACCEPTED","note":"…"}`.
+4. **Teacher's view**: `GET …/meetings` (only the divisions they teach) with
+   accepted, declined and pending counts and each family's note.
+5. **Changes**: `PUT …/meetings/{id}` (a new time, slots, place or mode
+   notifies everyone again) and `POST …/meetings/{id}/cancel {"reason":…}`.
+6. **Afterwards**: `PUT …/meetings/{id}/outcome` records who came and
+   per-child notes and completes the meeting. Families with notes are
+   notified and read them in the app.
+7. **A student's meeting dates**: `GET …/students/{id}/meetings`, for
+   whoever may see the student.
+
+### Custom roles (ADMIN only)
 
 | Method | Path | Roles | What it does |
 |---|---|---|---|
@@ -758,6 +791,7 @@ continues — **the service always runs on Postgres alone**.
 | `AUTH_INVITE_TOKEN_TTL` | `72h` | Invite link validity |
 | `APP_PUBLIC_URL` | – | Web app base URL for email links |
 | `METRICS_TOKEN` | – | Bearer token for `/metrics` scrapers |
+| `LOG_FORMAT` / `LOG_LEVEL` | `TEXT` / `INFO` | Use `JSON` in production. Every line carries the request's `requestId` and the caller's `userId`, `role` and `schoolId`; see [docs/operations/logging-and-correlation.md](docs/operations/logging-and-correlation.md) |
 | `MAIL_DRIVER` | `log` | `smtp` required in production |
 | `MAIL_FROM` | dev value | Sender of every email, e.g. `Vidhya <no-reply@mail.yourdomain.in>`. Required in production, on a domain with SPF/DKIM/DMARC – see [docs/operations/email-domain.md](docs/operations/email-domain.md) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | – | STARTTLS on 587, implicit TLS on 465 |
@@ -774,6 +808,27 @@ CI (`.github/workflows/ci.yml`) runs the same, with `-race`, plus
 `govulncheck` and the Postgres job below. Every change needs tests for the
 happy path, the wrong role and access from another school (see
 [`AGENTS.md`](AGENTS.md)).
+
+### 7.1a What the tests prove
+
+[`docs/engineering/TESTING.md`](docs/engineering/TESTING.md) is the catalogue.
+In short, besides each feature's own tests:
+
+- **Sweeps over every route.** A route added later is covered automatically.
+  - Every role a route does not allow gets `403 FORBIDDEN`.
+  - Forged, expired, edited and revoked tokens get `401`.
+  - Garbage input never causes a 5xx or leaks SQL.
+  - Another school's users and ids are always refused.
+  - No parent, student or teacher can read or change a child who is not
+    theirs.
+- **Persona tests** (`src/web/personas_http_test.go`) walk through the working
+  day of a parent, student, teacher, principal, accountant, trustee and
+  librarian, both what they can do and what they cannot.
+- **Postman run** (`src/web/postman_run_test.go`): every request of the
+  generated collection runs in order and must get its expected status.
+- **Correlation IDs** (`src/web/correlation_test.go`): one ID per request on
+  every log line, in the error body, the audit rows and the queued emails,
+  and no secrets or SQL values in the logs.
 
 ### 7.2 On real Postgres
 

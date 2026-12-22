@@ -2,10 +2,15 @@ package logger
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"vidhya-service/src/requestid"
 )
 
 func TestJSONFormatWritesOneObjectPerLine(t *testing.T) {
@@ -57,5 +62,40 @@ func TestUnknownFormatFallsBackToText(t *testing.T) {
 	NewWithFormat("info", "xml", &buf).Info("", "x")
 	if !strings.Contains(buf.String(), "[INFO] x") {
 		t.Fatalf("got %q", buf.String())
+	}
+}
+
+func TestCtxMethodsAddCorrelationAndCaller(t *testing.T) {
+	var buf bytes.Buffer
+	l := NewWithFormat("info", "json", &buf)
+	var ctx context.Context = context.Background()
+	h := requestid.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { ctx = r.Context() }))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+	requestid.InfoFrom(ctx).Set("u-1", "TEACHER", "s-1")
+
+	l.ErrorCtx(ctx, "X_FAILED", "could not %s", "save")
+	l.InfoCtx(context.Background(), "no request") // outside a request: no fields
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	var first, second map[string]interface{}
+	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil {
+		t.Fatal(err)
+	}
+	_ = json.Unmarshal([]byte(lines[1]), &second)
+	if first["requestId"] != requestid.FromContext(ctx) || first["userId"] != "u-1" || first["role"] != "TEACHER" ||
+		first["schoolId"] != "s-1" || first["code"] != "X_FAILED" || first["msg"] != "could not save" {
+		t.Fatalf("first = %v", first)
+	}
+	if _, ok := second["requestId"]; ok {
+		t.Fatalf("second = %v", second)
+	}
+}
+
+func TestTextFormatShowsCallerAfterMessage(t *testing.T) {
+	var buf bytes.Buffer
+	l := NewWithFormat("info", "text", &buf)
+	l.Access(LevelWarn, Fields{RequestID: "r1", Code: "HTTP_REFUSED", UserID: "u1", Role: "PARENT", SchoolID: "s1"}, "GET /x 403 2ms")
+	got := buf.String()
+	if !strings.Contains(got, "[WARN] [req:r1] [HTTP_REFUSED] GET /x 403 2ms user=u1 role=PARENT school=s1") {
+		t.Fatalf("got %q", got)
 	}
 }

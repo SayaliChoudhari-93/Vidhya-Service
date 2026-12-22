@@ -551,3 +551,26 @@ func TestResetMFADeletesRecoveryCodes(t *testing.T) {
 	require.False(t, st.Enabled)
 	require.Zero(t, st.RecoveryCodesRemaining)
 }
+
+// An enrolment that was started, then left while MFA_ENCRYPTION_KEY was
+// changed, cannot be decrypted. Finishing it must give a 400 asking the
+// user to set up again, not a 500 (found by the live Postman run); a new
+// setup then works.
+func TestEnableMFAWithUnreadablePendingSecretAsksToStartAgain(t *testing.T) {
+	f := newFixture(t, auth.Options{})
+	u := f.user(t, "stale-mfa@test.local", model.RolePrincipal, goodPassword)
+	ctx := context.Background()
+
+	_, err := f.svc.SetupMFA(ctx, u.ID)
+	require.NoError(t, err)
+	require.NoError(t, f.users.UpdateColumns(ctx, u.ID, map[string]interface{}{"mfa_pending_secret": "sealed-under-an-old-key"}))
+
+	_, err = f.svc.EnableMFA(ctx, u.ID, "123456")
+	require.Equal(t, apperrors.ErrInvalidPayload.Code, appCode(err))
+	require.Contains(t, err.Error(), "setup again")
+
+	setup, err := f.svc.SetupMFA(ctx, u.ID)
+	require.NoError(t, err)
+	_, err = f.svc.EnableMFA(ctx, u.ID, f.code(t, setup.Secret))
+	require.NoError(t, err)
+}

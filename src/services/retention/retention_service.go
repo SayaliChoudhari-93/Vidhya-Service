@@ -32,6 +32,7 @@ import (
 	"vidhya-service/src/logger"
 	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
+	"vidhya-service/src/requestid"
 )
 
 // PersonalDataRetention is how long personal data is kept after leaving.
@@ -236,7 +237,7 @@ func (s *Service) Run(ctx context.Context) (RunResult, error) {
 			erased, err := s.erase(ctx, *u.SchoolID, u, now)
 			if err != nil {
 				res.Failed++
-				logger.Log.Error("", "RETENTION_ERASE_FAILED", "user %s: %s", u.ID, err)
+				logger.Log.ErrorCtx(ctx, "RETENTION_ERASE_FAILED", "user %s: %s", u.ID, err)
 				continue
 			}
 			for _, e := range erased {
@@ -304,10 +305,13 @@ func (s *Service) RunDaily(ctx context.Context) {
 	t := time.NewTicker(24 * time.Hour)
 	defer t.Stop()
 	for {
-		if r, err := s.Run(ctx); err != nil && ctx.Err() == nil {
-			logger.Log.Error("", "RETENTION_RUN_FAILED", "%s", err)
+		// One correlation ID per run: its log lines and the audit rows it
+		// writes ("PERSONAL_DATA_ERASED") share it.
+		run := requestid.ForJob(ctx, "retention")
+		if r, err := s.Run(run); err != nil && ctx.Err() == nil {
+			logger.Log.ErrorCtx(run, "RETENTION_RUN_FAILED", "%s", err)
 		} else if r.Erased > 0 || r.AuditRowsDeleted > 0 || r.Failed > 0 {
-			logger.Log.Info("", "Retention: erased %d, failed %d, audit rows deleted %d", r.Erased, r.Failed, r.AuditRowsDeleted)
+			logger.Log.InfoCtx(run, "Retention: erased %d, failed %d, audit rows deleted %d", r.Erased, r.Failed, r.AuditRowsDeleted)
 		}
 		select {
 		case <-ctx.Done():
