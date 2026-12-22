@@ -10,6 +10,7 @@ import (
 
 	"vidhya-service/src/logger"
 	"vidhya-service/src/model"
+	"vidhya-service/src/requestid"
 )
 
 // Recorder writes audit log rows.
@@ -58,6 +59,10 @@ func (r *Recorder) RecordEntry(ctx context.Context, row *model.AuditLog) error {
 	}
 	if row.CreatedAt.IsZero() {
 		row.CreatedAt = time.Now()
+	}
+	if row.RequestID == "" {
+		// Rows written by a background job carry the job run's ID.
+		row.RequestID = requestid.FromContext(ctx)
 	}
 	err := r.db.WithContext(ctx).Create(row).Error
 	if err != nil && row.SchoolID != nil {

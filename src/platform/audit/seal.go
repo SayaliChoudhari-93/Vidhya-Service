@@ -14,6 +14,7 @@ import (
 
 	"vidhya-service/src/logger"
 	"vidhya-service/src/model"
+	"vidhya-service/src/requestid"
 )
 
 // Tamper evidence for the audit log (DATA-12). Every UTC day of a scope's
@@ -168,7 +169,7 @@ func (r *Recorder) sealScope(ctx context.Context, scope string, last, now time.T
 		n++
 	}
 	if n > 0 {
-		logger.Log.Info("", "AUDIT_SEAL scope=%q through=%s chain=%s", scope, last.Format("2006-01-02"), prevChain)
+		logger.Log.InfoCtx(ctx, "AUDIT_SEAL scope=%q through=%s chain=%s", scope, last.Format("2006-01-02"), prevChain)
 	}
 	return n, nil
 }
@@ -243,10 +244,11 @@ func (r *Recorder) RunDaily(ctx context.Context) {
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
 	for {
-		if res, err := r.Seal(ctx, time.Now()); err != nil {
-			logger.Log.Error("", "AUDIT_SEAL_FAILED", "%s", err)
+		run := requestid.ForJob(ctx, "audit-seal")
+		if res, err := r.Seal(run, time.Now()); err != nil {
+			logger.Log.ErrorCtx(run, "AUDIT_SEAL_FAILED", "%s", err)
 		} else if res.DaysSealed > 0 {
-			logger.Log.Info("", "Audit log sealed: %d day(s) across %d scope(s)", res.DaysSealed, res.Scopes)
+			logger.Log.InfoCtx(run, "Audit log sealed: %d day(s) across %d scope(s)", res.DaysSealed, res.Scopes)
 		}
 		select {
 		case <-ctx.Done():

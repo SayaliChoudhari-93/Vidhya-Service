@@ -261,6 +261,9 @@ type NotificationOutbox struct {
 	NextAttempt *time.Time `json:"nextAttemptAt,omitempty" gorm:"column:next_attempt_at"`
 	CreatedAt   time.Time  `json:"createdAt" gorm:"column:created_at"`
 	SentAt      *time.Time `json:"sentAt,omitempty" gorm:"column:sent_at"`
+	// RequestID is the correlation ID of the request that queued it, so a
+	// delivery failure can be traced back to that request.
+	RequestID string `json:"requestId,omitempty" gorm:"column:request_id"`
 }
 
 // Outbox statuses.

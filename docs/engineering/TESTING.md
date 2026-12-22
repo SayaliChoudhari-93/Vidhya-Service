@@ -102,17 +102,53 @@ test (rule TEST-01).
    sweep fails, the route is wrong, not the sweep.
 5. If a persona's day changes, update `personas_http_test.go` and
    `role-review.md`.
-6. Add the new requests to the Postman collection (`docs/postman/`),
-   including a negative check.
+6. Regenerate the Postman collection:
+   `UPDATE_POSTMAN=1 go test ./src/web -run TestPostmanCollectionIsUpToDate`.
+   `TestPostmanCollectionCoversEveryRoute` fails until the route is in it.
+   If `TestPostmanCollectionRunsAgainstTheAPI` fails, give the request real
+   values in `pmOverrides` (see `docs/postman/README.md`).
 
-## 5. Manual testing with Postman
+## 5. Postman and newman
 
-`docs/postman/vidhya-service.postman_collection.json` has three folders for
-this:
+`docs/postman/vidhya-service.postman_collection.json` holds every route. It
+is generated from the code and checked by four tests:
 
-- `09 - Parent-teacher meetings`;
-- `10 - Notifications`;
-- `11 - Negative checks (must be refused)`.
+| Test | Proves |
+|------|--------|
+| `TestPostmanCollectionCoversEveryRoute` | No route is missing |
+| `TestPostmanCollectionIsUpToDate` | The committed file matches the generator |
+| `TestPostmanCollectionRunsAgainstTheAPI` | All 259 requests, in order, get their expected status from the real handlers (no 5xx anywhere) |
+| `TestPostmanCollectionMatchesRoutes` | Every request calls a real route; the 9 negative checks accept no 2xx |
 
-Each request in folder 11 has a Postman test that passes only when the API
-refuses it. Run the folder with the Postman runner after any change.
+Folder **27 - Negative checks (must be refused)** asserts refusals: no token,
+a garbage token, a parent reading every student, the audit log or another
+school, malformed JSON. A live run with newman against Postgres:
+
+```bash
+APP_MFA_REQUIRED_ROLES=none make run   # local only
+npx newman run docs/postman/vidhya-service.postman_collection.json \
+  -e docs/postman/vidhya-service-local.postman_environment.json
+```
+
+The first live run found two bugs that SQLite could not show. The
+timetable accepted `dayOfWeek: 10`, which only Postgres's CHECK constraint
+refused: the service now checks the day, period and times itself. Finishing
+a two-factor enrolment after `MFA_ENCRYPTION_KEY` changed gave a 500: it now
+gives a 400 asking the user to set up again.
+
+## 5a. Logs and correlation IDs
+
+`src/web/correlation_test.go`, `src/requestid`, `src/logger` and
+`src/db/sqllog_test.go` prove:
+
+- each request gets its own ID, kept from a safe `X-Request-Id` and replaced
+  when the header is unsafe;
+- exactly one access line per request, with the route template, the status
+  and the caller (`userId`, `role`, `schoolId`), and no query string or
+  token;
+- the right level for each event: WARN for 401, 403 and 429, ERROR for 5xx
+  and panics, all under the request's ID, which the error body also carries;
+- audit rows and queued emails keep the request's ID, and the mail
+  dispatcher logs a failure under it;
+- SQL errors are logged without values, including for raw `Scan` queries;
+- health checks are not logged.

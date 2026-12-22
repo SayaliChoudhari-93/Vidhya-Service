@@ -14,7 +14,9 @@ import (
 // hand. This test keeps it honest: every request in it must call a route
 // that exists, with a method that route accepts, so the collection can
 // never drift from the code. Requests under "Negative checks" must also
-// carry a Postman test that asserts the refusal.
+// carry a Postman test that asserts the refusal, and accept no 2xx.
+// postman_gen_test.go generates the file and checks every route is in it;
+// postman_run_test.go runs it against the API.
 
 type postmanItem struct {
 	Name    string        `json:"name"`
@@ -30,7 +32,10 @@ type postmanItem struct {
 	} `json:"event"`
 }
 
-var postmanVar = regexp.MustCompile(`\{\{[a-zA-Z_]+\}\}`)
+var (
+	postmanVar    = regexp.MustCompile(`\{\{[a-zA-Z0-9_]+\}\}`)
+	postmanExpect = regexp.MustCompile(`to\.be\.oneOf\(\[([0-9, ]+)\]\)`)
+)
 
 func TestPostmanCollectionMatchesRoutes(t *testing.T) {
 	raw, err := os.ReadFile("../../docs/postman/vidhya-service.postman_collection.json")
@@ -46,7 +51,7 @@ func TestPostmanCollectionMatchesRoutes(t *testing.T) {
 		known[r.Method+" "+pathVar.ReplaceAllString(r.Path, "{}")] = true
 	}
 
-	n := 0
+	n, neg := 0, 0
 	var walk func(items []postmanItem, folder string)
 	walk = func(items []postmanItem, folder string) {
 		for _, it := range items {
@@ -67,17 +72,20 @@ func TestPostmanCollectionMatchesRoutes(t *testing.T) {
 			path = postmanVar.ReplaceAllString(path, "{}")
 			key := it.Request.Method + " " + path
 			require.True(t, known[key], "Postman request %q (%s) calls %s, which is not a route", it.Name, folder, key)
-			if strings.HasPrefix(folder, "11 -") && it.Name != "Login (parent)" {
+			if strings.Contains(folder, "Negative checks") {
 				script := ""
 				for _, ev := range it.Event {
 					script += strings.Join(ev.Script.Exec, "\n")
 				}
-				require.Contains(t, script, "pm.test(", "negative check %q must assert the refusal", it.Name)
-				require.NotContains(t, script, "200", "negative check %q must not accept success", it.Name)
+				m := postmanExpect.FindStringSubmatch(script)
+				require.NotNil(t, m, "negative check %q must assert the refusal", it.Name)
+				require.NotRegexp(t, `\b2\d\d\b`, m[1], "negative check %q must not accept success", it.Name)
+				neg++
 			}
 			n++
 		}
 	}
 	walk(c.Item, "")
-	require.Greater(t, n, 60)
+	require.Greater(t, n, 200)
+	require.GreaterOrEqual(t, neg, 9)
 }

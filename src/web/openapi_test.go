@@ -825,7 +825,9 @@ func generateOpenAPI(t *testing.T) []byte {
 	g.components["Error"] = map[string]interface{}{"type": "object", "properties": map[string]interface{}{
 		"error": map[string]interface{}{"type": "object", "properties": map[string]interface{}{
 			"code": map[string]interface{}{"type": "string", "example": "NOT_FOUND"}, "message": map[string]interface{}{"type": "string"},
-		}}}}
+		}},
+		"requestId": map[string]interface{}{"type": "string", "description": "Correlation ID of the request (also in the X-Request-Id header). Quote it when reporting a problem."},
+	}}
 
 	doc := map[string]interface{}{
 		"openapi": "3.0.3",
@@ -837,7 +839,10 @@ func generateOpenAPI(t *testing.T) []byte {
 				"`/v1/schools/{school_id}` work only on the caller's own school (ADMIN: any school); IDs of another " +
 				"school answer 404. `x-roles` lists the roles allowed; handlers narrow further (a teacher only for " +
 				"classes they teach, a student only for themselves, a parent only for their children). Errors are " +
-				"`{\"error\": {\"code\", \"message\"}}`.\n\n" +
+				"`{\"error\": {\"code\", \"message\"}, \"requestId\"}`.\n\n" +
+				"Every response carries `X-Request-Id`, one ID per request. Send your own (up to 64 letters, digits, " +
+				"`-`, `_` or `.`) to join your logs to ours; anything else is replaced. The same ID is on the server's " +
+				"log lines, audit rows and emails for that request.\n\n" +
 				"STAFF users hold custom roles: ADMIN defines a role from a fixed permission catalogue and assigns it " +
 				"to a STAFF user for chosen divisions and a limited time. `x-staff-permission` names the permission a " +
 				"route needs.",

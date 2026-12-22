@@ -91,6 +91,8 @@ explains why it exists (`src/services/<module>/`). For the endpoints, see
 | Dashboard | Students, teachers, divisions, pending leave, the 30-day attendance rate, fees collected and upcoming meetings. Open to the principal, and to trustees through `reports.read`. | `services/analytics` |
 | Alerts | Daily alerts for the principal: divisions without attendance, long absences, low attendance, results not yet entered. A platform health summary for the ADMIN. | `services/monitoring` |
 | Health and metrics | Liveness, readiness, Prometheus metrics and outbox health. | `handlers_health.go`, `platform/metrics` |
+| Correlation IDs and logs | One `requestId` per request on every log line, with who made it (`userId`, `role`, `schoolId`). One access line per request (route template, status, time), WARN for refusals and slow calls, ERROR for 5xx and SQL errors. The ID is in the error body, the audit rows and queued emails, so a failed email leads back to its request. Never logs passwords, tokens, OTPs, SQL values or query strings. Why per request and not per session: [logging-and-correlation.md](operations/logging-and-correlation.md). | `requestid`, `web/access_log.go`, `logger`, `db/sqllog.go` |
+| Postman collection | Every route, generated from the code, with example bodies and saved IDs. A test runs it against the API on every push; checked live with newman. | `docs/postman`, `web/postman_gen_test.go` |
 
 ## 7. How safety is enforced
 

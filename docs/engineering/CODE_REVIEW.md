@@ -46,8 +46,8 @@ security (see `.github/CODEOWNERS`).
 ### Behaviour
 - [ ] Tests: happy path, wrong role, cross-school, and the bug's regression test (TEST-01, TEST-02).
 - [ ] The sweeps pass with no new exclusions; a persona whose day changed has an updated persona test (TEST-04, TEST-05, `docs/engineering/TESTING.md`).
-- [ ] New requests are in the Postman collection, with a negative check for a refused case.
-- [ ] OpenAPI regenerated for API changes; Postman updated for core flows (API-02).
+- [ ] OpenAPI and the Postman collection regenerated for API changes (API-02); new request values added to `pmOverrides` if the run test needed them.
+- [ ] New log lines use `InfoCtx`/`WarnCtx`/`ErrorCtx(ctx, …)` so they carry the `requestId`, and log no password, token, OTP or personal data.
 - [ ] Schema changes are a new changelog file, and `make test-postgres` passes (DB-01).
 - [ ] New config has a safe default and, if security-relevant, a production check in `config.validate()` (SEC-09).
 - [ ] Emails go through the outbox (NOTIF-01).

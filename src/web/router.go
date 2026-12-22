@@ -7,6 +7,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
 	"vidhya-service/src/platform/metrics"
 	"vidhya-service/src/requestid"
@@ -94,8 +95,12 @@ var routePermissions = map[string]model.Permission{}
 func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is intentionally linear and easy to scan
 	cfg := a.Config
 	router := mux.NewRouter().StrictSlash(true)
-	router.Use(RecoverMiddleware)
+	// Order matters: the correlation ID is assigned first, so the access
+	// log and a recovered panic both carry it, and AccessLog sits outside
+	// RecoverMiddleware so a panic is still logged as one 500 line.
 	router.Use(requestid.Middleware)
+	router.Use(AccessLog)
+	router.Use(RecoverMiddleware)
 	router.Use(SecurityHeaders(cfg.IsProduction()))
 	router.Use(metrics.Global().Wrap)
 	router.Use(CORSMiddleware(cfg.Server.AllowedOrigins))
@@ -107,8 +112,8 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// CORS preflight (OPTIONS). Give those paths the same protective stack.
 	fallback := func(status int, code, msg string) http.Handler {
 		return Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			util.WriteJSON(w, status, map[string]interface{}{"error": map[string]string{"code": code, "message": msg}})
-		}), RecoverMiddleware, requestid.Middleware, SecurityHeaders(cfg.IsProduction()), CORSMiddleware(cfg.Server.AllowedOrigins))
+			util.WriteJSON(w, status, util.ErrorBody(r.Context(), apperrors.AppError{Code: code, Message: msg}))
+		}), requestid.Middleware, AccessLog, RecoverMiddleware, SecurityHeaders(cfg.IsProduction()), CORSMiddleware(cfg.Server.AllowedOrigins))
 	}
 	router.NotFoundHandler = fallback(http.StatusNotFound, "NOT_FOUND", "resource not found")
 	router.MethodNotAllowedHandler = fallback(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed")

@@ -25,7 +25,7 @@ import (
 // TimetableSlotRequest is the payload for upserting a timetable slot.
 type TimetableSlotRequest struct {
 	ClassID      string  `json:"classId"`
-	DayOfWeek    int     `json:"dayOfWeek"`
+	DayOfWeek    int     `json:"dayOfWeek"` // 0 = Sunday ... 6 = Saturday
 	PeriodNumber int     `json:"periodNumber"`
 	SubjectID    string  `json:"subjectId"`
 	TeacherID    *string `json:"teacherId,omitempty"`
@@ -119,6 +119,25 @@ func NewService(repo *repository.PilotRepository, studentRepo *repository.Studen
 func (s *Service) UpsertTimetableSlot(ctx context.Context, schoolID string, req TimetableSlotRequest) (*model.TimetableSlot, error) {
 	if req.ClassID == "" || req.SubjectID == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "classId and subjectId are required")
+	}
+	// Checked here as well as by the database (CHECK day_of_week BETWEEN 0
+	// AND 6), so every store gives the same clear 400.
+	if req.DayOfWeek < 0 || req.DayOfWeek > 6 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dayOfWeek must be 0 (Sunday) to 6 (Saturday)")
+	}
+	if req.PeriodNumber < 1 || req.PeriodNumber > 20 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "periodNumber must be 1 to 20")
+	}
+	for _, t := range []string{req.StartTime, req.EndTime} {
+		if t == "" {
+			continue
+		}
+		if _, err := time.Parse("15:04", t); err != nil {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "startTime and endTime must be HH:MM (24-hour)")
+		}
+	}
+	if req.StartTime != "" && req.EndTime != "" && req.EndTime <= req.StartTime {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "endTime must be after startTime")
 	}
 	slot := &model.TimetableSlot{
 		ID:           uuid.NewString(),

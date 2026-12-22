@@ -173,8 +173,12 @@ curl -s http://localhost:8080/vidhyaservice/health
 Login: `admin@vidhya.local` / `Vidhya@Local1` → `POST http://localhost:8080/vidhyaservice/v1/auth/login`
 
 **Postman:** import `docs/postman/vidhya-service.postman_collection.json` and
-`docs/postman/vidhya-service-local.postman_environment.json` (see
-`docs/postman/README.md`).
+`docs/postman/vidhya-service-local.postman_environment.json`. The collection
+has every route (248 routes in 259 requests). It is generated from the code,
+and a test runs it against the API on every push. Run **00 - Start here →
+Login (admin)**, then any request, or the whole collection with the Collection
+Runner. Start the service with `APP_MFA_REQUIRED_ROLES=none` to skip
+two-factor sign-in locally. See `docs/postman/README.md`.
 
 ### 3.4 Stopping / resetting
 
@@ -787,6 +791,7 @@ continues — **the service always runs on Postgres alone**.
 | `AUTH_INVITE_TOKEN_TTL` | `72h` | Invite link validity |
 | `APP_PUBLIC_URL` | – | Web app base URL for email links |
 | `METRICS_TOKEN` | – | Bearer token for `/metrics` scrapers |
+| `LOG_FORMAT` / `LOG_LEVEL` | `TEXT` / `INFO` | Use `JSON` in production. Every line carries the request's `requestId` and the caller's `userId`, `role` and `schoolId`; see [docs/operations/logging-and-correlation.md](docs/operations/logging-and-correlation.md) |
 | `MAIL_DRIVER` | `log` | `smtp` required in production |
 | `MAIL_FROM` | dev value | Sender of every email, e.g. `Vidhya <no-reply@mail.yourdomain.in>`. Required in production, on a domain with SPF/DKIM/DMARC – see [docs/operations/email-domain.md](docs/operations/email-domain.md) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | – | STARTTLS on 587, implicit TLS on 465 |
@@ -819,6 +824,11 @@ In short, besides each feature's own tests:
 - **Persona tests** (`src/web/personas_http_test.go`) walk through the working
   day of a parent, student, teacher, principal, accountant, trustee and
   librarian, both what they can do and what they cannot.
+- **Postman run** (`src/web/postman_run_test.go`): every request of the
+  generated collection runs in order and must get its expected status.
+- **Correlation IDs** (`src/web/correlation_test.go`): one ID per request on
+  every log line, in the error body, the audit rows and the queued emails,
+  and no secrets or SQL values in the logs.
 
 ### 7.2 On real Postgres
 

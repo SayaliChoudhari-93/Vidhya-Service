@@ -10,7 +10,6 @@ import (
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
 	"vidhya-service/src/config"
 )
@@ -19,7 +18,7 @@ import (
 // underlying connection pool.
 func Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	gormDB, err := gorm.Open(postgres.Open(cfg.PostgresDSN()), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Warn),
+		Logger: NewSQLLogger(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("db.Open: connect to postgres: %w", err)

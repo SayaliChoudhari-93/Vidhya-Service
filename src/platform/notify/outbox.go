@@ -16,6 +16,7 @@ import (
 
 	"vidhya-service/src/logger"
 	"vidhya-service/src/model"
+	"vidhya-service/src/requestid"
 )
 
 // Channels supported by the outbox table's CHECK constraint.
@@ -55,12 +56,13 @@ func (o *Outbox) Enqueue(ctx context.Context, schoolID *string, channel, recipie
 		Status:      model.OutboxPending,
 		NextAttempt: &now,
 		CreatedAt:   now,
+		RequestID:   requestid.FromContext(ctx),
 	}
 	if err := o.db.WithContext(ctx).Create(row).Error; err != nil {
 		return fmt.Errorf("notify.Enqueue: %w", err)
 	}
 	// Never log the body: it can contain one-time links.
-	logger.Log.Info("", "Notification queued: id=%s channel=%s recipient=%s", row.ID, channel, MaskEmail(recipient))
+	logger.Log.InfoCtx(ctx, "Notification queued: id=%s channel=%s recipient=%s", row.ID, channel, MaskEmail(recipient))
 	return nil
 }
 

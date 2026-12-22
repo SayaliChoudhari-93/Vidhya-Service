@@ -54,7 +54,9 @@ func TestHTTPLoginAndSession(t *testing.T) {
 		require.Equal(t, 401, a.Code)
 		require.Equal(t, a.Code, b.Code)
 		require.Equal(t, a.errCode(), b.errCode())
-		require.Equal(t, a.Body.String(), b.Body.String())
+		// Identical apart from each request's own correlation ID.
+		require.Equal(t, a.m()["error"], b.m()["error"])
+		require.NotEqual(t, a.m()["requestId"], b.m()["requestId"])
 	})
 
 	t.Run("refresh rotates and old refresh token is dead", func(t *testing.T) {
