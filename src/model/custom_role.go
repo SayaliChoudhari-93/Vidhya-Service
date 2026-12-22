@@ -29,6 +29,10 @@ const (
 	PermTimetableRead     Permission = "timetable.read" // timetable and subjects of a division
 	PermFeesRead          Permission = "fees.read"
 	PermFeesCollect       Permission = "fees.collect"
+	// PermReportsRead is for trustees and management-committee members:
+	// school-wide totals only (students, staff, attendance rate, fees
+	// collected), never a child's name or record.
+	PermReportsRead Permission = "reports.read"
 )
 
 // PermissionInfo describes a permission for the admin screen.
@@ -50,6 +54,7 @@ var Catalogue = []PermissionInfo{
 	{PermTimetableRead, "See the timetable and subjects", nil},
 	{PermFeesRead, "See fees, payments and receipts", nil},
 	{PermFeesCollect, "Collect fee payments", []Permission{PermFeesRead}},
+	{PermReportsRead, "See school-wide totals (for trustees): numbers of students and staff, attendance rate, fees collected; no child's name or record", nil},
 }
 
 // KnownPermission reports whether p is in the catalogue.

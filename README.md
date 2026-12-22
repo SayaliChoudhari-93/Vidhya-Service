@@ -531,7 +531,36 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | GET | `…/fees/outstanding?classId=&asOf=` | staff, accountant | Defaulters with ageing |
 | POST | `…/accountants` | staff | Create an accountant |
 
-#### Custom roles (ADMIN only)
+#### Parent-teacher meetings and notifications
+
+How a meeting runs, and what the UI shows:
+
+1. **Schedule** (class teacher, subject teacher of the division, or
+   principal): `POST …/meetings` with `classId`, `title`, `agenda` (a list of
+   points), `mode` (`IN_PERSON`, `ONLINE` with an https link, or `PHONE`),
+   `location`, `startsAt`, `endsAt` and `slotMinutes` (0 = everyone at the
+   start). Add `studentIds` to invite chosen students only. Slots follow
+   roll order.
+2. **Invite**: every active parent of each invited student gets one email
+   and one in-app notification naming their child's slot and the agenda. A
+   parent under a court-order block gets nothing.
+3. **Parent's view**: the bell badge (`GET …/me/notifications/unread-count`),
+   the notifications page (`GET …/me/notifications`), and the meeting
+   (`GET …/me/meetings` or `GET …/meetings/{id}`) with only their own child's
+   slot. The parent answers with
+   `POST …/meetings/{id}/invites/{student_id}/response
+   {"response":"ACCEPTED","note":"…"}`.
+4. **Teacher's view**: `GET …/meetings` (only the divisions they teach) with
+   accepted, declined and pending counts and each family's note.
+5. **Changes**: `PUT …/meetings/{id}` (a new time, slots, place or mode
+   notifies everyone again) and `POST …/meetings/{id}/cancel {"reason":…}`.
+6. **Afterwards**: `PUT …/meetings/{id}/outcome` records who came and
+   per-child notes and completes the meeting. Families with notes are
+   notified and read them in the app.
+7. **A student's meeting dates**: `GET …/students/{id}/meetings`, for
+   whoever may see the student.
+
+### Custom roles (ADMIN only)
 
 | Method | Path | Roles | What it does |
 |---|---|---|---|

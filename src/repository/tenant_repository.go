@@ -28,6 +28,11 @@ const (
 	ResFeeItem      Resource = "fee_item"
 	ResAcademicYear Resource = "academic_year"
 	ResActivity     Resource = "activity"
+	ResMeeting      Resource = "meeting"
+	// ResNotification is a user's in-app notification. own() proves only
+	// that it is of the school; services/meeting then refuses another
+	// person's notification (404).
+	ResNotification Resource = "notification"
 )
 
 // TenantRepository answers "does record X belong to school S?" - the check
@@ -78,6 +83,10 @@ func (r *TenantRepository) BelongsToSchool(ctx context.Context, res Resource, id
 		err = q.Model(&model.AcademicYear{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResActivity:
 		err = q.Model(&model.Activity{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResMeeting:
+		err = q.Model(&model.Meeting{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResNotification:
+		err = q.Model(&model.UserNotification{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	default:
 		return false, fmt.Errorf("TenantRepository.BelongsToSchool: unknown resource %q", res)
 	}

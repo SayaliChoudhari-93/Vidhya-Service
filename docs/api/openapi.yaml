@@ -338,13 +338,21 @@ components:
       type: object
     AnalyticsDashboardStats:
       properties:
+        attendanceRate30d:
+          type: number
         classCount:
           type: integer
+        feesCollected30d:
+          type: number
+        feesCollectedTotal:
+          type: number
         pendingLeaveCount:
           type: integer
         studentCount:
           type: integer
         teacherCount:
+          type: integer
+        upcomingMeetings:
           type: integer
       type: object
     AttendanceBulkEntry:
@@ -1378,6 +1386,169 @@ components:
         name:
           type: string
         subjectId:
+          type: string
+      type: object
+    MeetingCancelRequest:
+      properties:
+        reason:
+          type: string
+      type: object
+    MeetingCounts:
+      properties:
+        accepted:
+          type: integer
+        attended:
+          type: integer
+        declined:
+          type: integer
+        invited:
+          type: integer
+        pending:
+          type: integer
+      type: object
+    MeetingCreateRequest:
+      properties:
+        agenda:
+          items:
+            type: string
+          type: array
+        classId:
+          type: string
+        endsAt:
+          type: string
+        location:
+          type: string
+        mode:
+          type: string
+        slotMinutes:
+          type: integer
+        startsAt:
+          type: string
+        studentIds:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+      type: object
+    MeetingInbox:
+      properties:
+        notifications:
+          items:
+            $ref: '#/components/schemas/ModelUserNotification'
+          type: array
+        unread:
+          type: integer
+      type: object
+    MeetingInvite:
+      properties:
+        attended:
+          type: boolean
+        parentNote:
+          type: string
+        respondedAt:
+          format: date-time
+          type: string
+        response:
+          type: string
+        slotEnd:
+          format: date-time
+          type: string
+        slotStart:
+          format: date-time
+          type: string
+        studentId:
+          type: string
+        studentName:
+          type: string
+        summary:
+          type: string
+      type: object
+    MeetingMeeting:
+      properties:
+        agenda:
+          items:
+            type: string
+          type: array
+        cancelReason:
+          type: string
+        classId:
+          type: string
+        counts:
+          $ref: '#/components/schemas/MeetingCounts'
+        createdAt:
+          format: date-time
+          type: string
+        endsAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        invites:
+          items:
+            $ref: '#/components/schemas/MeetingInvite'
+          type: array
+        location:
+          type: string
+        mode:
+          type: string
+        organizerId:
+          type: string
+        schoolId:
+          type: string
+        slotMinutes:
+          type: integer
+        startsAt:
+          format: date-time
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    MeetingOutcome:
+      properties:
+        attended:
+          type: boolean
+        studentId:
+          type: string
+        summary:
+          type: string
+      type: object
+    MeetingOutcomeRequest:
+      properties:
+        outcomes:
+          items:
+            $ref: '#/components/schemas/MeetingOutcome'
+          type: array
+      type: object
+    MeetingRespondRequest:
+      properties:
+        note:
+          type: string
+        response:
+          type: string
+      type: object
+    MeetingUpdateRequest:
+      properties:
+        agenda:
+          items:
+            type: string
+          type: array
+        endsAt:
+          type: string
+        location:
+          type: string
+        mode:
+          type: string
+        slotMinutes:
+          type: integer
+        startsAt:
+          type: string
+        title:
           type: string
       type: object
     ModelAcademicYear:
@@ -2549,6 +2720,29 @@ components:
           type: string
         updatedAt:
           format: date-time
+          type: string
+      type: object
+    ModelUserNotification:
+      properties:
+        body:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        linkId:
+          type: string
+        linkType:
+          type: string
+        readAt:
+          format: date-time
+          type: string
+        schoolId:
+          type: string
+        title:
           type: string
       type: object
     MonitoringAbsenceAlert:
@@ -5042,7 +5236,7 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/academic-years/{year_id}/terms:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.'
       operationId: getSchoolsSchoolIdAcademicYearsYearIdTerms
       parameters:
         - in: path
@@ -5092,8 +5286,12 @@ paths:
       tags:
         - Calendar
       x-roles:
+        - ACCOUNTANT
         - ADMIN
+        - PARENT
         - PRINCIPAL
+        - STAFF
+        - STUDENT
         - TEACHER
     post:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -6524,7 +6722,10 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/analytics/dashboard:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        STAFF callers need the `reports.read` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdAnalyticsDashboard
       parameters:
         - in: path
@@ -6569,6 +6770,8 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+        - STAFF
+      x-staff-permission: reports.read
   /v1/schools/{school_id}/announcements:
     get:
       description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.'
@@ -11301,7 +11504,7 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/holidays:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL, TEACHER.'
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.'
       operationId: getSchoolsSchoolIdHolidays
       parameters:
         - in: path
@@ -11346,8 +11549,12 @@ paths:
       tags:
         - Calendar
       x-roles:
+        - ACCOUNTANT
         - ADMIN
+        - PARENT
         - PRINCIPAL
+        - STAFF
+        - STUDENT
         - TEACHER
     post:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -12209,6 +12416,321 @@ paths:
         - PRINCIPAL
         - STUDENT
         - TEACHER
+  /v1/schools/{school_id}/me/meetings:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, STUDENT.
+
+        A parent sees the meetings of all their children with each child's slot and answer; a student their own.
+      operationId: getSchoolsSchoolIdMeMeetings
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: 'YYYY-MM-DD or RFC 3339 (default: yesterday)'
+          in: query
+          name: from
+          schema:
+            type: string
+        - description: YYYY-MM-DD or RFC 3339
+          in: query
+          name: to
+          schema:
+            type: string
+        - description: SCHEDULED, CANCELLED or COMPLETED
+          in: query
+          name: status
+          schema:
+            type: string
+        - description: true for past meetings too
+          in: query
+          name: all
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/MeetingMeeting'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: My meetings (parent or student)
+      tags:
+        - Parent-teacher meetings
+      x-roles:
+        - ADMIN
+        - PARENT
+        - STUDENT
+  /v1/schools/{school_id}/me/notifications:
+    get:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        The newest 100 notifications of the signed-in person and the unread count. `linkType`/`linkId` say what to open (e.g. MEETING).
+      operationId: getSchoolsSchoolIdMeNotifications
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: true for unread only
+          in: query
+          name: unread
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingInbox'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: My notifications
+      tags:
+        - Notifications
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/me/notifications/{notification_id}/read:
+    post:
+      description: |-
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
+
+        Another person's notification gives 404.
+      operationId: postSchoolsSchoolIdMeNotificationsNotificationIdRead
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: notification_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: boolean
+                type: object
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Mark one notification read
+      tags:
+        - Notifications
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/me/notifications/read-all:
+    post:
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.'
+      operationId: postSchoolsSchoolIdMeNotificationsReadAll
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: integer
+                type: object
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Mark all my notifications read
+      tags:
+        - Notifications
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/me/notifications/unread-count:
+    get:
+      description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.'
+      operationId: getSchoolsSchoolIdMeNotificationsUnreadCount
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: integer
+                type: object
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Unread count (badge)
+      tags:
+        - Notifications
+      x-roles:
+        - ACCOUNTANT
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STAFF
+        - STUDENT
+        - TEACHER
   /v1/schools/{school_id}/me/permissions:
     get:
       description: |-
@@ -12317,6 +12839,492 @@ paths:
         - Me
       x-roles:
         - ADMIN
+        - TEACHER
+  /v1/schools/{school_id}/meetings:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        The office sees every division; a teacher only the divisions they teach. Includes who accepted, declined or has not answered.
+      operationId: getSchoolsSchoolIdMeetings
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: one division
+          in: query
+          name: classId
+          schema:
+            type: string
+        - description: YYYY-MM-DD or RFC 3339
+          in: query
+          name: from
+          schema:
+            type: string
+        - description: YYYY-MM-DD or RFC 3339
+          in: query
+          name: to
+          schema:
+            type: string
+        - description: SCHEDULED, CANCELLED or COMPLETED
+          in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/MeetingMeeting'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Meetings of the school
+      tags:
+        - Parent-teacher meetings
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        ADMIN, PRINCIPAL or a TEACHER of the division. Invites every student of the division, or `studentIds` of it. `slotMinutes` gives each family a slot in roll order. Every active parent gets an email and an in-app notification. An ONLINE meeting needs an https:// link in `location`.
+      operationId: postSchoolsSchoolIdMeetings
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetingCreateRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingMeeting'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Schedule a parent-teacher meeting
+      tags:
+        - Parent-teacher meetings
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/meetings/{meeting_id}:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+
+        Office and the division's teachers see every invite. A parent sees only their own children's invites, a student only their own; 404 if not invited.
+      operationId: getSchoolsSchoolIdMeetingsMeetingId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: meeting_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingMeeting'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: One meeting
+      tags:
+        - Parent-teacher meetings
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STUDENT
+        - TEACHER
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        Scheduled meetings only (409 otherwise). A change of time, slots, place or mode recomputes slots and notifies every invited family again.
+      operationId: putSchoolsSchoolIdMeetingsMeetingId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: meeting_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetingUpdateRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingMeeting'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Edit or reschedule a meeting
+      tags:
+        - Parent-teacher meetings
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/meetings/{meeting_id}/cancel:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        Every invited family is told, with the reason.
+      operationId: postSchoolsSchoolIdMeetingsMeetingIdCancel
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: meeting_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetingCancelRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingMeeting'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Cancel a meeting
+      tags:
+        - Parent-teacher meetings
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/meetings/{meeting_id}/invites/{student_id}/response:
+    post:
+      description: |-
+        **Roles:** ADMIN, PARENT.
+
+        The parent of the invited child, until the meeting ends. A parent under a court-order block cannot answer.
+      operationId: postSchoolsSchoolIdMeetingsMeetingIdInvitesStudentIdResponse
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: meeting_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetingRespondRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingMeeting'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Accept or decline (parent)
+      tags:
+        - Parent-teacher meetings
+      x-roles:
+        - ADMIN
+        - PARENT
+  /v1/schools/{school_id}/meetings/{meeting_id}/outcome:
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        After the meeting has started. Completes the meeting; can be sent again to correct. Families that get notes are notified.
+      operationId: putSchoolsSchoolIdMeetingsMeetingIdOutcome
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: meeting_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetingOutcomeRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingMeeting'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record attendance and notes
+      tags:
+        - Parent-teacher meetings
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
         - TEACHER
   /v1/schools/{school_id}/notifications:
     get:
@@ -15933,6 +16941,87 @@ paths:
       summary: Report card
       tags:
         - Exams and marks
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/students/{student_id}/meetings:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+
+        Whoever may see the student; only that student's invite is shown.
+      operationId: getSchoolsSchoolIdStudentsStudentIdMeetings
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+        - description: YYYY-MM-DD or RFC 3339
+          in: query
+          name: from
+          schema:
+            type: string
+        - description: YYYY-MM-DD or RFC 3339
+          in: query
+          name: to
+          schema:
+            type: string
+        - description: SCHEDULED, CANCELLED or COMPLETED
+          in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/MeetingMeeting'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: A student's meeting dates
+      tags:
+        - Parent-teacher meetings
       x-roles:
         - ADMIN
         - PARENT

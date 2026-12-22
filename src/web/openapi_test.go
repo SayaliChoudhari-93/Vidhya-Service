@@ -42,6 +42,7 @@ import (
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/services/grading"
 	"vidhya-service/src/services/me"
+	"vidhya-service/src/services/meeting"
 	"vidhya-service/src/services/monitoring"
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
@@ -496,6 +497,34 @@ var apiDocs = map[string]apiOp{
 		Desc: "Record the CERT-In and Board reports and move the status (OPEN, CONTAINED, CLOSED). Closing needs both reports (409 otherwise); a closed incident cannot change."},
 	"POST /v1/schools/{school_id}/security-incidents/{incident_id}/notify-families": {Tag: "Data protection", Summary: "Tell affected families by email", Req: privacy.NotifyFamiliesRequest{}, Resp: privacy.NotifyResult{},
 		Desc: "Choose students by id, by class, or all. Each parent with an email gets one message; a student already told is skipped, so a retry is safe. `withoutContact` lists students no parent email reaches."},
+	"POST /v1/schools/{school_id}/meetings": {Tag: "Parent-teacher meetings", Summary: "Schedule a parent-teacher meeting", Req: meeting.CreateRequest{}, Resp: meeting.Meeting{}, Status: 201,
+		Desc: "ADMIN, PRINCIPAL or a TEACHER of the division. Invites every student of the division, or `studentIds` of it. `slotMinutes` gives each family a slot in roll order. Every active parent gets an email and an in-app notification. An ONLINE meeting needs an https:// link in `location`."},
+	"GET /v1/schools/{school_id}/meetings": {Tag: "Parent-teacher meetings", Summary: "Meetings of the school", Resp: []meeting.Meeting{},
+		Query: []string{"classId:one division", "from:YYYY-MM-DD or RFC 3339", "to:YYYY-MM-DD or RFC 3339", "status:SCHEDULED, CANCELLED or COMPLETED"},
+		Desc:  "The office sees every division; a teacher only the divisions they teach. Includes who accepted, declined or has not answered."},
+	"GET /v1/schools/{school_id}/meetings/{meeting_id}": {Tag: "Parent-teacher meetings", Summary: "One meeting", Resp: meeting.Meeting{},
+		Desc: "Office and the division's teachers see every invite. A parent sees only their own children's invites, a student only their own; 404 if not invited."},
+	"PUT /v1/schools/{school_id}/meetings/{meeting_id}": {Tag: "Parent-teacher meetings", Summary: "Edit or reschedule a meeting", Req: meeting.UpdateRequest{}, Resp: meeting.Meeting{},
+		Desc: "Scheduled meetings only (409 otherwise). A change of time, slots, place or mode recomputes slots and notifies every invited family again."},
+	"POST /v1/schools/{school_id}/meetings/{meeting_id}/cancel": {Tag: "Parent-teacher meetings", Summary: "Cancel a meeting", Req: meeting.CancelRequest{}, Resp: meeting.Meeting{},
+		Desc: "Every invited family is told, with the reason."},
+	"PUT /v1/schools/{school_id}/meetings/{meeting_id}/outcome": {Tag: "Parent-teacher meetings", Summary: "Record attendance and notes", Req: meeting.OutcomeRequest{}, Resp: meeting.Meeting{},
+		Desc: "After the meeting has started. Completes the meeting; can be sent again to correct. Families that get notes are notified."},
+	"POST /v1/schools/{school_id}/meetings/{meeting_id}/invites/{student_id}/response": {Tag: "Parent-teacher meetings", Summary: "Accept or decline (parent)", Req: meeting.RespondRequest{}, Resp: meeting.Meeting{},
+		Desc: "The parent of the invited child, until the meeting ends. A parent under a court-order block cannot answer."},
+	"GET /v1/schools/{school_id}/me/meetings": {Tag: "Parent-teacher meetings", Summary: "My meetings (parent or student)", Resp: []meeting.Meeting{},
+		Query: []string{"from:YYYY-MM-DD or RFC 3339 (default: yesterday)", "to:YYYY-MM-DD or RFC 3339", "status:SCHEDULED, CANCELLED or COMPLETED", "all:true for past meetings too"},
+		Desc:  "A parent sees the meetings of all their children with each child's slot and answer; a student their own."},
+	"GET /v1/schools/{school_id}/students/{student_id}/meetings": {Tag: "Parent-teacher meetings", Summary: "A student's meeting dates", Resp: []meeting.Meeting{},
+		Query: []string{"from:YYYY-MM-DD or RFC 3339", "to:YYYY-MM-DD or RFC 3339", "status:SCHEDULED, CANCELLED or COMPLETED"},
+		Desc:  "Whoever may see the student; only that student's invite is shown."},
+	"GET /v1/schools/{school_id}/me/notifications": {Tag: "Notifications", Summary: "My notifications", Resp: meeting.Inbox{},
+		Query: []string{"unread:true for unread only"},
+		Desc:  "The newest 100 notifications of the signed-in person and the unread count. `linkType`/`linkId` say what to open (e.g. MEETING)."},
+	"GET /v1/schools/{school_id}/me/notifications/unread-count": {Tag: "Notifications", Summary: "Unread count (badge)", Resp: map[string]int64{}},
+	"POST /v1/schools/{school_id}/me/notifications/read-all":    {Tag: "Notifications", Summary: "Mark all my notifications read", Resp: map[string]int64{}},
+	"POST /v1/schools/{school_id}/me/notifications/{notification_id}/read": {Tag: "Notifications", Summary: "Mark one notification read", Resp: map[string]bool{},
+		Desc: "Another person's notification gives 404."},
 	"POST /v1/schools/{school_id}/child-protection-concerns": {Tag: "Child protection", Summary: "Raise a child-protection concern", Req: childprotection.ReportRequest{}, Resp: childprotection.Receipt{}, Status: 201,
 		Desc: "Any member of staff (POCSO Act s.19-21: failing to report is an offence). The text is encrypted; the reporter gets a receipt, not the text back. The police must be told within 24 hours."},
 	"GET /v1/schools/{school_id}/child-protection-concerns": {Tag: "Child protection", Summary: "Child-protection concerns", Resp: []childprotection.Concern{},

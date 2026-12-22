@@ -1,0 +1,116 @@
+# What Vidhya does today
+
+This is the inventory of every feature built so far: what it is for, who uses
+it, and where its code lives. Each package also opens with a comment that
+explains why it exists (`src/services/<module>/`). For the endpoints, see
+`README.md` §5 and `docs/api/openapi.yaml`.
+
+**Roles.** The fixed roles are:
+
+- ADMIN (the platform owner)
+- PRINCIPAL
+- TEACHER
+- ACCOUNTANT
+- STUDENT
+- PARENT
+- STAFF (anyone given custom roles, such as a librarian or a trustee)
+
+`docs/architecture/role-review.md` checks each one.
+
+## 1. Schools and people
+
+| Feature | Why / what | Code |
+|---------|------------|------|
+| One-call onboarding | Sets up a whole school in one atomic call: principal, year, subjects, teachers, divisions. Built for 100 schools at a time. | `services/onboarding` |
+| Schools, activation, deactivation | A deactivated school's users cannot sign in, and their tokens stop working. | `services/school` |
+| Users and invitations | The office creates teachers, students, parents and accountants. An invitation email sets the password. Accounts can be deactivated, reactivated and unlocked. | `services/auth`, `handlers_users.go` |
+| Sign-in security | Bcrypt passwords and lockout after failed tries. Two-factor sign-in (TOTP plus recovery codes) is mandatory for staff. Short-lived tokens with refresh. | `services/auth` |
+| Parents linked to children | One parent can have many children and one child many parents. A court-order block bars a parent from a child at once. | `services/parent`, `handlers_parent_blocks.go` |
+| Custom roles | The ADMIN builds roles from a fixed permission catalogue, limited to some divisions and with an end date. No permission can gain extra access. | `services/staff`, `model/custom_role.go` |
+| Police verification register | Records each staff member's police verification (POCSO and NCPCR). Lists those not yet verified. | `services/records` |
+| Leaving and erasure | Records the leaving date. Personal data is erased a year later; the audit log is kept for 3 years. | `services/retention` |
+
+## 2. Academics
+
+| Feature | Why / what | Code |
+|---------|------------|------|
+| Standards and divisions | Class 7 can have divisions A to D. Divisions can be created in bulk, are listed grouped by standard, and students move between them in bulk. | `services/academic` |
+| Subjects and allocation | Class teacher and subject teachers per division. Teachers see only the divisions they teach. | `services/academic`, `web/access.go` |
+| Academic years, terms, holidays | The school calendar. Every signed-in person sees the holidays and term dates. | `services/calendar` |
+| Timetable and homework | Per division. | `services/operations` |
+| Attendance | Daily and in bulk, kept consistent with the division, with a summary and CSV export. | `services/attendance` |
+| Exams and marks | Per division or for a whole standard. Marks are entered singly or in bulk. Results are hidden from families until the principal publishes them, and frozen after that. | `services/exam` |
+| Grading bands | Each school sets its own grading scale. | `services/grading` |
+| Report card (progress card) | Marks, percentage, grade, attendance and the teacher's remark, as JSON and as a real PDF. Parents and students see only published results. | `services/exam/report_card.go` |
+| Promotions | Promote students one by one or a whole division. | `services/operations` |
+| Co-curricular activities | Plan, announce, enrol, track, record results and keep a winners board. | `services/activity` |
+
+## 3. Communication
+
+| Feature | Why / what | Code |
+|---------|------------|------|
+| Announcements | School-wide, per standard or per division, sent by email too. | `services/operations` |
+| Leave requests | Students, parents and teachers apply; the office reviews. | `services/operations` |
+| **Parent-teacher meetings** (new) | The class teacher, a subject teacher or the principal schedules a meeting with an agenda, a mode (in person, online or phone) and family time slots, for a whole division or chosen students. Each parent gets an email and an in-app notification and accepts or declines. Families are told again if it moves or is cancelled. Afterwards the teacher records attendance and notes, which the family reads. | `services/meeting`, `handlers_meetings.go` |
+| **Notifications page** (new) | Each person has their own inbox with an unread badge and can mark notifications read. Every meeting invitation, change, cancellation and note appears there. | `services/meeting` (inbox), `/me/notifications` |
+| Email outbox | Every email is queued in the database and sent by a background dispatcher with retries, so an outage never loses one. Logged addresses are masked. | `platform/notify` |
+| "Me" screens | A teacher's classes and timetable, a parent's children, my leave, my activities and my meetings. | `services/me` |
+
+## 4. Fees
+
+| Feature | Why / what | Code |
+|---------|------------|------|
+| Fee items, plans per standard, generation | Bill a whole standard in one call. | `services/fees` |
+| Payments ledger and receipts | No overpayment. Receipts are numbered and printed as PDF. Reversals and waivers need the principal. | `services/fees` |
+| Concessions and late fees | Concession types, per-student concessions and the late-fee policy. | `services/fees` |
+| Dues report | Outstanding and overdue amounts by age. | `services/fees/reports.go` |
+| Fee approval and lock | Under Delhi fee law, once the fee committee approves a year, its fees are locked; only the ADMIN can unlock them. | `services/fees/approvals.go` |
+| RTE students | Kept chargeable at a reduced amount, by the owner's decision. | settings, `docs/architecture/legal-compliance.md` §8 |
+
+## 5. Privacy, safety and law (India)
+
+| Feature | Why / what | Code |
+|---------|------------|------|
+| Sensitive profile | Aadhaar, category, medical details and accommodations are encrypted at rest. Fields are masked by role. An Aadhaar reveal is audited. Parents may edit medical details. | `services/sensitive` |
+| Date of birth rule | Only the ADMIN, the principal, the class teacher, the student and the parents see a date of birth. | `web/sensitive.go` |
+| Consent | Under the DPDP Act, consent is recorded by the office or online by the parent, with the version of the privacy notice the parent saw. The history is kept. | `services/compliance` |
+| Privacy notice and grievance officer | The notice is published in several languages and versioned. The grievance officer is shown to every family. | `services/privacy` |
+| Data-rights requests | Access, correction and erasure requests, with a 90-day clock. | `services/privacy` |
+| Full data export | A parent downloads everything held about their child. | `services/compliance` |
+| Security incidents | Tracks the CERT-In 6-hour and Board 72-hour deadlines and notifies the families affected. | `services/privacy` |
+| Child-protection concerns | Under POCSO, a concern is encrypted and visible only to officers, with a 24-hour deadline to report it to the police. | `services/childprotection` |
+| Admission register | The statutory register, exported with an audited date-of-birth read. | `services/records` |
+| Audit log | Every write, plus reads of sensitive data, is recorded. A daily hash-chain seal reveals tampering, and the log can be verified on demand. | `web/audit_writes.go`, `platform/audit` |
+| Data residency | Infrastructure stays in Indian regions only. Logs are kept 180 days. | `devops/`, `docs/architecture/data-residency.md` |
+
+## 6. Running the school
+
+| Feature | Why / what | Code |
+|---------|------------|------|
+| Settings and module switches | A school can switch off modules it does not use. Settings also hold the minority-institution flag, the grievance officer and the child-protection officer. | `services/settings` |
+| Dashboard | Students, teachers, divisions, pending leave, the 30-day attendance rate, fees collected and upcoming meetings. Open to the principal, and to trustees through `reports.read`. | `services/analytics` |
+| Alerts | Daily alerts for the principal: divisions without attendance, long absences, low attendance, results not yet entered. A platform health summary for the ADMIN. | `services/monitoring` |
+| Health and metrics | Liveness, readiness, Prometheus metrics and outbox health. | `handlers_health.go`, `platform/metrics` |
+
+## 7. How safety is enforced
+
+- **Tenancy.** Every school route calls `resolveSchoolID`, and every id is
+  checked against the school with `own()`. The database adds composite
+  foreign keys that refuse a link across schools.
+- **RBAC.** Every route declares its roles. The matrix is frozen in
+  `expectedRBAC`, and a change fails CI until a reviewer updates it.
+- **Sweeps.** Tests call every route as another school and as another
+  family. See `data_leak_sweep_test.go`.
+- **Personas.** Tests walk through each person's working day. See
+  `personas_http_test.go`.
+- **Rules.** The rules in `docs/engineering/RULES.md` are checked by
+  `tools/rulecheck` in CI, together with gofmt, vet, govulncheck, the tests
+  on SQLite and the tests on Postgres migrated by Liquibase.
+
+## Proposed next
+
+- **Library module:** catalogue, issue and return, fines through the fee
+  ledger, and overdue notices in the inbox.
+- **Trustee reports:** a monthly PDF and term-wise trends.
+- **Meeting reminders:** a reminder the day before a meeting (the outbox
+  and inbox already exist).

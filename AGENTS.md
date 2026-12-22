@@ -9,6 +9,7 @@ One deployment serves many schools. Most of the data belongs to children.
 2. [`docs/engineering/CODE_REVIEW.md`](docs/engineering/CODE_REVIEW.md): the review checklist.
 3. [`docs/architecture/security-review.md`](docs/architecture/security-review.md): the security model and scaling notes.
 4. [`README.md`](README.md): running locally, endpoints and configuration.
+5. [`docs/FEATURES.md`](docs/FEATURES.md): every feature built so far, and why. [`docs/architecture/role-review.md`](docs/architecture/role-review.md): what each role may and may not do.
 
 ## Where things are
 

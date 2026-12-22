@@ -458,6 +458,48 @@ func (r *PilotRepository) CountPendingLeave(ctx context.Context, schoolID string
 	return count, err
 }
 
+// TrusteeTotals are the school-wide figures of the dashboard that go beyond
+// plain counts. All aggregates: no row names a child.
+type TrusteeTotals struct {
+	PresentDays, MarkedDays     int64
+	Collected30d, CollectedEver float64
+	UpcomingMeetings            int64
+}
+
+// Totals computes TrusteeTotals as of now.
+func (r *PilotRepository) Totals(ctx context.Context, schoolID string, now time.Time) (TrusteeTotals, error) {
+	var t TrusteeTotals
+	db := r.db.WithContext(ctx)
+	since := now.AddDate(0, 0, -30)
+	if err := db.Model(&model.Attendance{}).Where("school_id = ? AND date >= ?", schoolID, since).Count(&t.MarkedDays).Error; err != nil {
+		return t, fmt.Errorf("PilotRepository.Totals: %w", err)
+	}
+	if err := db.Model(&model.Attendance{}).Where("school_id = ? AND date >= ? AND status IN ?", schoolID, since,
+		[]model.AttendanceStatus{model.AttendancePresent, model.AttendanceLate}).Count(&t.PresentDays).Error; err != nil {
+		return t, fmt.Errorf("PilotRepository.Totals: %w", err)
+	}
+	sum := func(where string, args ...interface{}) (float64, error) {
+		var v *float64
+		err := db.Model(&model.FeePayment{}).Select("SUM(amount)").Where(where, args...).Scan(&v).Error
+		if v == nil {
+			return 0, err
+		}
+		return *v, err
+	}
+	var err error
+	if t.CollectedEver, err = sum("school_id = ? AND status = ?", schoolID, model.PaymentSuccess); err != nil {
+		return t, fmt.Errorf("PilotRepository.Totals: %w", err)
+	}
+	if t.Collected30d, err = sum("school_id = ? AND status = ? AND paid_on >= ?", schoolID, model.PaymentSuccess, since); err != nil {
+		return t, fmt.Errorf("PilotRepository.Totals: %w", err)
+	}
+	if err := db.Model(&model.Meeting{}).Where("school_id = ? AND status = ? AND starts_at > ?",
+		schoolID, model.MeetingScheduled, now).Count(&t.UpcomingMeetings).Error; err != nil {
+		return t, fmt.Errorf("PilotRepository.Totals: %w", err)
+	}
+	return t, nil
+}
+
 // ListAnnouncementRecipients returns the distinct emails of active users who
 // should receive an announcement: everyone in the school, or - for a class
 // announcement - the class's students, their linked parents, the class

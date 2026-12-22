@@ -30,6 +30,7 @@ import (
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/services/grading"
 	"vidhya-service/src/services/me"
+	"vidhya-service/src/services/meeting"
 	"vidhya-service/src/services/monitoring"
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
@@ -89,6 +90,8 @@ type App struct {
 	RetentionService *retention.Service
 	// PrivacyService: privacy notices, data-rights requests, breach incidents.
 	PrivacyService *privacy.Service
+	// MeetingService: parent-teacher meetings and the in-app notification inbox.
+	MeetingService *meeting.Service
 	// ChildProtectionService: POCSO concerns, encrypted, officers only.
 	ChildProtectionService *childprotection.Service
 	// RecordsService: staff police verification, admission register.
@@ -226,6 +229,7 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	}
 	a.RecordsService = records.NewService(repository.NewRecordsRepository(gormDB))
 	a.PrivacyService = privacy.NewService(privacyRepo, parentRepo, a.SettingsService, a.NotifyOutbox)
+	a.MeetingService = meeting.NewService(repository.NewMeetingRepository(gormDB), parentRepo, a.NotifyOutbox)
 	a.MailDispatcher = notify.NewDispatcher(gormDB, notify.NewSender(cfg.Mail), cfg.Mail.DispatchInterval, cfg.Mail.MaxAttempts)
 	logger.Log.Info("", "Email: driver=%s sending domain=%s; two-factor sign-in mandatory for %v",
 		cfg.Mail.Driver, cfg.Mail.FromDomain(), cfg.Security.MFARequiredRoles)
