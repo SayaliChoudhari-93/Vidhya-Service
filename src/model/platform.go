@@ -40,15 +40,22 @@ func (PasswordResetToken) TableName() string { return "password_reset_tokens" }
 
 // AuditLog records who changed what for compliance disputes.
 type AuditLog struct {
-	ID         string    `json:"id" gorm:"column:id;primaryKey"`
-	SchoolID   *string   `json:"schoolId,omitempty" gorm:"column:school_id"`
-	ActorID    *string   `json:"actorId,omitempty" gorm:"column:actor_id"`
-	Action     string    `json:"action" gorm:"column:action"`
-	EntityType string    `json:"entityType" gorm:"column:entity_type"`
-	EntityID   string    `json:"entityId" gorm:"column:entity_id"`
-	BeforeJSON string    `json:"beforeJson,omitempty" gorm:"column:before_json"`
-	AfterJSON  string    `json:"afterJson,omitempty" gorm:"column:after_json"`
-	RequestID  string    `json:"requestId,omitempty" gorm:"column:request_id"`
+	ID         string  `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID   *string `json:"schoolId,omitempty" gorm:"column:school_id"`
+	ActorID    *string `json:"actorId,omitempty" gorm:"column:actor_id"`
+	Action     string  `json:"action" gorm:"column:action"`
+	EntityType string  `json:"entityType" gorm:"column:entity_type"`
+	EntityID   string  `json:"entityId" gorm:"column:entity_id"`
+	BeforeJSON string  `json:"beforeJson,omitempty" gorm:"column:before_json"`
+	AfterJSON  string  `json:"afterJson,omitempty" gorm:"column:after_json"`
+	RequestID  string  `json:"requestId,omitempty" gorm:"column:request_id"`
+	// Request context, filled for every write through the API.
+	ActorRole  string    `json:"actorRole,omitempty" gorm:"column:actor_role"`
+	HTTPMethod string    `json:"httpMethod,omitempty" gorm:"column:http_method"`
+	Route      string    `json:"route,omitempty" gorm:"column:route"`
+	StatusCode int       `json:"statusCode,omitempty" gorm:"column:status_code"`
+	Outcome    string    `json:"outcome,omitempty" gorm:"column:outcome"` // SUCCESS, DENIED, REJECTED, ERROR
+	Details    string    `json:"details,omitempty" gorm:"column:details"` // JSON: path ids, never the body
 	CreatedAt  time.Time `json:"createdAt" gorm:"column:created_at"`
 }
 
@@ -179,6 +186,7 @@ type Announcement struct {
 	Title       string    `json:"title" gorm:"column:title"`
 	Body        string    `json:"body" gorm:"column:body"`
 	ClassID     *string   `json:"classId,omitempty" gorm:"column:class_id"`
+	GradeLevel  *int      `json:"gradeLevel,omitempty" gorm:"column:grade_level"` // a whole standard
 	PublishedBy string    `json:"publishedBy" gorm:"column:published_by"`
 	PublishedAt time.Time `json:"publishedAt" gorm:"column:published_at"`
 	CreatedAt   time.Time `json:"createdAt" gorm:"column:created_at"`
@@ -313,6 +321,11 @@ type ConsentRecord struct {
 	Granted       bool      `json:"granted" gorm:"column:granted"`
 	GrantedBy     *string   `json:"grantedBy,omitempty" gorm:"column:granted_by"`
 	RecordedAt    time.Time `json:"recordedAt" gorm:"column:recorded_at"`
+	// How the consent was given: the notice version shown, OFFICE or
+	// PARENT_ONLINE, and how the parent was verified (DPDP s.9, Rule 10).
+	NoticeVersion *int   `json:"noticeVersion,omitempty" gorm:"column:notice_version"`
+	Method        string `json:"method" gorm:"column:method;default:OFFICE"`
+	Verification  string `json:"verification,omitempty" gorm:"column:verification"`
 }
 
 func (ConsentRecord) TableName() string { return "consent_records" }
@@ -327,3 +340,21 @@ type DataRetentionPolicy struct {
 }
 
 func (DataRetentionPolicy) TableName() string { return "data_retention_policies" }
+
+// ParentAccessBlock bars a parent from a child, e.g. under a court order.
+// Active while LiftedAt is nil.
+type ParentAccessBlock struct {
+	ID             string     `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID       string     `json:"schoolId" gorm:"column:school_id"`
+	ParentUserID   string     `json:"parentUserId" gorm:"column:parent_user_id"`
+	StudentUserID  string     `json:"studentUserId" gorm:"column:student_user_id"`
+	Reason         string     `json:"reason" gorm:"column:reason"`
+	OrderReference string     `json:"orderReference,omitempty" gorm:"column:order_reference"`
+	BlockedBy      *string    `json:"blockedBy,omitempty" gorm:"column:blocked_by"`
+	CreatedAt      time.Time  `json:"createdAt" gorm:"column:created_at"`
+	LiftedAt       *time.Time `json:"liftedAt,omitempty" gorm:"column:lifted_at"`
+	LiftedBy       *string    `json:"liftedBy,omitempty" gorm:"column:lifted_by"`
+	LiftReason     string     `json:"liftReason,omitempty" gorm:"column:lift_reason"`
+}
+
+func (ParentAccessBlock) TableName() string { return "parent_access_blocks" }

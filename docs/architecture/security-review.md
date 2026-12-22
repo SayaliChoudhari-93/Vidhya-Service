@@ -41,7 +41,7 @@ apply tenant and row-level checks.
 |------|--------|
 | **ADMIN** | Everything, for every school (see §3) |
 | **PRINCIPAL** | Everything inside their own school: classes, subjects, teachers, students, parents, fees, attendance, exams, calendar, announcements, compliance, analytics, audit, and user administration for teachers, students and parents. Cannot create schools or principals, or manage admins, principals or their own account. |
-| **TEACHER** | Lists for their school. Marks attendance, creates exams, records marks and sets homework **only for classes they teach** (as class teacher or subject teacher). |
+| **TEACHER** | Sees and changes data **only of the class divisions they are allocated to** (class teacher, or teacher of a subject there): students and their records, attendance, exams and marks, homework, timetable, announcements. Lists (students, classes, grades, announcements) are filtered to those divisions; other students and divisions return 403. |
 | **STUDENT** | Their own profile, attendance, marks, report card, fees and consents. Timetable, homework and exams of their own class. Announcements. Can file leave for themselves. |
 | **PARENT** | The same as a student, but for each **linked child**. Can file leave for a linked child. |
 
@@ -166,6 +166,141 @@ grading bands. Tests: `src/web/onboarding_test.go`.
   The PR template and CODEOWNERS complete the process.
 - **To make it binding:** in GitHub, go to Settings → Branches → protect
   `main` and require the `ci / verify` check and one review (code owners).
+
+## 11. Divisions and data separation (December 2026)
+
+A class row is one division (2-A, 2-B, 2-C are three rows). Before this
+change, divisions existed as rows but a teacher could read every student
+of the school. Now:
+
+- every role's access is computed per division (`visibleDivisions`) and
+  applied to every list and every record (rules RBAC-06, RBAC-07);
+- attendance and marks must name students in that division;
+- the database refuses rows that link two schools (changelog 021);
+- a deactivated school is locked out at once: sign-in, refresh and every
+  token already issued.
+
+Tested by `division_isolation_http_test.go` (35 teacher routes against
+another division), `divisions_http_test.go` (2-B class teacher plus 4-C
+subject teacher sees only those) and `TestDatabaseRefusesCrossSchoolLinks`.
+
+## 12. Custom roles (December 2026)
+
+Schools need people with temporary, narrow access: a substitute teacher, a
+temporary librarian, an exam helper. Without a way to grant that, schools
+share the principal's login. Custom roles give each such person their own
+account with only what they need:
+
+- **Who controls it**: only ADMIN creates roles, creates STAFF users and
+  assigns or revokes roles. PRINCIPAL cannot, so a school cannot widen its
+  own access. Every change is audited (CUSTOM_ROLE_CREATED/UPDATED,
+  STAFF_CREATED, CUSTOM_ROLE_ASSIGNED/REVOKED).
+- **What a role can hold**: a fixed catalogue of 11 operational
+  permissions (student directory or profile, attendance read/mark, marks
+  read/record, homework, timetable, fees read/collect). Nothing in it
+  manages users, fee settings, schools or other roles, so a custom role can
+  never escalate to PRINCIPAL or ADMIN.
+- **Where and how long**: each assignment names its divisions (or all) and
+  must end within 366 days; it can start later but never earlier than
+  today. Each permission covers only the divisions of the assignment that
+  grants it.
+- **Immediate effect**: grants are read on every request, so revoking an
+  assignment, switching a role off, deactivating the user or reaching the
+  end date stops access on the next request.
+- **Least data**: with `students.directory` only, student records come
+  back without contact details, date of birth, address or parent link.
+- **Sign-in**: STAFF always uses two-factor sign-in.
+
+Tested by `staff_http_test.go` (wrong role, other school, no assignment,
+start date, expiry, revocation, role switched off, per-permission scope,
+redaction), `TestRBACPolicyMatrix` (STAFF with every permission) and
+`staff_service_test.go`.
+
+## 13. Audit of every change (December 2026)
+
+Every write by any role (ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT, STAFF,
+STUDENT, PARENT) is now written to `audit_logs`, as well as refused
+attempts and sign-in attempts. Each row carries:
+
+| Column | Meaning |
+|---|---|
+| `actor_id`, `actor_role` | who (empty for a failed sign-in) |
+| `school_id` | the school the row belongs to; a non-admin reaching for another school is recorded under their own school with `otherSchool: true` |
+| `action` | `API_POST`/`API_PUT`/`API_PATCH`/`API_DELETE`, or a named action such as `CUSTOM_ROLE_ASSIGNED` |
+| `http_method`, `route` | the route template, e.g. `/v1/schools/{school_id}/classes/{class_id}` |
+| `entity_type`, `entity_id` | what was changed (for a create, the new id) |
+| `status_code`, `outcome` | SUCCESS, DENIED (401/403), REJECTED (other 4xx), ERROR (5xx) |
+| `details` | JSON: the path ids, the query keys (never values) and the created id |
+| `request_id`, `created_at` | ties the row to logs and gives the time |
+
+Request bodies are never stored, so the log holds no password, date of
+birth, phone or address. Indexes on `(actor_id, created_at)` and
+`(school_id, action, created_at)` keep per-person and per-school queries
+fast for later data engineering. Named actions (custom roles, user changes)
+add a second row with the business meaning; role and responsibility
+allocations are therefore recorded twice: once by the route and once by
+name. `TestEveryWriteRouteIsAudited` calls every write route and fails if
+any is not recorded.
+
+Reads of sensitive data are audited too (`SENSITIVE_READ`): one row per
+request that returned a student's date of birth, address or blood group,
+naming the fields and the students, including full-record downloads. See
+`docs/architecture/sensitive-data.md`.
+
+## 14. Co-curricular activities (December 2026)
+
+- **Who manages**: ADMIN and PRINCIPAL create, publish, cancel and delete
+  activities and choose in-charges. In-charges (teachers, STAFF or the
+  principal, chosen per activity) edit details, see registrations, register
+  students on their behalf and record results; they cannot change who an
+  activity is for or its capacity. Putting a STAFF user in charge gives them
+  that one activity only, not any custom-role permission.
+- **Who sees what**: drafts only by managers and in-charges; students and
+  parents only activities for their standard or division (others answer
+  404, so they do not learn they exist); registration lists by name only for
+  managers and in-charges, otherwise the teacher's own divisions, and counts
+  only for accountants. Results are hidden from students and parents until
+  the activity is completed.
+- **Integrity**: registration only in its window and for eligible students;
+  capacity is enforced under a row lock (tested with concurrent
+  registrations on Postgres); a student answers the registration question;
+  a withdrawn registration cannot receive a result; all rows of a results
+  upload are checked before any is saved.
+- **Tenancy**: every table carries `school_id` with composite foreign keys
+  to the activity, class and user of the same school.
+- **Audit**: every write is recorded by `AuditWrites`, plus a named action
+  for each step.
+- **Module switch**: `ACTIVITIES` can be switched off per school.
+
+Tested by `activity_http_test.go` and `activity_service_test.go`.
+
+## 15. Aadhaar, medical data, retention and court orders (December 2026)
+
+Decisions G–S are recorded in [sensitive-data.md](sensitive-data.md).
+
+- **Encryption at rest**: Aadhaar, category and medical details live only in
+  `student_sensitive_profiles`, as AES-256-GCM ciphertext under
+  `PII_ENCRYPTION_KEY` (a separate, retained Secrets Manager secret,
+  validated at start-up: ≥ 32 characters, different from the JWT and MFA
+  keys). Each value is bound to its student and field, so copying a
+  ciphertext to another row does not reveal it. Aadhaar duplicates are found
+  by a keyed hash, never by decrypting. Updates lock the row so a parent's
+  medical edit and the office's Aadhaar entry cannot overwrite each other.
+- **Least privilege**: masked Aadhaar to the office and the family; the full
+  number only by an audited reveal with a reason; category not to teachers;
+  medical notes only to the class teacher; accountants and teacher lists no
+  longer carry address or blood group.
+- **Erasure**: a daily job erases personal data a year after a student or
+  staff member leaves, keeps the academic record, erases a parent with their
+  last child and trims audit logs after `auditLogYears` (default 3). It is
+  idempotent and safe on several instances.
+- **Court orders**: an active `parent_access_blocks` row removes a parent's
+  access to the child on every path (record access, children lists, contacts
+  given to teachers, class notices) from the next request.
+
+Tested by `sensitive_profile_http_test.go`, `retention_http_test.go`,
+`parent_blocks_http_test.go` and the `sensitive` and `retention` service
+tests, on SQLite and Postgres.
 
 ## Remaining recommendations (not yet done)
 

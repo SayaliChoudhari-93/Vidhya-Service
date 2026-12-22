@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strings"
+	"sync"
+	"time"
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/logger"
@@ -41,6 +43,7 @@ type UserLookup interface {
 // a user, changing their role/school, changing their password or resetting
 // MFA takes effect immediately rather than when the JWT expires.
 func AuthMiddleware(issuer *util.JWTIssuer, users UserLookup) func(http.Handler) http.Handler {
+	schools := &schoolStatusCache{ttl: 15 * time.Second, seen: map[string]time.Time{}}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			header := r.Header.Get("Authorization")
@@ -63,6 +66,20 @@ func AuthMiddleware(issuer *util.JWTIssuer, users UserLookup) func(http.Handler)
 					util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrUnauthorized, "session is no longer valid; sign in again"))
 					return
 				}
+				// Deactivating a school already ends its sessions; this is the
+				// second guard, for a school switched off directly in the DB.
+				if sl, ok := users.(SchoolLookup); ok && claims.SchoolID != "" {
+					active, err := schools.active(r.Context(), sl, claims.SchoolID)
+					if err != nil {
+						util.WriteError(w, r, err)
+						return
+					}
+					if !active {
+						util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrForbidden,
+							"this school's account is not active; contact the Vidhya team"))
+						return
+					}
+				}
 			}
 
 			// A user whose role mandates MFA but who has not enrolled may only
@@ -76,6 +93,42 @@ func AuthMiddleware(issuer *util.JWTIssuer, users UserLookup) func(http.Handler)
 			next.ServeHTTP(w, r.WithContext(withClaims(r.Context(), claims)))
 		})
 	}
+}
+
+// SchoolLookup reports whether a school is active.
+type SchoolLookup interface {
+	SchoolActive(ctx context.Context, schoolID string) (bool, error)
+}
+
+// schoolStatusCache remembers only that a school was active, for a short
+// time. An inactive school is looked up on every request, so reactivation
+// takes effect at once and deactivation within the TTL (sessions are
+// revoked at deactivation anyway).
+type schoolStatusCache struct {
+	ttl  time.Duration
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+func (c *schoolStatusCache) active(ctx context.Context, sl SchoolLookup, schoolID string) (bool, error) {
+	c.mu.Lock()
+	at, ok := c.seen[schoolID]
+	c.mu.Unlock()
+	if ok && time.Since(at) < c.ttl {
+		return true, nil
+	}
+	active, err := sl.SchoolActive(ctx, schoolID)
+	if err != nil {
+		return false, err
+	}
+	c.mu.Lock()
+	if active {
+		c.seen[schoolID] = time.Now()
+	} else {
+		delete(c.seen, schoolID)
+	}
+	c.mu.Unlock()
+	return active, nil
 }
 
 func derefOr(p *string, def string) string {

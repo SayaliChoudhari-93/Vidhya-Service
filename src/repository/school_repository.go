@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -74,10 +75,37 @@ func (r *SchoolRepository) Update(ctx context.Context, s *model.School) error {
 	return nil
 }
 
-// Delete deactivates a school (soft-delete).
+// Delete deactivates a school (soft-delete) and, in the same transaction,
+// ends every session of its users: their token version is bumped and their
+// refresh tokens are deleted, so no access token of the school stays valid
+// on any server.
 func (r *SchoolRepository) Delete(ctx context.Context, id string) error {
-	if err := r.db.WithContext(ctx).Model(&model.School{}).Where("id = ?", id).Update("is_active", false).Error; err != nil {
-		return fmt.Errorf("SchoolRepository.Delete: %w", err)
+	return r.setActive(ctx, id, false)
+}
+
+// Activate reactivates a deactivated school. Users sign in again.
+func (r *SchoolRepository) Activate(ctx context.Context, id string) error {
+	return r.setActive(ctx, id, true)
+}
+
+func (r *SchoolRepository) setActive(ctx context.Context, id string, active bool) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.School{}).Where("id = ?", id).
+			Updates(map[string]interface{}{"is_active": active, "updated_at": time.Now()}).Error; err != nil {
+			return err
+		}
+		if active {
+			return nil
+		}
+		if err := tx.Model(&model.User{}).Where("school_id = ?", id).
+			Update("token_version", gorm.Expr("token_version + 1")).Error; err != nil {
+			return err
+		}
+		return tx.Where("user_id IN (?)", tx.Model(&model.User{}).Select("id").Where("school_id = ?", id)).
+			Delete(&model.RefreshToken{}).Error
+	})
+	if err != nil {
+		return fmt.Errorf("SchoolRepository.setActive: %w", err)
 	}
 	return nil
 }

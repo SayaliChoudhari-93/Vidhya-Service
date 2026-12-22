@@ -12,10 +12,11 @@ const (
 	ModuleHomework      = "HOMEWORK"
 	ModuleAnnouncements = "ANNOUNCEMENTS"
 	ModuleLeave         = "LEAVE"
+	ModuleActivities    = "ACTIVITIES"
 )
 
 // Modules lists every module that can be switched off.
-var Modules = []string{ModuleFees, ModuleExams, ModuleAttendance, ModuleTimetable, ModuleHomework, ModuleAnnouncements, ModuleLeave}
+var Modules = []string{ModuleFees, ModuleExams, ModuleAttendance, ModuleTimetable, ModuleHomework, ModuleAnnouncements, ModuleLeave, ModuleActivities}
 
 // SchoolSettings holds a school's module switches and alert thresholds.
 type SchoolSettings struct {
@@ -25,8 +26,17 @@ type SchoolSettings struct {
 	AbsenceAlertDays     int        `json:"absenceAlertDays" gorm:"column:absence_alert_days"`
 	Board                string     `json:"board" gorm:"column:board"`
 	AffiliationNo        string     `json:"affiliationNo" gorm:"column:affiliation_no"`
-	UpdatedBy            *string    `json:"updatedBy,omitempty" gorm:"column:updated_by"`
-	UpdatedAt            time.Time  `json:"updatedAt" gorm:"column:updated_at"`
+	// MinorityInstitution: the RTE 25% quota does not apply (Art. 30).
+	MinorityInstitution bool `json:"minorityInstitution" gorm:"column:minority_institution"`
+	// The grievance officer families can reach (DPDP Rule 14).
+	GrievanceOfficerName  string `json:"grievanceOfficerName" gorm:"column:grievance_officer_name"`
+	GrievanceOfficerEmail string `json:"grievanceOfficerEmail" gorm:"column:grievance_officer_email"`
+	GrievanceOfficerPhone string `json:"grievanceOfficerPhone" gorm:"column:grievance_officer_phone"`
+	// ChildProtectionOfficerID is the staff member who, with ADMIN and
+	// PRINCIPAL, reads child-protection concerns (POCSO).
+	ChildProtectionOfficerID *string   `json:"childProtectionOfficerId,omitempty" gorm:"column:child_protection_officer_id"`
+	UpdatedBy                *string   `json:"updatedBy,omitempty" gorm:"column:updated_by"`
+	UpdatedAt                time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the GORM table name.

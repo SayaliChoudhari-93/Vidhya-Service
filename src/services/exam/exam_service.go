@@ -58,6 +58,18 @@ func NewService(repo *repository.ExamRepository, grading GradingLookup) *Service
 
 // CreateExam inserts a new exam for a school/class/subject.
 func (s *Service) CreateExam(ctx context.Context, schoolID, createdBy string, req CreateExamRequest) (*model.Exam, error) {
+	exam, err := s.validateExam(ctx, schoolID, createdBy, req)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.CreateExam(ctx, exam); err != nil {
+		return nil, fmt.Errorf("exam.CreateExam: %w", err)
+	}
+	return exam, nil
+}
+
+// validateExam checks a request and builds the exam without saving it.
+func (s *Service) validateExam(ctx context.Context, schoolID, createdBy string, req CreateExamRequest) (*model.Exam, error) {
 	if req.Name == "" || req.ClassID == "" || req.SubjectID == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "name, classId and subjectId are required")
 	}
@@ -95,10 +107,64 @@ func (s *Service) CreateExam(ctx context.Context, schoolID, createdBy string, re
 		MaxMarks:  req.MaxMarks,
 		CreatedBy: createdBy,
 	}
-	if err := s.repo.CreateExam(ctx, exam); err != nil {
-		return nil, fmt.Errorf("exam.CreateExam: %w", err)
-	}
 	return exam, nil
+}
+
+// StandardExamRequest schedules one exam for every division of a standard
+// that teaches the subject ("Class 6 Maths unit test" for 6-A to 6-K).
+type StandardExamRequest struct {
+	Name         string  `json:"name"`
+	GradeLevel   int     `json:"gradeLevel"`
+	AcademicYear string  `json:"academicYear,omitempty"`
+	SubjectID    string  `json:"subjectId"`
+	ExamType     string  `json:"examType"`
+	ExamDate     string  `json:"examDate"`
+	MaxMarks     float64 `json:"maxMarks"`
+}
+
+// StandardExamResult lists the exams created and the divisions skipped
+// because they do not teach the subject.
+type StandardExamResult struct {
+	Exams   []*model.Exam                 `json:"exams"`
+	Skipped []repository.StandardDivision `json:"skipped"`
+}
+
+// CreateStandardExam creates the exam in every division of the standard
+// that teaches the subject, all or nothing. The caller has checked the
+// subject belongs to the school.
+func (s *Service) CreateStandardExam(ctx context.Context, schoolID, createdBy string, req StandardExamRequest) (*StandardExamResult, error) {
+	if req.GradeLevel < -3 || req.GradeLevel > 12 || req.GradeLevel == 0 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "gradeLevel must be -3 (nursery) to 12")
+	}
+	divs, err := s.repo.DivisionsOfStandard(ctx, schoolID, req.GradeLevel, req.AcademicYear, req.SubjectID)
+	if err != nil {
+		return nil, err
+	}
+	res := &StandardExamResult{Exams: []*model.Exam{}, Skipped: []repository.StandardDivision{}}
+	for _, d := range divs {
+		if !d.TeachesSubject {
+			res.Skipped = append(res.Skipped, d)
+			continue
+		}
+		one := CreateExamRequest{Name: req.Name, ClassID: d.ClassID, SubjectID: req.SubjectID,
+			ExamType: req.ExamType, ExamDate: req.ExamDate, MaxMarks: req.MaxMarks}
+		e, err := s.validateExam(ctx, schoolID, createdBy, one)
+		if err != nil {
+			if ae, ok := err.(*apperrors.AppError); ok && ae.Code == apperrors.ErrConflict.Code {
+				return nil, apperrors.WithMessage(apperrors.ErrConflict,
+					fmt.Sprintf("division %s-%s already has this exam on this date; nothing was created", d.Name, d.Section))
+			}
+			return nil, err
+		}
+		res.Exams = append(res.Exams, e)
+	}
+	if len(res.Exams) == 0 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "no division of this standard teaches this subject")
+	}
+	if err := s.repo.CreateExams(ctx, res.Exams); err != nil {
+		return nil, fmt.Errorf("exam.CreateStandardExam: %w", err)
+	}
+	return res, nil
 }
 
 // GetExam fetches an exam by ID, scoped to the caller's school.

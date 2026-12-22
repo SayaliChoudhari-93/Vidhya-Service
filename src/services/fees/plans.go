@@ -12,6 +12,7 @@ import (
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/repository"
 )
 
 // CreatePlanRequest charges a fee item to classes for a year. Amount is per
@@ -22,6 +23,58 @@ type CreatePlanRequest struct {
 	Amount         float64  `json:"amount"`
 	Frequency      string   `json:"frequency"`
 	ClassIDs       []string `json:"classIds"`
+	// GradeLevels charges every division of these standards (e.g. [6] for
+	// 6-A to 6-K) in the plan's year, on top of ClassIDs.
+	GradeLevels []int `json:"gradeLevels,omitempty"`
+}
+
+// AddPlanClassesRequest adds divisions to a plan, by id or by standard.
+type AddPlanClassesRequest struct {
+	ClassIDs    []string `json:"classIds,omitempty"`
+	GradeLevels []int    `json:"gradeLevels,omitempty"`
+}
+
+// planDivisions merges explicit class ids with every division of the given
+// standards in the year. Each standard must have at least one division.
+func (s *Service) planDivisions(ctx context.Context, schoolID, yearID string, classIDs []string, levels []int) ([]string, error) {
+	var classes []string
+	for _, c := range classIDs {
+		if c != "" && !contains(classes, c) {
+			classes = append(classes, c)
+		}
+	}
+	if len(levels) == 0 {
+		return classes, nil
+	}
+	if len(levels) > 20 {
+		return nil, invalid("at most 20 gradeLevels")
+	}
+	var year model.AcademicYear
+	if err := s.fees.GetInSchool(ctx, &year, yearID, schoolID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.WithMessage(apperrors.ErrNotFound, "academic year not found")
+		}
+		return nil, fmt.Errorf("fees.planDivisions: %w", err)
+	}
+	divs, err := s.fees.DivisionsOfGrades(ctx, schoolID, year.Name, levels)
+	if err != nil {
+		return nil, err
+	}
+	found := map[int]bool{}
+	for _, d := range divs {
+		if d.GradeLevel != nil {
+			found[*d.GradeLevel] = true
+		}
+		if !contains(classes, d.ID) {
+			classes = append(classes, d.ID)
+		}
+	}
+	for _, l := range levels {
+		if !found[l] {
+			return nil, invalid(fmt.Sprintf("standard %d has no divisions in %s", l, year.Name))
+		}
+	}
+	return classes, nil
 }
 
 // CreatePlan validates and saves a plan. The caller has checked that the
@@ -33,18 +86,19 @@ func (s *Service) CreatePlan(ctx context.Context, schoolID, actorID string, req 
 	if paise(req.Amount) <= 0 {
 		return nil, invalid("amount must be greater than 0")
 	}
+	if err := s.checkUnlocked(ctx, schoolID, req.AcademicYearID); err != nil {
+		return nil, err
+	}
 	req.Frequency = strings.ToUpper(strings.TrimSpace(req.Frequency))
 	if !contains(model.FeeFrequencies, req.Frequency) {
 		return nil, invalid("frequency must be one of " + strings.Join(model.FeeFrequencies, ", "))
 	}
-	var classes []string
-	for _, c := range req.ClassIDs {
-		if c != "" && !contains(classes, c) {
-			classes = append(classes, c)
-		}
+	classes, err := s.planDivisions(ctx, schoolID, req.AcademicYearID, req.ClassIDs, req.GradeLevels)
+	if err != nil {
+		return nil, err
 	}
 	if len(classes) == 0 {
-		return nil, invalid("classIds must list at least one class")
+		return nil, invalid("classIds or gradeLevels must name at least one class")
 	}
 	taken, err := s.fees.ClassesInOtherPlans(ctx, schoolID, req.AcademicYearID, req.FeeItemID, classes, "")
 	if err != nil {
@@ -62,6 +116,64 @@ func (s *Service) CreatePlan(ctx context.Context, schoolID, actorID string, req 
 		return nil, fmt.Errorf("fees.CreatePlan: %w", err)
 	}
 	return p, nil
+}
+
+// AddPlanClasses adds divisions to a plan, e.g. a division opened
+// mid-year. Run GeneratePlan again to bill its students; instalments that
+// exist are skipped. The caller has checked the class ids.
+func (s *Service) AddPlanClasses(ctx context.Context, schoolID, planID string, req AddPlanClassesRequest) (*model.FeePlan, error) {
+	p, err := s.plan(ctx, schoolID, planID)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.planDivisions(ctx, schoolID, p.AcademicYearID, req.ClassIDs, req.GradeLevels)
+	if err != nil {
+		return nil, err
+	}
+	var add []string
+	for _, c := range all {
+		if !contains(p.ClassIDs, c) {
+			add = append(add, c)
+		}
+	}
+	if len(add) == 0 {
+		if len(all) == 0 {
+			return nil, invalid("classIds or gradeLevels must name at least one class")
+		}
+		return p, nil
+	}
+	taken, err := s.fees.ClassesInOtherPlans(ctx, schoolID, p.AcademicYearID, p.FeeItemID, add, p.ID)
+	if err != nil {
+		return nil, fmt.Errorf("fees.AddPlanClasses: %w", err)
+	}
+	if len(taken) > 0 {
+		return nil, apperrors.WithMessage(apperrors.ErrConflict,
+			"another plan already charges this fee item to class(es) "+strings.Join(taken, ", ")+" this year")
+	}
+	if err := s.fees.InTx(ctx, func(tx *feeRepo) error { return tx.AddPlanClasses(ctx, p.ID, add) }); err != nil {
+		return nil, fmt.Errorf("fees.AddPlanClasses: %w", err)
+	}
+	return s.plan(ctx, schoolID, planID)
+}
+
+// UnbilledDivisions lists the year's divisions with active students that
+// no fee plan charges, with the plans of the same standard to add them to.
+func (s *Service) UnbilledDivisions(ctx context.Context, schoolID, yearID string) ([]repository.UnbilledDivision, error) {
+	var year model.AcademicYear
+	if err := s.fees.GetInSchool(ctx, &year, yearID, schoolID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.WithMessage(apperrors.ErrNotFound, "academic year not found")
+		}
+		return nil, fmt.Errorf("fees.UnbilledDivisions: %w", err)
+	}
+	rows, err := s.fees.UnbilledDivisions(ctx, schoolID, year.ID, year.Name)
+	if err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []repository.UnbilledDivision{}
+	}
+	return rows, nil
 }
 
 // ListPlans returns the school's plans (for one year if yearID is set).
@@ -89,6 +201,9 @@ func (s *Service) plan(ctx context.Context, schoolID, planID string) (*model.Fee
 func (s *Service) DeletePlan(ctx context.Context, schoolID, planID string) error {
 	p, err := s.plan(ctx, schoolID, planID)
 	if err != nil {
+		return err
+	}
+	if err := s.checkUnlocked(ctx, schoolID, p.AcademicYearID); err != nil {
 		return err
 	}
 	n, err := s.fees.CountFeesForPlan(ctx, p.ID)

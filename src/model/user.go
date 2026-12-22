@@ -22,7 +22,7 @@ const (
 // IsValid reports whether r is one of the known roles.
 func (r Role) IsValid() bool {
 	switch r {
-	case RoleAdmin, RolePrincipal, RoleTeacher, RoleStudent, RoleParent, RoleAccountant:
+	case RoleAdmin, RolePrincipal, RoleTeacher, RoleStudent, RoleParent, RoleAccountant, RoleStaff:
 		return true
 	default:
 		return false
@@ -62,6 +62,17 @@ type User struct {
 	// invalidates all outstanding tokens for the user.
 	TokenVersion int `json:"-" gorm:"column:token_version"`
 
+	// Leaving the school (DATA-09): LeftOn is the Transfer Certificate date
+	// for a student or the last working day for staff. One year later the
+	// retention job erases personal data and sets PersonalDataErasedAt.
+	LeftOn               *time.Time `json:"leftOn,omitempty" gorm:"column:left_on;type:date"`
+	LeavingReason        string     `json:"leavingReason,omitempty" gorm:"column:leaving_reason"`
+	PersonalDataErasedAt *time.Time `json:"personalDataErasedAt,omitempty" gorm:"column:personal_data_erased_at"`
+	// Police verification of staff (child-safety directions): the date of
+	// the verification certificate and its reference.
+	PoliceVerifiedOn      *time.Time `json:"policeVerifiedOn,omitempty" gorm:"column:police_verified_on;type:date"`
+	PoliceVerificationRef string     `json:"policeVerificationRef,omitempty" gorm:"column:police_verification_ref"`
+
 	CreatedAt time.Time  `json:"createdAt" gorm:"column:created_at"`
 	UpdatedAt time.Time  `json:"updatedAt" gorm:"column:updated_at"`
 	DeletedAt *time.Time `json:"-" gorm:"column:deleted_at"`
@@ -69,6 +80,26 @@ type User struct {
 
 // TableName pins the GORM table name explicitly.
 func (User) TableName() string { return "users" }
+
+// Why someone left. Students: TC_ISSUED (transfer), PASSED_OUT (finished the
+// last class), WITHDRAWN (left without a TC), OTHER. Staff: RESIGNED,
+// RETIRED, CONTRACT_ENDED, TERMINATED, OTHER.
+const (
+	LeavingTCIssued      = "TC_ISSUED"
+	LeavingPassedOut     = "PASSED_OUT"
+	LeavingWithdrawn     = "WITHDRAWN"
+	LeavingResigned      = "RESIGNED"
+	LeavingRetired       = "RETIRED"
+	LeavingContractEnded = "CONTRACT_ENDED"
+	LeavingTerminated    = "TERMINATED"
+	LeavingOther         = "OTHER"
+)
+
+// StudentLeavingReasons and StaffLeavingReasons list the accepted values.
+var (
+	StudentLeavingReasons = []string{LeavingTCIssued, LeavingPassedOut, LeavingWithdrawn, LeavingOther}
+	StaffLeavingReasons   = []string{LeavingResigned, LeavingRetired, LeavingContractEnded, LeavingTerminated, LeavingOther}
+)
 
 // FullName returns the user's display name.
 func (u User) FullName() string {

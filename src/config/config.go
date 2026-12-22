@@ -37,6 +37,11 @@ type SecurityConfig struct {
 	// MFAEncryptionKey encrypts TOTP secrets at rest (AES-256-GCM). Must be
 	// at least 32 characters in real environments.
 	MFAEncryptionKey string
+	// PIIEncryptionKey encrypts sensitive student fields at rest (Aadhaar,
+	// category, medical details) and keys the Aadhaar duplicate check.
+	// At least 32 characters and different from the JWT and MFA keys in
+	// real environments. Losing it makes those fields unreadable.
+	PIIEncryptionKey string
 	// MFARequiredRoles forces these roles to enrol in two-factor sign-in
 	// before they can use any API other than /auth/me and /auth/mfa/*.
 	// Defaults to MandatoryMFARoles; production cannot drop any of them.
@@ -201,7 +206,7 @@ func Read() (*Configuration, error) {
 		},
 		Log: LogConfig{
 			Level:  getEnv("LOG_LEVEL", "INFO"),
-			Format: getEnv("LOG_FORMAT", "TEXT"),
+			Format: strings.ToUpper(strings.TrimSpace(getEnv("LOG_FORMAT", "TEXT"))),
 		},
 		Seed: SeedConfig{
 			Enabled:       getEnvBool("SEED_ADMIN_ENABLED", true),
@@ -211,6 +216,7 @@ func Read() (*Configuration, error) {
 		},
 		Security: SecurityConfig{
 			MFAEncryptionKey:       getEnv("MFA_ENCRYPTION_KEY", ""),
+			PIIEncryptionKey:       getEnv("PII_ENCRYPTION_KEY", ""),
 			MFARequiredRoles:       mfaRoles(os.Getenv("APP_MFA_REQUIRED_ROLES")),
 			MaxFailedLogins:        getEnvInt("AUTH_MAX_FAILED_LOGINS", 5),
 			LockoutDuration:        getEnvDuration("AUTH_LOCKOUT_DURATION", 15*time.Minute),
@@ -234,6 +240,9 @@ func Read() (*Configuration, error) {
 		// Local/test convenience only; validate() refuses this in real envs.
 		cfg.Security.MFAEncryptionKey = "local-dev-mfa-key-change-me-0123456789"
 	}
+	if cfg.Security.PIIEncryptionKey == "" && !cfg.IsProduction() {
+		cfg.Security.PIIEncryptionKey = "local-dev-pii-key-change-me-0123456789"
+	}
 
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("config.Read: %w", err)
@@ -254,12 +263,14 @@ const defaultSeedPassword = "Vidhya@Local1"
 // left out. STUDENT and PARENT may be added; they can always opt in.
 var MandatoryMFARoles = []string{"ADMIN", "PRINCIPAL", "TEACHER"}
 
-var knownRoles = map[string]bool{"ADMIN": true, "PRINCIPAL": true, "TEACHER": true, "STUDENT": true, "PARENT": true, "ACCOUNTANT": true}
+var knownRoles = map[string]bool{"ADMIN": true, "PRINCIPAL": true, "TEACHER": true, "STUDENT": true, "PARENT": true, "ACCOUNTANT": true, "STAFF": true}
 
 // AlwaysMFARoles always use two-factor sign-in, whatever
 // APP_MFA_REQUIRED_ROLES lists (except "none" in local/test): roles that
-// handle money. They are added to the list so existing settings keep working.
-var AlwaysMFARoles = []string{"ACCOUNTANT"}
+// handle money (ACCOUNTANT) or hold delegated access to children's data
+// through a custom role (STAFF). They are added to the list so existing
+// settings keep working.
+var AlwaysMFARoles = []string{"ACCOUNTANT", "STAFF"}
 
 // mfaRoles parses APP_MFA_REQUIRED_ROLES. Unset means MandatoryMFARoles;
 // "none" switches mandatory MFA off (accepted only in local/test).
@@ -333,12 +344,15 @@ func (c *Configuration) validate() error {
 	if c.Mail.Driver != "log" && c.Mail.Driver != "smtp" {
 		return fmt.Errorf("MAIL_DRIVER must be 'log' or 'smtp'")
 	}
+	if c.Log.Format != "TEXT" && c.Log.Format != "JSON" {
+		return fmt.Errorf("LOG_FORMAT must be TEXT or JSON")
+	}
 	if _, err := c.Mail.FromAddress(); err != nil {
 		return err
 	}
 	for _, r := range c.Security.MFARequiredRoles {
 		if !knownRoles[r] {
-			return fmt.Errorf("APP_MFA_REQUIRED_ROLES: unknown role %q (use ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT, STUDENT, PARENT or 'none')", r)
+			return fmt.Errorf("APP_MFA_REQUIRED_ROLES: unknown role %q (use ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT, STAFF, STUDENT, PARENT or 'none')", r)
 		}
 	}
 	if !c.IsProduction() {
@@ -355,6 +369,12 @@ func (c *Configuration) validate() error {
 	}
 	if c.Security.MFAEncryptionKey == c.JWT.Secret {
 		problems = append(problems, "MFA_ENCRYPTION_KEY must differ from JWT_SECRET")
+	}
+	if len(c.Security.PIIEncryptionKey) < 32 {
+		problems = append(problems, "PII_ENCRYPTION_KEY must be at least 32 characters")
+	}
+	if c.Security.PIIEncryptionKey == c.JWT.Secret || c.Security.PIIEncryptionKey == c.Security.MFAEncryptionKey {
+		problems = append(problems, "PII_ENCRYPTION_KEY must differ from JWT_SECRET and MFA_ENCRYPTION_KEY")
 	}
 	for _, o := range c.Server.AllowedOrigins {
 		if o == "*" {

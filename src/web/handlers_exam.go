@@ -43,6 +43,40 @@ func handleCreateExam(a *app.App) http.HandlerFunc {
 	}
 }
 
+// handleCreateStandardExam handles POST .../exams/standard: one exam for
+// every division of a standard that teaches the subject, all or nothing.
+func handleCreateStandardExam(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req exam.StandardExamRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if req.SubjectID == "" {
+			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrInvalidPayload, "subjectId is required"))
+			return
+		}
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResSubject, req.SubjectID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		res, err := a.ExamService.CreateStandardExam(r.Context(), schoolID, actorID(r), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		for _, e := range res.Exams {
+			recordAudit(r, a, "EXAM_CREATED_FOR_STANDARD", "exam", e.ID)
+		}
+		util.WriteCreated(w, res)
+	}
+}
+
 func handleListClassExams(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)
@@ -132,6 +166,10 @@ func handleRecordExamResult(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if err := requireStudentsInExamClass(r.Context(), a, mux.Vars(r)["exam_id"], req.StudentID); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		result, err := a.ExamService.RecordMarks(r.Context(), schoolID, mux.Vars(r)["exam_id"], claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -169,6 +207,14 @@ func handleRecordExamResultsBulk(a *app.App) http.HandlerFunc {
 			refs = append(refs, refOf(repository.ResStudent, res.StudentID))
 		}
 		if err := own(r.Context(), a, schoolID, refs...); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		ids := make([]string, 0, len(req.Results))
+		for _, res := range req.Results {
+			ids = append(ids, res.StudentID)
+		}
+		if err := requireStudentsInExamClass(r.Context(), a, mux.Vars(r)["exam_id"], ids...); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

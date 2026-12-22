@@ -4,6 +4,8 @@ import (
 	"encoding/base32"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -53,6 +55,25 @@ func TestSecretBoxRoundTripAndTamper(t *testing.T) {
 	require.Error(t, err, "tampered ciphertext must not decrypt")
 	_, err = NewSecretBox("")
 	require.Error(t, err)
+}
+
+func TestSecretBoxContextBinding(t *testing.T) {
+	box, err := NewSecretBox("a-very-long-test-key-0123456789abcdef")
+	require.NoError(t, err)
+	sealed, err := box.SealFor("234123412346", "aadhaar:s1")
+	require.NoError(t, err)
+	require.NotContains(t, sealed, "234123412346")
+	plain, err := box.OpenFor(sealed, "aadhaar:s1")
+	require.NoError(t, err)
+	require.Equal(t, "234123412346", plain)
+	_, err = box.OpenFor(sealed, "aadhaar:s2")
+	require.Error(t, err, "a value copied to another student must not open")
+	_, err = box.Open(sealed)
+	require.Error(t, err, "context-bound value must not open without its context")
+	_, err = box.OpenFor("not base64!", "aadhaar:s1")
+	require.Error(t, err)
+	_, err = box.OpenFor("AAAA", "aadhaar:s1")
+	require.Error(t, err, "too short")
 }
 
 func TestPasswordPolicy(t *testing.T) {
@@ -116,4 +137,13 @@ func TestPhoneAndEmailValidation(t *testing.T) {
 	require.Equal(t, "+919876543210", NormalizePhone("+91 98765-43210"))
 	require.True(t, IsValidEmail("a@b.in"))
 	require.False(t, IsValidEmail("nope"))
+}
+
+func TestProductionPasswordCost(t *testing.T) {
+	h, err := HashPassword("Correct-Horse-9!")
+	require.NoError(t, err)
+	cost, err := bcrypt.Cost([]byte(h))
+	require.NoError(t, err)
+	require.Equal(t, bcrypt.DefaultCost, cost, "only test binaries lower the cost")
+	require.True(t, ComparePassword(h, "Correct-Horse-9!"))
 }

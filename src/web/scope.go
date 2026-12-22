@@ -82,6 +82,9 @@ func requireTeachesClass(ctx context.Context, a *app.App, classID string) error 
 	if claims == nil {
 		return apperrors.ErrUnauthorized
 	}
+	if claims.Role == model.RoleStaff {
+		return requireStaffClass(ctx, classID)
+	}
 	if claims.Role != model.RoleTeacher {
 		return nil
 	}
@@ -95,10 +98,47 @@ func requireTeachesClass(ctx context.Context, a *app.App, classID string) error 
 	return nil
 }
 
+// requireStudentsInClass refuses a request that names a student who is not
+// currently in the division, so attendance and marks cannot be filed under
+// the wrong division.
+func requireStudentsInClass(ctx context.Context, a *app.App, classID string, studentIDs ...string) error {
+	uniq := map[string]bool{}
+	ids := make([]string, 0, len(studentIDs))
+	for _, id := range studentIDs {
+		if id != "" && !uniq[id] {
+			uniq[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	n, err := a.Tenant.StudentsInClass(ctx, classID, ids)
+	if err != nil {
+		return err
+	}
+	if n != int64(len(ids)) {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "every student must currently be in this class division")
+	}
+	return nil
+}
+
+// requireStudentsInExamClass applies requireStudentsInClass to an exam's division.
+func requireStudentsInExamClass(ctx context.Context, a *app.App, examID string, studentIDs ...string) error {
+	classID, err := a.Tenant.ClassOfExam(ctx, examID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperrors.ErrNotFound
+		}
+		return err
+	}
+	return requireStudentsInClass(ctx, a, classID, studentIDs...)
+}
+
 // requireTeachesExam applies requireTeachesClass to an exam's class.
 func requireTeachesExam(ctx context.Context, a *app.App, examID string) error {
 	claims := ClaimsFromContext(ctx)
-	if claims == nil || claims.Role != model.RoleTeacher {
+	if claims == nil || (claims.Role != model.RoleTeacher && claims.Role != model.RoleStaff) {
 		return nil
 	}
 	classID, err := a.Tenant.ClassOfExam(ctx, examID)
@@ -111,15 +151,18 @@ func requireTeachesExam(ctx context.Context, a *app.App, examID string) error {
 	return requireTeachesClass(ctx, a, classID)
 }
 
-// requireClassVisible lets STUDENT/PARENT callers read class-level data
-// (timetable, homework, exam schedule) only for their own / their child's
-// class. Staff and teachers pass.
+// requireClassVisible lets callers read division-level data (timetable,
+// homework, exam schedule, subjects) only for divisions they belong to:
+// students their own, parents their children's, teachers those they are
+// allocated to. Staff pass.
 func requireClassVisible(ctx context.Context, a *app.App, classID string) error {
 	claims := ClaimsFromContext(ctx)
 	if claims == nil {
 		return apperrors.ErrUnauthorized
 	}
 	switch claims.Role {
+	case model.RoleTeacher, model.RoleStaff:
+		return requireTeachesClass(ctx, a, classID)
 	case model.RoleStudent:
 		mine, err := a.Tenant.ClassOfStudent(ctx, claims.UserID)
 		if err != nil || mine != classID {

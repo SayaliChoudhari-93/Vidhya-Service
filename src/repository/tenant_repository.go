@@ -27,6 +27,7 @@ const (
 	ResExam         Resource = "exam"
 	ResFeeItem      Resource = "fee_item"
 	ResAcademicYear Resource = "academic_year"
+	ResActivity     Resource = "activity"
 )
 
 // TenantRepository answers "does record X belong to school S?" - the check
@@ -75,6 +76,8 @@ func (r *TenantRepository) BelongsToSchool(ctx context.Context, res Resource, id
 		err = q.Model(&model.FeeItem{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResAcademicYear:
 		err = q.Model(&model.AcademicYear{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResActivity:
+		err = q.Model(&model.Activity{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	default:
 		return false, fmt.Errorf("TenantRepository.BelongsToSchool: unknown resource %q", res)
 	}
@@ -100,6 +103,54 @@ func (r *TenantRepository) TeacherTeachesClass(ctx context.Context, teacherID, c
 		return false, fmt.Errorf("TenantRepository.TeacherTeachesClass: %w", err)
 	}
 	return count > 0, nil
+}
+
+// TaughtClassIDs returns the divisions (class rows) a teacher is allocated
+// to: those they are class teacher of and those they teach a subject in.
+func (r *TenantRepository) TaughtClassIDs(ctx context.Context, teacherID string) ([]string, error) {
+	var ids []string
+	err := r.db.WithContext(ctx).Raw(`SELECT id FROM classes WHERE class_teacher_id = ?
+		UNION SELECT class_id FROM class_subjects WHERE teacher_id = ?`, teacherID, teacherID).Scan(&ids).Error
+	if err != nil {
+		return nil, fmt.Errorf("TenantRepository.TaughtClassIDs: %w", err)
+	}
+	return ids, nil
+}
+
+// ClassTeacherOf returns the divisions the teacher is class teacher of.
+func (r *TenantRepository) ClassTeacherOf(ctx context.Context, teacherID string) ([]string, error) {
+	var ids []string
+	if err := r.db.WithContext(ctx).Model(&model.Class{}).Where("class_teacher_id = ?", teacherID).Pluck("id", &ids).Error; err != nil {
+		return nil, fmt.Errorf("TenantRepository.ClassTeacherOf: %w", err)
+	}
+	return ids, nil
+}
+
+// TeacherTeachesStudent reports whether the student's current division is
+// one the teacher is allocated to.
+func (r *TenantRepository) TeacherTeachesStudent(ctx context.Context, teacherID, studentID string) (bool, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Raw(`SELECT COUNT(*) FROM students s
+		WHERE s.user_id = ? AND s.class_id IS NOT NULL AND (
+		  EXISTS (SELECT 1 FROM classes c WHERE c.id = s.class_id AND c.class_teacher_id = ?)
+		  OR EXISTS (SELECT 1 FROM class_subjects cs WHERE cs.class_id = s.class_id AND cs.teacher_id = ?))`,
+		studentID, teacherID, teacherID).Scan(&n).Error
+	if err != nil {
+		return false, fmt.Errorf("TenantRepository.TeacherTeachesStudent: %w", err)
+	}
+	return n > 0, nil
+}
+
+// StudentsInClass counts how many of the given students are currently in
+// the division.
+func (r *TenantRepository) StudentsInClass(ctx context.Context, classID string, studentIDs []string) (int64, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&model.Student{}).
+		Where("class_id = ? AND user_id IN ?", classID, studentIDs).Count(&n).Error
+	if err != nil {
+		return 0, fmt.Errorf("TenantRepository.StudentsInClass: %w", err)
+	}
+	return n, nil
 }
 
 // ClassOfAttendance returns the class ID of an attendance row.

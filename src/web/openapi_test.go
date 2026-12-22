@@ -28,12 +28,15 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/audit"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/academic"
+	"vidhya-service/src/services/activity"
 	"vidhya-service/src/services/analytics"
 	"vidhya-service/src/services/attendance"
 	"vidhya-service/src/services/auth"
 	"vidhya-service/src/services/calendar"
+	"vidhya-service/src/services/childprotection"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/fees"
@@ -44,8 +47,13 @@ import (
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/principal"
+	"vidhya-service/src/services/privacy"
+	"vidhya-service/src/services/records"
+	"vidhya-service/src/services/retention"
 	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/sensitive"
 	"vidhya-service/src/services/settings"
+	staffsvc "vidhya-service/src/services/staff"
 	"vidhya-service/src/services/student"
 	"vidhya-service/src/services/teacher"
 )
@@ -89,8 +97,84 @@ var apiDocs = map[string]apiOp{
 	// ------------------------------------------------------------ system
 	"GET /health":  {Tag: "System", Summary: "Liveness and database check", Resp: healthStatus{}, Desc: "503 with status DOWN when the database is unreachable."},
 	"GET /version": {Tag: "System", Summary: "Build version", Resp: versionInfo{}},
-	"GET /metrics": {Tag: "System", Summary: "In-process request and login counters (JSON)", Resp: map[string]interface{}{},
-		Desc: "Send `Authorization: Bearer <METRICS_TOKEN>` (scrapers) or an ADMIN access token."},
+	"GET /livez":   {Tag: "System", Summary: "Liveness probe", Resp: healthStatus{}, Desc: "200 while the process serves HTTP. Does not check the database."},
+	"GET /readyz":  {Tag: "System", Summary: "Readiness probe", Resp: healthStatus{}, Desc: "503 with status DOWN when the database does not answer within 2 seconds; the load balancer then stops sending traffic to this instance."},
+	"GET /metrics": {Tag: "System", Summary: "Request, latency, database pool and email outbox metrics", Resp: map[string]interface{}{},
+		Desc: "JSON counters by default. With `?format=prometheus` or `Accept: text/plain`, the Prometheus text format: request counts and latency histograms per route, in-flight requests, database pool use, email outbox backlog. Send `Authorization: Bearer <METRICS_TOKEN>` (scrapers) or an ADMIN access token."},
+
+	"GET /v1/schools/{school_id}/students/{student_id}/parents": {Tag: "People", Summary: "How to reach a student's parents", Resp: []repository.ParentContact{},
+		Desc: "ADMIN and PRINCIPAL for any student; a TEACHER for students of divisions they teach; an ACCOUNTANT only while the student has fees due (403 otherwise)."},
+	"GET /v1/schools/{school_id}/students/{student_id}/sensitive-profile": {Tag: "People", Summary: "Aadhaar (masked), category and medical details", Resp: sensitiveProfileView{},
+		Desc: "Encrypted at rest; each caller gets only their `sections`: ADMIN, PRINCIPAL, the student and their parent all four; ACCOUNTANT `category`; " +
+			"the class teacher `healthAlerts` (allergies, emergency conditions) and `medicalNotes`; other teachers of the student `healthAlerts`. " +
+			"Aadhaar is shown as XXXX-XXXX-1234. Every read of a recorded value is written to the audit log (SENSITIVE_READ)."},
+	"PUT /v1/schools/{school_id}/students/{student_id}/sensitive-profile": {Tag: "People", Summary: "Record Aadhaar, category or medical details", Req: sensitive.Update{}, Resp: sensitiveProfileView{},
+		Desc: "Omitted fields stay as they are; an empty string clears a field. ADMIN and PRINCIPAL may set everything; a PARENT of the student may set " +
+			"`allergies`, `emergencyConditions` and `medicalNotes` directly (403 for Aadhaar or category). Aadhaar: 12 digits with a valid check digit, unique in the school (409). " +
+			"`category`: GENERAL, SC, ST, OBC, EWS or DG; `rteQuota` true needs EWS or DG."},
+	"POST /v1/schools/{school_id}/students/{student_id}/aadhaar/reveal": {Tag: "People", Summary: "Reveal the full Aadhaar number", Req: revealAadhaarRequest{}, Resp: map[string]string{},
+		Desc: "ADMIN or PRINCIPAL, with a `reason` of 10 to 300 characters, recorded with the caller in the audit log. 404 when no number is recorded."},
+	"POST /v1/schools/{school_id}/students/{student_id}/exit": {Tag: "People", Summary: "Record that a student left", Req: retention.ExitRequest{}, Resp: retention.Leaver{},
+		Desc: "`reason`: TC_ISSUED (needs `tcNumber`), PASSED_OUT, WITHDRAWN or OTHER; `leftOn` the TC date (default today, never in the future). " +
+			"The login is switched off at once. One year after `leftOn` (`eraseOn`) contact details, address, blood group, Aadhaar, category, medical details, " +
+			"parent links and the login are erased; name, admission number, date of birth, classes, attendance, marks, TC number, fees and consents stay. " +
+			"A parent with no other child in the school is erased with the child."},
+	"DELETE /v1/schools/{school_id}/students/{student_id}/exit": {Tag: "People", Summary: "Re-admit a student who left", Status: 204,
+		Desc: "Clears the leaving date and switches the login back on; 409 once the data has been erased."},
+	"POST /v1/schools/{school_id}/users/{user_id}/exit": {Tag: "People", Summary: "Record that a teacher or staff member left", Req: retention.ExitRequest{}, Resp: retention.Leaver{},
+		Desc: "TEACHER, ACCOUNTANT, STAFF or (platform admin only) PRINCIPAL. `reason`: RESIGNED, RETIRED, CONTRACT_ENDED, TERMINATED or OTHER. " +
+			"The login and custom roles end at once; contact details and the login are erased one year later, the name stays on records they made."},
+	"DELETE /v1/schools/{school_id}/users/{user_id}/exit": {Tag: "People", Summary: "Take back a staff exit", Status: 204},
+	"GET /v1/schools/{school_id}/departures":              {Tag: "People", Summary: "Who left and when their personal data will be erased", Resp: []retention.Leaver{}},
+	"GET /v1/schools/{school_id}/consents/missing": {Tag: "Data protection", Summary: "Current students without a granted consent", Resp: []repository.StudentWithoutConsent{},
+		Desc: "ADMIN or PRINCIPAL. Schoolwork is never held back for want of consent (the DPDP Rules exempt schools for education and safety); this list lets the office follow up. " +
+			"Optional purposes (PHOTO, PUBLICITY, THIRD_PARTY_SHARING) need a granted consent before the school uses the data for them.",
+		Query: []string{"consentType:DATA_PROCESSING (default), PHOTO, PUBLICITY, THIRD_PARTY_SHARING or another type the school records"}},
+	"POST /v1/schools/{school_id}/students/{student_id}/parent-blocks": {Tag: "People", Summary: "Bar a parent from a child (court order)", Req: parent.BlockRequest{}, Resp: model.ParentAccessBlock{}, Status: 201,
+		Desc: "ADMIN or PRINCIPAL. From the parent's next request they cannot see the child or the child's records, do not get the child's class notices, " +
+			"and are not offered to teachers as the child's contact. `reason` 10 to 500 characters; `orderReference` e.g. the court and case number. 409 if already blocked."},
+	"GET /v1/schools/{school_id}/students/{student_id}/parent-blocks": {Tag: "People", Summary: "Who is barred from a child", Resp: []repository.ParentBlockRow{},
+		Desc: "ADMIN and PRINCIPAL: every block, lifted ones included, with reason and order reference. Teachers of the student: only active blocks, " +
+			"names only, so they never hand the child over to that person."},
+	"POST /v1/schools/{school_id}/students/{student_id}/parent-blocks/{block_id}/lift": {Tag: "People", Summary: "Lift a block", Req: parent.LiftRequest{}, Status: 204,
+		Desc: "ADMIN or PRINCIPAL, with a `reason` of 10 to 500 characters (order set aside or expired)."},
+
+	// ------------------------------------------------ co-curricular activities
+	"GET /v1/schools/{school_id}/activities/categories": {Tag: "Co-curricular activities", Summary: "Activity categories and result positions", Resp: map[string][]string{}},
+	"POST /v1/schools/{school_id}/activities": {Tag: "Co-curricular activities", Summary: "Create an activity (draft)", Req: activity.ActivityRequest{}, Resp: activity.ActivityView{}, Status: 201,
+		Desc: "ADMIN or PRINCIPAL. `audience` names standards (`gradeLevels`) and/or divisions (`classIds`); empty means the whole school. " +
+			"Registration opens on `registrationOpens` (default today) and closes on `registrationCloses` (default the day before `startDate`). " +
+			"`capacity` 0 means no limit. `registrationQuestion` is asked of every student who registers. `inCharges` are teachers, STAFF or the principal."},
+	"GET /v1/schools/{school_id}/activities": {Tag: "Co-curricular activities", Summary: "Activities the caller may see", Resp: []activity.ActivityView{}, Paged: true,
+		Desc:  "ADMIN and PRINCIPAL see everything, drafts included; in-charges also see their drafts; teachers, accountants and STAFF see every published, completed or cancelled activity; students and parents see those for their standard or division.",
+		Query: []string{"status:DRAFT, PUBLISHED, COMPLETED, CANCELLED, or UPCOMING (published and not ended)", "category:One of the categories", "from:Held on or after (YYYY-MM-DD)", "to:Held on or before (YYYY-MM-DD)", "inCharge:true for only activities you are in charge of"}},
+	"GET /v1/schools/{school_id}/activities/{activity_id}": {Tag: "Co-curricular activities", Summary: "One activity", Resp: activity.ActivityView{},
+		Desc: "404 for an activity the caller may not see (a draft, or one for another standard)."},
+	"PUT /v1/schools/{school_id}/activities/{activity_id}": {Tag: "Co-curricular activities", Summary: "Edit an activity", Req: activity.UpdateActivityRequest{}, Resp: activity.ActivityView{},
+		Desc: "ADMIN, PRINCIPAL or an in-charge. Only ADMIN and PRINCIPAL change `audience` or `capacity`. Not after it is completed or cancelled."},
+	"DELETE /v1/schools/{school_id}/activities/{activity_id}": {Tag: "Co-curricular activities", Summary: "Delete a draft", Status: 204, Desc: "Only drafts; cancel a published activity instead."},
+	"PUT /v1/schools/{school_id}/activities/{activity_id}/in-charges": {Tag: "Co-curricular activities", Summary: "Put teachers or staff in charge", Req: activity.SetInChargesRequest{}, Resp: activity.ActivityView{},
+		Desc: "Replaces the in-charges. Each must be an active TEACHER, STAFF or PRINCIPAL of the school. Audited."},
+	"POST /v1/schools/{school_id}/activities/{activity_id}/publish": {Tag: "Co-curricular activities", Summary: "Publish (announce) an activity", Req: activity.PublishRequest{}, Resp: PublishActivityResult{},
+		Desc: "Opens it for registration in its window. With `announce: true` also posts an announcement to its audience (and emails it with `notifyEmail`)."},
+	"POST /v1/schools/{school_id}/activities/{activity_id}/cancel": {Tag: "Co-curricular activities", Summary: "Cancel an activity", Req: activity.CancelRequest{}, Resp: activity.ActivityView{}},
+	"POST /v1/schools/{school_id}/activities/{activity_id}/complete": {Tag: "Co-curricular activities", Summary: "Complete an activity and publish its results", Resp: activity.ActivityView{},
+		Desc: "ADMIN, PRINCIPAL or an in-charge, on or after the start date. Students and parents then see positions and awards."},
+	"POST /v1/schools/{school_id}/activities/{activity_id}/registrations": {Tag: "Co-curricular activities", Summary: "Register a student", Req: activity.RegisterRequest{}, Resp: model.ActivityRegistration{}, Status: 201,
+		Desc: "A student registers themselves (no `studentUserId` needed) and a parent their child, while registration is open and there is room. ADMIN, PRINCIPAL and in-charges may register any eligible student until the activity ends. 409 when full, closed or already registered; 403 when the activity is not for the student's standard or division."},
+	"GET /v1/schools/{school_id}/activities/{activity_id}/registrations": {Tag: "Co-curricular activities", Summary: "Who registered", Resp: activity.RegistrationsView{},
+		Desc:  "`total` and `byDivision` count everyone. `registrations` names everyone for ADMIN, PRINCIPAL and in-charges, the students of their own divisions for other teachers and STAFF, and nobody for accountants.",
+		Query: []string{"withdrawn:true to include withdrawn registrations"}},
+	"DELETE /v1/schools/{school_id}/activities/{activity_id}/registrations/{student_id}": {Tag: "Co-curricular activities", Summary: "Withdraw a registration", Status: 204,
+		Desc: "Students and parents while registration is open; ADMIN, PRINCIPAL and in-charges until the activity completes."},
+	"PUT /v1/schools/{school_id}/activities/{activity_id}/results": {Tag: "Co-curricular activities", Summary: "Record attendance and results", Req: activity.ResultsRequest{}, Resp: []model.ActivityRegistration{},
+		Desc: "ADMIN, PRINCIPAL or an in-charge, from the start date. Positions: WINNER, FIRST_RUNNER_UP, SECOND_RUNNER_UP, SPECIAL_MENTION, PARTICIPATED. Every row is checked before any is saved."},
+	"GET /v1/schools/{school_id}/activities/{activity_id}/results": {Tag: "Co-curricular activities", Summary: "Winners board", Resp: activity.ResultsBoard{},
+		Desc: "Empty lists with `published: false` until the activity is completed, except for ADMIN, PRINCIPAL and in-charges."},
+	"GET /v1/schools/{school_id}/me/activities": {Tag: "Co-curricular activities", Summary: "My activities (student or parent home-page banner)", Resp: []activity.StudentActivity{},
+		Desc: "For the student (or each child): published activities for their standard or division that have not ended, with whether registration is open, places left and their registration; plus completed activities of the last 30 days they took part in, with results."},
+	"GET /v1/schools/{school_id}/students/{student_id}/activities": {Tag: "Co-curricular activities", Summary: "A student's co-curricular record", Resp: []activity.StudentActivity{},
+		Desc: "Every activity the student registered for, newest first, with published results."},
 
 	// -------------------------------------------------------------- auth
 	"POST /v1/auth/login": {Tag: "Auth", Summary: "Sign in with email and password", Req: auth.LoginRequest{}, Resp: auth.LoginResponse{},
@@ -125,11 +209,13 @@ var apiDocs = map[string]apiOp{
 			"and emails invitations (no passwords are accepted). Send an `Idempotency-Key` header so a retry does not create a second school."},
 
 	// ------------------------------------------------------------ schools
-	"POST /v1/schools":               {Tag: "Schools", Summary: "Create a school", Req: school.CreateRequest{}, Resp: model.School{}, Status: 201},
-	"GET /v1/schools":                {Tag: "Schools", Summary: "List schools", Resp: []model.School{}, Paged: true},
-	"GET /v1/schools/{school_id}":    {Tag: "Schools", Summary: "Get a school", Resp: model.School{}},
-	"PUT /v1/schools/{school_id}":    {Tag: "Schools", Summary: "Update a school", Req: school.UpdateRequest{}, Resp: model.School{}},
-	"DELETE /v1/schools/{school_id}": {Tag: "Schools", Summary: "Delete a school", Status: 204},
+	"POST /v1/schools":            {Tag: "Schools", Summary: "Create a school", Req: school.CreateRequest{}, Resp: model.School{}, Status: 201},
+	"GET /v1/schools":             {Tag: "Schools", Summary: "List schools", Resp: []model.School{}, Paged: true},
+	"GET /v1/schools/{school_id}": {Tag: "Schools", Summary: "Get a school", Resp: model.School{}},
+	"PUT /v1/schools/{school_id}": {Tag: "Schools", Summary: "Update a school", Req: school.UpdateRequest{}, Resp: model.School{}},
+	"DELETE /v1/schools/{school_id}": {Tag: "Schools", Summary: "Deactivate a school", Status: 204,
+		Desc: "Soft delete: no data is removed. Every session of the school's users ends at once, and no one in the school can sign in until the school is reactivated."},
+	"POST /v1/schools/{school_id}/activate": {Tag: "Schools", Summary: "Reactivate a deactivated school", Status: 204},
 	"GET /v1/schools/{school_id}/users": {Tag: "Users", Summary: "List the school's accounts", Resp: []userAdminView{}, Paged: true,
 		Query: []string{"role:Filter by role (ADMIN, PRINCIPAL, TEACHER, STUDENT, PARENT, ACCOUNTANT)"}},
 	"POST /v1/schools/{school_id}/users/{user_id}/deactivate": {Tag: "Users", Summary: "Deactivate an account (signs it out everywhere)", Status: 204,
@@ -145,6 +231,25 @@ var apiDocs = map[string]apiOp{
 	"POST /v1/schools/{school_id}/principals": {Tag: "People", Summary: "Create a principal (invited by email)", Req: principal.CreateRequest{}, Resp: model.User{}, Status: 201},
 	"POST /v1/schools/{school_id}/accountants": {Tag: "People", Summary: "Create an accountant", Req: principal.CreateRequest{}, Resp: model.User{}, Status: 201,
 		Desc: "An accountant collects fees and runs fee reports, and cannot see marks or attendance. Without a password the accountant is invited by email. Accountants always sign in with two-factor authentication."},
+	"GET /v1/schools/{school_id}/custom-roles/permissions": {Tag: "Custom roles", Summary: "The permission catalogue", Resp: []model.PermissionInfo{},
+		Desc: "The fixed list of permissions a custom role may hold, with what each includes. Nothing outside it can be granted."},
+	"POST /v1/schools/{school_id}/custom-roles": {Tag: "Custom roles", Summary: "Create a custom role", Req: staffsvc.RoleRequest{}, Resp: model.CustomRole{}, Status: 201,
+		Desc: "A named set of permissions for a school's own needs, such as \"Substitute teacher\" or \"Temporary librarian\". Names are unique in the school and may not be a built-in role. Audited."},
+	"GET /v1/schools/{school_id}/custom-roles":           {Tag: "Custom roles", Summary: "List custom roles", Resp: []model.CustomRole{}},
+	"GET /v1/schools/{school_id}/custom-roles/{role_id}": {Tag: "Custom roles", Summary: "Get a custom role", Resp: model.CustomRole{}},
+	"PUT /v1/schools/{school_id}/custom-roles/{role_id}": {Tag: "Custom roles", Summary: "Update or switch off a custom role", Req: staffsvc.UpdateRoleRequest{}, Resp: model.CustomRole{},
+		Desc: "Changes apply to every holder on their next request. `isActive: false` suspends every assignment of the role at once. Audited."},
+	"POST /v1/schools/{school_id}/staff": {Tag: "Custom roles", Summary: "Create a STAFF user", Req: staffsvc.CreateStaffRequest{}, Resp: model.User{}, Status: 201,
+		Desc: "A STAFF user is invited by email, always signs in with two-factor authentication, and reaches nothing until a custom role is assigned. Audited."},
+	"GET /v1/schools/{school_id}/staff": {Tag: "Custom roles", Summary: "List STAFF users", Resp: []model.User{}, Paged: true},
+	"POST /v1/schools/{school_id}/staff/{user_id}/assignments": {Tag: "Custom roles", Summary: "Assign a custom role", Req: staffsvc.AssignRequest{}, Resp: model.StaffAssignment{}, Status: 201,
+		Desc: "Gives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). Audited."},
+	"GET /v1/schools/{school_id}/staff/{user_id}/assignments": {Tag: "Custom roles", Summary: "A STAFF user's assignments", Resp: []model.StaffAssignment{},
+		Desc: "Includes ended and revoked assignments, for review."},
+	"DELETE /v1/schools/{school_id}/staff/{user_id}/assignments/{assignment_id}": {Tag: "Custom roles", Summary: "Revoke an assignment", Status: 204,
+		Desc: "Access ends on the user's next request. Audited."},
+	"GET /v1/schools/{school_id}/me/permissions": {Tag: "Me", Summary: "My custom-role permissions", Resp: []myPermission{},
+		Desc: "For a STAFF user, each permission they hold today and the divisions it covers. Empty for other roles."},
 	"POST /v1/schools/{school_id}/parents": {Tag: "People", Summary: "Create a parent", Req: parent.CreateRequest{}, Resp: model.User{}, Status: 201},
 	"GET /v1/schools/{school_id}/parents/{parent_id}/children": {Tag: "People", Summary: "A parent's linked children", Resp: []model.StudentWithUser{},
 		Desc: "A parent may list only their own children."},
@@ -158,6 +263,8 @@ var apiDocs = map[string]apiOp{
 	"POST /v1/schools/{school_id}/students":                                    {Tag: "People", Summary: "Create a student", Req: student.CreateRequest{}, Resp: model.StudentWithUser{}, Status: 201},
 	"POST /v1/schools/{school_id}/students/bulk-import": {Tag: "People", Summary: "Import students from CSV", ReqContent: "text/csv", Resp: operations.BulkImportResult{}, Status: 201,
 		Desc: "CSV header: `firstName,lastName,email,phone,password,admissionNumber,rollNumber,classId`. Send an `Idempotency-Key` header."},
+	"POST /v1/schools/{school_id}/students/moves": {Tag: "People", Summary: "Move students between divisions", Req: operations.BulkMoveRequest{}, Resp: operations.BulkMoveResult{},
+		Desc: "Up to 500 moves, all or nothing, each with an optional new roll number. 409 if a roll number is taken in the target division by a student who stays, or given twice. Each move is kept in the promotion history and audited. Send an `Idempotency-Key` header."},
 	"GET /v1/schools/{school_id}/students": {Tag: "People", Summary: "List students", Resp: []model.StudentWithUser{}, Paged: true,
 		Query: []string{"classId:Only students of this class"}},
 	"GET /v1/schools/{school_id}/students/{student_id}": {Tag: "People", Summary: "Get a student", Resp: model.StudentWithUser{},
@@ -166,11 +273,19 @@ var apiDocs = map[string]apiOp{
 	"DELETE /v1/schools/{school_id}/students/{student_id}": {Tag: "People", Summary: "Deactivate a student", Status: 204},
 
 	// ----------------------------------------------------------- academic
-	"POST /v1/schools/{school_id}/classes":                 {Tag: "Classes and subjects", Summary: "Create a class", Req: academic.CreateClassRequest{}, Resp: model.Class{}, Status: 201},
-	"GET /v1/schools/{school_id}/classes":                  {Tag: "Classes and subjects", Summary: "List classes", Resp: []model.Class{}, Paged: true},
-	"GET /v1/schools/{school_id}/classes/{class_id}":       {Tag: "Classes and subjects", Summary: "Get a class", Resp: model.Class{}},
-	"PUT /v1/schools/{school_id}/classes/{class_id}":       {Tag: "Classes and subjects", Summary: "Update a class", Req: academic.UpdateClassRequest{}, Resp: model.Class{}},
-	"DELETE /v1/schools/{school_id}/classes/{class_id}":    {Tag: "Classes and subjects", Summary: "Delete a class", Status: 204},
+	"POST /v1/schools/{school_id}/classes": {Tag: "Classes and subjects", Summary: "Create a class", Req: academic.CreateClassRequest{}, Resp: model.Class{}, Status: 201},
+	"POST /v1/schools/{school_id}/classes/divisions": {Tag: "Classes and subjects", Summary: "Create several divisions of one standard",
+		Desc: "Creates every listed division (e.g. 6-A to 6-J) in one transaction: if any section is duplicated or already exists, none is created. At most 30 divisions.",
+		Req:  academic.CreateDivisionsRequest{}, Resp: []model.Class{}, Status: 201},
+	"GET /v1/schools/{school_id}/grades": {Tag: "Classes and subjects", Summary: "List standards with their divisions",
+		Desc:  "Divisions are grouped under their standard, ordered by grade level then section. Each caller sees only the divisions their role allows: a teacher those they teach, a student their own, a parent their children's.",
+		Resp:  []academic.Grade{},
+		Query: []string{"academicYear:Only this academic year"}},
+	"GET /v1/schools/{school_id}/classes":            {Tag: "Classes and subjects", Summary: "List classes", Resp: []model.Class{}, Paged: true},
+	"GET /v1/schools/{school_id}/classes/{class_id}": {Tag: "Classes and subjects", Summary: "Get a class", Resp: model.Class{}},
+	"PUT /v1/schools/{school_id}/classes/{class_id}": {Tag: "Classes and subjects", Summary: "Update a class", Req: academic.UpdateClassRequest{}, Resp: model.Class{}},
+	"DELETE /v1/schools/{school_id}/classes/{class_id}": {Tag: "Classes and subjects", Summary: "Delete a class division", Status: 204,
+		Desc: "409 while the division still has students, attendance, exams or homework: deleting it would erase that history. Move the students and keep the division."},
 	"POST /v1/schools/{school_id}/subjects":                {Tag: "Classes and subjects", Summary: "Create a subject", Req: academic.CreateSubjectRequest{}, Resp: model.Subject{}, Status: 201},
 	"GET /v1/schools/{school_id}/subjects":                 {Tag: "Classes and subjects", Summary: "List subjects", Resp: []model.Subject{}, Paged: true},
 	"PUT /v1/schools/{school_id}/subjects/{subject_id}":    {Tag: "Classes and subjects", Summary: "Update a subject", Req: academic.UpdateSubjectRequest{}, Resp: model.Subject{}},
@@ -200,6 +315,8 @@ var apiDocs = map[string]apiOp{
 	// -------------------------------------------------------------- exams
 	"POST /v1/schools/{school_id}/exams": {Tag: "Exams and marks", Summary: "Schedule an exam", Req: exam.CreateExamRequest{}, Resp: model.Exam{}, Status: 201,
 		Desc: "Teachers only for classes they teach. 409 if the same class, subject, type and date already has an exam."},
+	"POST /v1/schools/{school_id}/exams/standard": {Tag: "Exams and marks", Summary: "Schedule an exam for a whole standard", Req: exam.StandardExamRequest{}, Resp: exam.StandardExamResult{}, Status: 201,
+		Desc: "Creates the exam in every division of the standard that teaches the subject, all or nothing; divisions without the subject are listed as skipped. 409 if any division already has it. Send an `Idempotency-Key` header. Audited."},
 	"GET /v1/schools/{school_id}/classes/{class_id}/exams": {Tag: "Exams and marks", Summary: "Exams of a class", Resp: []model.Exam{}, Paged: true},
 	"GET /v1/schools/{school_id}/exams/{exam_id}":          {Tag: "Exams and marks", Summary: "Get an exam", Resp: model.Exam{}},
 	"PUT /v1/schools/{school_id}/exams/{exam_id}": {Tag: "Exams and marks", Summary: "Update an exam", Req: exam.UpdateExamRequest{}, Resp: model.Exam{},
@@ -262,7 +379,7 @@ var apiDocs = map[string]apiOp{
 		Query: []string{"status:PENDING, APPROVED or REJECTED"}},
 	"POST /v1/schools/{school_id}/leave-requests/{leave_id}/review": {Tag: "Leave", Summary: "Approve or reject leave", Req: operations.ReviewLeaveRequest{}, Resp: model.LeaveRequest{}},
 	"POST /v1/schools/{school_id}/announcements": {Tag: "Announcements", Summary: "Publish an announcement", Req: operations.AnnouncementRequest{}, Resp: operations.AnnouncementResult{}, Status: 201,
-		Desc: "With `notifyEmail`, emails parents (and students) of the school or class."},
+		Desc: "Addresses the whole school, one division (`classId`) or a whole standard (`gradeLevel`, including divisions opened later). With `notifyEmail`, emails the audience's students, parents and teachers."},
 	"GET /v1/schools/{school_id}/announcements": {Tag: "Announcements", Summary: "Announcements", Resp: []model.Announcement{}, Paged: true,
 		Query: []string{"classId:Only announcements for this class"}},
 	"PUT /v1/schools/{school_id}/announcements/{announcement_id}": {Tag: "Announcements", Summary: "Correct an announcement", Req: operations.UpdateAnnouncementRequest{}, Resp: model.Announcement{},
@@ -292,7 +409,12 @@ var apiDocs = map[string]apiOp{
 		Query: []string{"academicYearId:The academic year (required)"},
 		Desc:  "Replaces the whole policy. It applies to instalments generated and payments collected afterwards; amounts already charged do not change."},
 	"POST /v1/schools/{school_id}/fee-plans": {Tag: "Fees", Summary: "Create a fee plan", Req: fees.CreatePlanRequest{}, Resp: model.FeePlan{}, Status: 201,
-		Desc: "Charges a fee item to classes for a year, per instalment: MONTHLY, BI_MONTHLY, QUARTERLY, HALF_YEARLY, ANNUAL or ONE_TIME. 409 if another plan of the same item and year covers one of the classes."},
+		Desc: "Charges a fee item to classes for a year, per instalment: MONTHLY, BI_MONTHLY, QUARTERLY, HALF_YEARLY, ANNUAL or ONE_TIME. `gradeLevels` (e.g. [6]) adds every division of those standards. 409 if another plan of the same item and year covers one of the classes."},
+	"POST /v1/schools/{school_id}/fee-plans/{fee_plan_id}/classes": {Tag: "Fees", Summary: "Add divisions to a fee plan", Req: fees.AddPlanClassesRequest{}, Resp: model.FeePlan{},
+		Desc: "Adds divisions by id or by standard (`gradeLevels`), e.g. a division opened mid-year. Run generate again to bill its students; instalments that exist are skipped. Audited."},
+	"GET /v1/schools/{school_id}/fees/unbilled-divisions": {Tag: "Fees", Summary: "Divisions no fee plan bills", Resp: []repository.UnbilledDivision{},
+		Query: []string{"academicYearId:Academic year (required)"},
+		Desc:  "Divisions of the year with active students that no plan of the year charges, with the plans that bill other divisions of the same standard."},
 	"GET /v1/schools/{school_id}/fee-plans": {Tag: "Fees", Summary: "Fee plans", Resp: []model.FeePlan{}, Query: []string{"academicYearId:Only plans of this academic year"}},
 	"DELETE /v1/schools/{school_id}/fee-plans/{fee_plan_id}": {Tag: "Fees", Summary: "Delete a fee plan", Status: 204,
 		Desc: "409 once instalments have been generated from it."},
@@ -343,11 +465,70 @@ var apiDocs = map[string]apiOp{
 	// --------------------------------------------------------- compliance
 	"POST /v1/schools/{school_id}/consents":                      {Tag: "Data protection", Summary: "Record parental consent", Req: compliance.ConsentRequest{}, Resp: model.ConsentRecord{}, Status: 201},
 	"GET /v1/schools/{school_id}/students/{student_id}/consents": {Tag: "Data protection", Summary: "A student's consents", Resp: []model.ConsentRecord{}},
-	"GET /v1/schools/{school_id}/students/{student_id}/export":   {Tag: "Data protection", Summary: "Export all of a student's data", Resp: compliance.StudentDataExport{}},
-	"GET /v1/schools/{school_id}/retention-policy":               {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
-	"PUT /v1/schools/{school_id}/retention-policy":               {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
-	"GET /v1/schools/{school_id}/analytics/dashboard":            {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
-	"GET /v1/schools/{school_id}/audit-logs":                     {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true},
+	"GET /v1/schools/{school_id}/students/{student_id}/export": {Tag: "Data protection", Summary: "Export all of a student's data", Resp: compliance.StudentDataExport{},
+		Desc: "The right of access (DPDP Act s.11): profile, attendance, marks (a parent: published only), fees, consents with their history, " +
+			"data requests, the sensitive profile (Aadhaar masked) and who processes the data. The office, or a parent of the student."},
+	"POST /v1/schools/{school_id}/students/{student_id}/consents/parent": {Tag: "Data protection", Summary: "Give or withdraw consent (parent)", Req: compliance.ParentConsentRequest{}, Resp: model.ConsentRecord{},
+		Desc: "A linked parent gives or withdraws consent in the app after reading the privacy notice; `noticeVersion` must be the newest version (409 otherwise). Withdrawing is as easy as giving. Every change is kept in the history."},
+	"GET /v1/schools/{school_id}/students/{student_id}/consents/history": {Tag: "Data protection", Summary: "Every consent given or withdrawn", Resp: []model.ConsentHistory{},
+		Desc: "Who, when, how (OFFICE or PARENT_ONLINE), how the parent was verified, and against which notice version. Newest first."},
+	"POST /v1/schools/{school_id}/privacy-notices": {Tag: "Data protection", Summary: "Publish a new version of the privacy notice", Req: privacy.PublishNoticeRequest{}, Resp: privacy.NoticeVersion{}, Status: 201,
+		Desc: "English is required; add any of the 22 languages of the Eighth Schedule (ISO 639 codes). 409 until the grievance officer's name and email are set in settings."},
+	"GET /v1/schools/{school_id}/privacy-notices": {Tag: "Data protection", Summary: "Every version of the privacy notice", Resp: []privacy.NoticeVersion{}},
+	"GET /v1/schools/{school_id}/privacy-notice": {Tag: "Data protection", Summary: "The current privacy notice", Resp: privacy.CurrentNotice{},
+		Query: []string{"language:ISO 639 code, e.g. hi; English when the notice has no text in it"},
+		Desc:  "For everyone signed in, with the grievance officer's contact and the languages available. 404 until one is published."},
+	"POST /v1/schools/{school_id}/data-requests": {Tag: "Data protection", Summary: "File a grievance or a data-rights request", Req: privacy.SubmitRequest{}, Resp: model.DataRequest{}, Status: 201,
+		Desc: "Types: GRIEVANCE, ACCESS, CORRECTION, ERASURE, NOMINATION. A parent may name their child as `subjectUserId`; anyone else files about their own data. The school must answer within 90 days (`dueOn`)."},
+	"GET /v1/schools/{school_id}/data-requests": {Tag: "Data protection", Summary: "The office's queue of requests", Resp: []model.DataRequest{},
+		Query: []string{"status:OPEN, IN_PROGRESS, RESOLVED or REJECTED", "open:true for open and in-progress requests only"},
+		Desc:  "Oldest due date first; `overdue` marks requests past their 90 days."},
+	"GET /v1/schools/{school_id}/me/data-requests": {Tag: "Data protection", Summary: "My requests", Resp: []model.DataRequest{}},
+	"GET /v1/schools/{school_id}/data-requests/{request_id}": {Tag: "Data protection", Summary: "One request", Resp: model.DataRequest{},
+		Desc: "The office, or the person who filed it (404 for anyone else)."},
+	"POST /v1/schools/{school_id}/data-requests/{request_id}/status": {Tag: "Data protection", Summary: "Work on or answer a request", Req: privacy.UpdateRequestStatus{}, Resp: model.DataRequest{},
+		Desc: "IN_PROGRESS, or RESOLVED / REJECTED with a `resolution` (10+ characters). A closed request cannot change (409)."},
+	"POST /v1/schools/{school_id}/security-incidents": {Tag: "Data protection", Summary: "Record a security incident or data breach", Req: privacy.IncidentRequest{}, Resp: privacy.IncidentView{}, Status: 201,
+		Desc: "Starts the clocks: CERT-In within 6 hours of detection, the Data Protection Board within 72 hours. `certInOverdue` and `boardOverdue` show when they are missed."},
+	"GET /v1/schools/{school_id}/security-incidents":               {Tag: "Data protection", Summary: "Security incidents", Resp: []privacy.IncidentView{}},
+	"GET /v1/schools/{school_id}/security-incidents/{incident_id}": {Tag: "Data protection", Summary: "One security incident", Resp: privacy.IncidentView{}},
+	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}": {Tag: "Data protection", Summary: "Update a security incident", Req: privacy.UpdateIncidentRequest{}, Resp: privacy.IncidentView{},
+		Desc: "Record the CERT-In and Board reports and move the status (OPEN, CONTAINED, CLOSED). Closing needs both reports (409 otherwise); a closed incident cannot change."},
+	"POST /v1/schools/{school_id}/security-incidents/{incident_id}/notify-families": {Tag: "Data protection", Summary: "Tell affected families by email", Req: privacy.NotifyFamiliesRequest{}, Resp: privacy.NotifyResult{},
+		Desc: "Choose students by id, by class, or all. Each parent with an email gets one message; a student already told is skipped, so a retry is safe. `withoutContact` lists students no parent email reaches."},
+	"POST /v1/schools/{school_id}/child-protection-concerns": {Tag: "Child protection", Summary: "Raise a child-protection concern", Req: childprotection.ReportRequest{}, Resp: childprotection.Receipt{}, Status: 201,
+		Desc: "Any member of staff (POCSO Act s.19-21: failing to report is an offence). The text is encrypted; the reporter gets a receipt, not the text back. The police must be told within 24 hours."},
+	"GET /v1/schools/{school_id}/child-protection-concerns": {Tag: "Child protection", Summary: "Child-protection concerns", Resp: []childprotection.Concern{},
+		Query: []string{"status:OPEN, REPORTED or CLOSED"},
+		Desc:  "ADMIN, PRINCIPAL and the designated child-protection officer (settings) only. Each read is audited."},
+	"GET /v1/schools/{school_id}/child-protection-concerns/{concern_id}": {Tag: "Child protection", Summary: "One concern", Resp: childprotection.Concern{},
+		Desc: "ADMIN, PRINCIPAL and the designated officer only. Audited."},
+	"POST /v1/schools/{school_id}/child-protection-concerns/{concern_id}/status": {Tag: "Child protection", Summary: "Record the police report or close a concern", Req: childprotection.UpdateRequest{}, Resp: childprotection.Concern{},
+		Desc: "REPORTED needs `policeReportedAt` and `policeReference`; CLOSED needs a `closureNote`. A closed concern cannot change (409)."},
+	"PUT /v1/schools/{school_id}/users/{user_id}/police-verification": {Tag: "People", Summary: "Record a staff member's police verification", Req: records.PoliceVerificationRequest{},
+		Desc: "For principals, teachers, accountants and STAFF. An empty `verifiedOn` clears it."},
+	"GET /v1/schools/{school_id}/police-verifications/missing": {Tag: "People", Summary: "Staff without police verification", Resp: []repository.StaffVerification{},
+		Query: []string{"olderThanYears:Also list verifications older than this many years"}},
+	"GET /v1/schools/{school_id}/admission-register": {Tag: "People", Summary: "Admission and withdrawal register", Resp: []repository.RegisterEntry{},
+		Query: []string{"from:Admitted on or after (YYYY-MM-DD)", "to:Admitted on or before (YYYY-MM-DD)"},
+		Desc:  "Every student ever admitted, leavers included, with date of birth and the proof seen, leaving date and TC number. The register is kept for good. Audited as a read of dates of birth."},
+	"GET /v1/schools/{school_id}/fees/approvals/{year_id}": {Tag: "Fees", Summary: "Fee approval of an academic year", Resp: model.FeeApproval{},
+		Desc: "404 if the year's fees have not been approved."},
+	"POST /v1/schools/{school_id}/fees/approvals/{year_id}": {Tag: "Fees", Summary: "Record the fee approval and lock the year", Req: fees.ApproveRequest{}, Resp: model.FeeApproval{},
+		Desc: "After the School Level Fee Regulation Committee (or the Directorate) approves the fees. From then on fee items, plans and the policy of the year cannot change (409); billing from the approved plans goes on."},
+	"POST /v1/schools/{school_id}/fees/approvals/{year_id}/unlock": {Tag: "Fees", Summary: "Unlock an approved year (platform admin)", Req: fees.UnlockRequest{}, Resp: model.FeeApproval{},
+		Desc: "Only for a revision the committee approved; the reason is kept and audited."},
+	"GET /v1/schools/{school_id}/retention-policy":    {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
+	"PUT /v1/schools/{school_id}/retention-policy":    {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
+	"GET /v1/schools/{school_id}/analytics/dashboard": {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
+	"GET /v1/schools/{school_id}/audit-logs": {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true,
+		Desc: "ADMIN and PRINCIPAL only. Every change by any role, refused attempts, sign-ins, and reads of sensitive student data " +
+			"(action `SENSITIVE_READ`: one row per request, `details` lists the fields and the students). Newest first.",
+		Query: []string{"action:e.g. SENSITIVE_READ, API_POST, CUSTOM_ROLE_ASSIGNED", "actorId:Only this person's actions",
+			"actorRole:Only this role (TEACHER, PRINCIPAL, ...)", "studentId:Rows about this student, including list reads that returned them",
+			"from:From this day (YYYY-MM-DD)", "to:Up to and including this day (YYYY-MM-DD)"}},
+	"GET /v1/schools/{school_id}/audit-logs/verify": {Tag: "Reports", Summary: "Check the audit log has not been changed", Resp: audit.VerifyResult{},
+		Desc: "Every finished UTC day is sealed with a SHA-256 hash chained to the day before. This recomputes each sealed day and the chain; `problems` names any day whose rows were changed, added or deleted."},
 	"GET /v1/schools/{school_id}/settings": {Tag: "Settings", Summary: "School settings and module switches", Resp: model.SchoolSettings{},
 		Desc: "Defaults when the school has saved none: every module on, 75% minimum attendance, an alert after 3 absent days in a row."},
 	"PUT /v1/schools/{school_id}/settings": {Tag: "Settings", Summary: "Change school settings", Req: settings.UpdateRequest{}, Resp: model.SchoolSettings{},
@@ -540,6 +721,10 @@ func generateOpenAPI(t *testing.T) []byte {
 			require.NotEmpty(t, roles, "route %s has no expectedRBAC entry", key)
 			o["x-roles"] = strings.Split(roles, ",")
 			desc = strings.TrimSpace("**Roles:** " + roleText(roles) + ".\n\n" + desc)
+			if perm, ok := routePermissions[parts[0]+" "+prefix+path]; ok && perm != "" {
+				o["x-staff-permission"] = string(perm)
+				desc += "\n\nSTAFF callers need the `" + string(perm) + "` custom-role permission, and reach only the divisions it is assigned for."
+			}
 		}
 		if desc != "" {
 			o["description"] = desc
@@ -623,7 +808,10 @@ func generateOpenAPI(t *testing.T) []byte {
 				"`/v1/schools/{school_id}` work only on the caller's own school (ADMIN: any school); IDs of another " +
 				"school answer 404. `x-roles` lists the roles allowed; handlers narrow further (a teacher only for " +
 				"classes they teach, a student only for themselves, a parent only for their children). Errors are " +
-				"`{\"error\": {\"code\", \"message\"}}`.",
+				"`{\"error\": {\"code\", \"message\"}}`.\n\n" +
+				"STAFF users hold custom roles: ADMIN defines a role from a fixed permission catalogue and assigns it " +
+				"to a STAFF user for chosen divisions and a limited time. `x-staff-permission` names the permission a " +
+				"route needs.",
 		},
 		"servers": []interface{}{
 			map[string]interface{}{"url": "http://localhost:8080/vidhyaservice", "description": "Local"},

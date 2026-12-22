@@ -44,6 +44,8 @@ func (f Finding) String() string {
 // (rule SEC-01). Adding to it requires a security review.
 var publicRoutes = map[string]bool{
 	"/health":                         true,
+	"/livez":                          true,
+	"/readyz":                         true,
 	"/version":                        true,
 	"/v1/auth/login":                  true,
 	"/v1/auth/mfa/verify":             true,
@@ -73,6 +75,7 @@ func main() {
 	}
 	c.checkHandlersScoping()
 	c.checkSecrets()
+	c.checkMigrationRollbacks()
 	if *base != "" {
 		c.checkMigrationsImmutable(*base)
 	}
@@ -286,6 +289,13 @@ var (
 	sensitiveTag  = regexp.MustCompile(`(?i)^(PasswordHash|MFASecret|MFAPendingSecret|TokenHash|Secret|Password)$`)
 )
 
+// sensitiveReaders may use the sensitive-profile service (DATA-10).
+var sensitiveReaders = map[string]bool{
+	"src/app/app.go":                 true,
+	"src/web/handlers_sensitive.go":  true,
+	"src/web/handlers_compliance.go": true,
+}
+
 func (c *checker) checkGoFile(path string) {
 	isTest := strings.HasSuffix(path, "_test.go")
 	src, err := os.ReadFile(path)
@@ -347,7 +357,23 @@ func (c *checker) checkGoFile(path string) {
 					}
 				}
 			}
+		case *ast.SelectorExpr:
+			// SEC-11: weak password hashing is for test binaries only.
+			if !isTest && x.Sel.Name == "UseFastPasswordHashingForTests" {
+				c.report("SEC-11", path, c.fset.Position(x.Pos()).Line, "UseFastPasswordHashingForTests may be called only from _test.go files")
+			}
+			// DATA-10: a student's category, Aadhaar or health details never
+			// drive anything else (division allotment, sorting, fees): only
+			// the sensitive-profile and data-export handlers read them.
+			if !isTest && (x.Sel.Name == "SensitiveService" || x.Sel.Name == "NewSensitiveRepository") && !sensitiveReaders[rel] {
+				c.report("DATA-10", path, c.fset.Position(x.Pos()).Line,
+					"%s is used only by the sensitive-profile and export handlers; category and health data must not drive other features", x.Sel.Name)
+			}
 		case *ast.ImportSpec:
+			if x.Path.Value == `"vidhya-service/src/services/sensitive"` && !isTest && !sensitiveReaders[rel] {
+				c.report("DATA-10", path, c.fset.Position(x.Pos()).Line,
+					"only the sensitive-profile and export handlers may import services/sensitive")
+			}
 			if x.Path.Value == `"math/rand"` && !isTest && (strings.Contains(rel, "util/") || strings.Contains(rel, "services/auth")) {
 				c.report("SEC-06", path, c.fset.Position(x.Pos()).Line, "use crypto/rand for anything security related")
 			}
@@ -452,5 +478,39 @@ func (c *checker) checkMigrationsImmutable(base string) {
 		if strings.HasPrefix(st, "M") || strings.HasPrefix(st, "D") || strings.HasPrefix(st, "R") {
 			c.report("DB-01", filepath.Join(c.root, fields[1]), 1, "existing changelog %s was %s; changelogs are append-only - add a new numbered file", fields[1], map[byte]string{'M': "modified", 'D': "deleted", 'R': "renamed"}[st[0]])
 		}
+	}
+}
+
+// ---------------------------------------------------------------- DB-03 --
+// Every changeset from 020 on carries a --rollback, so a bad release can be
+// undone with "liquibase rollback-count". 001-019 predate the rule and,
+// being immutable (DB-01), are restored from a point-in-time backup instead.
+
+// firstChangelogNeedingRollback is the first numbered file DB-03 covers.
+const firstChangelogNeedingRollback = 20
+
+func (c *checker) checkMigrationRollbacks() {
+	files, _ := filepath.Glob(filepath.Join(c.root, "sql/changelogs/*.sql"))
+	for _, f := range files {
+		var num int
+		if _, err := fmt.Sscanf(filepath.Base(f), "%d-", &num); err != nil || num < firstChangelogNeedingRollback {
+			continue
+		}
+		name, start, hasRollback := "", 0, false
+		flush := func() {
+			if name != "" && !hasRollback {
+				c.report("DB-03", f, start, "changeset %s has no --rollback; every changeset from %03d on must be reversible", name, firstChangelogNeedingRollback)
+			}
+		}
+		for i, l := range c.fileLines(f) {
+			t := strings.TrimSpace(l)
+			if rest, ok := strings.CutPrefix(t, "--changeset "); ok {
+				flush()
+				name, start, hasRollback = strings.Fields(rest)[0], i+1, false
+			} else if strings.HasPrefix(t, "--rollback ") {
+				hasRollback = true
+			}
+		}
+		flush()
 	}
 }

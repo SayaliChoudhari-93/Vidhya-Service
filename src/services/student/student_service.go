@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/auth"
+	"vidhya-service/src/util"
 )
 
 // CreateRequest is the payload for POST /students - creates the login and
@@ -33,9 +35,12 @@ type CreateRequest struct {
 	ClassID         *string `json:"classId,omitempty"`
 	ParentID        *string `json:"parentId,omitempty"`
 	DateOfBirth     *string `json:"dateOfBirth,omitempty"` // RFC3339 date, e.g. "2012-05-01"
-	Gender          string  `json:"gender,omitempty"`
-	Address         string  `json:"address,omitempty"`
-	BloodGroup      string  `json:"bloodGroup,omitempty"`
+	// DOBProof: the document that proved the date of birth (optional; RTE
+	// s.14 forbids refusing admission for want of one).
+	DOBProof   string `json:"dobProof,omitempty"`
+	Gender     string `json:"gender,omitempty"`
+	Address    string `json:"address,omitempty"`
+	BloodGroup string `json:"bloodGroup,omitempty"`
 }
 
 // UpdateRequest is the payload for PUT /students/{id} - partial update of
@@ -47,9 +52,12 @@ type UpdateRequest struct {
 	Gender     *string `json:"gender,omitempty"`
 	Address    *string `json:"address,omitempty"`
 	BloodGroup *string `json:"bloodGroup,omitempty"`
-	FirstName  *string `json:"firstName,omitempty"`
-	LastName   *string `json:"lastName,omitempty"`
-	Phone      *string `json:"phone,omitempty"`
+	// DateOfBirth corrects the date of birth (YYYY-MM-DD); "" clears it.
+	DateOfBirth *string `json:"dateOfBirth,omitempty"`
+	DOBProof    *string `json:"dobProof,omitempty"`
+	FirstName   *string `json:"firstName,omitempty"`
+	LastName    *string `json:"lastName,omitempty"`
+	Phone       *string `json:"phone,omitempty"`
 }
 
 // Service implements student CRUD.
@@ -70,6 +78,24 @@ func NewService(studentRepo *repository.StudentRepository, userRepo *repository.
 func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest) (*model.StudentWithUser, error) {
 	if req.AdmissionNumber == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "admissionNumber is required")
+	}
+	if err := util.CheckLengths(
+		util.Field{Name: "admissionNumber", Value: req.AdmissionNumber, Max: 50},
+		util.Field{Name: "rollNumber", Value: req.RollNumber, Max: 20},
+		util.Field{Name: "gender", Value: req.Gender, Max: 20},
+		util.Field{Name: "address", Value: req.Address, Max: 500},
+		util.Field{Name: "bloodGroup", Value: req.BloodGroup, Max: 10},
+	); err != nil {
+		return nil, err
+	}
+
+	dob, err := parseDateOfBirth(req.DateOfBirth)
+	if err != nil {
+		return nil, err
+	}
+	proof, err := parseDOBProof(req.DOBProof)
+	if err != nil {
+		return nil, err
 	}
 
 	admissionExists, err := s.studentRepo.ExistsByAdmissionNumber(ctx, schoolID, req.AdmissionNumber)
@@ -114,15 +140,6 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 		return nil, err
 	}
 
-	var dob *time.Time
-	if req.DateOfBirth != nil && *req.DateOfBirth != "" {
-		parsed, parseErr := time.Parse("2006-01-02", *req.DateOfBirth)
-		if parseErr != nil {
-			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be in YYYY-MM-DD format")
-		}
-		dob = &parsed
-	}
-
 	studentRow := &model.Student{
 		UserID:          user.ID,
 		SchoolID:        schoolID,
@@ -131,6 +148,7 @@ func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest
 		ClassID:         req.ClassID,
 		ParentID:        req.ParentID,
 		DateOfBirth:     dob,
+		DOBProof:        proof,
 		Gender:          req.Gender,
 		Address:         req.Address,
 		BloodGroup:      req.BloodGroup,
@@ -155,8 +173,8 @@ func (s *Service) Get(ctx context.Context, userID string) (*model.StudentWithUse
 }
 
 // List lists students in a school, optionally filtered by class.
-func (s *Service) List(ctx context.Context, schoolID string, classID *string, limit, offset int) ([]model.StudentWithUser, error) {
-	students, err := s.studentRepo.ListBySchool(ctx, schoolID, classID, limit, offset)
+func (s *Service) List(ctx context.Context, schoolID string, classID *string, scope repository.DivisionScope, limit, offset int) ([]model.StudentWithUser, error) {
+	students, err := s.studentRepo.ListBySchool(ctx, schoolID, classID, scope, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("student.List: %w", err)
 	}
@@ -165,6 +183,9 @@ func (s *Service) List(ctx context.Context, schoolID string, classID *string, li
 
 // Update applies a partial update across the student and user rows.
 func (s *Service) Update(ctx context.Context, userID string, req UpdateRequest) (*model.StudentWithUser, error) {
+	if err := validateUpdate(req); err != nil {
+		return nil, err
+	}
 	existing, err := s.Get(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -205,6 +226,20 @@ func (s *Service) Update(ctx context.Context, userID string, req UpdateRequest) 
 	}
 	if req.BloodGroup != nil {
 		studentRow.BloodGroup = *req.BloodGroup
+	}
+	if req.DateOfBirth != nil {
+		dob, err := parseDateOfBirth(req.DateOfBirth)
+		if err != nil {
+			return nil, err
+		}
+		studentRow.DateOfBirth = dob
+	}
+	if req.DOBProof != nil {
+		proof, err := parseDOBProof(*req.DOBProof)
+		if err != nil {
+			return nil, err
+		}
+		studentRow.DOBProof = proof
 	}
 	if err := s.studentRepo.Update(ctx, &studentRow); err != nil {
 		return nil, fmt.Errorf("student.Update: %w", err)
@@ -248,4 +283,57 @@ func (s *Service) Delete(ctx context.Context, userID string) error {
 // pre-generate a student's user ID before other writes.
 func NewStudentID() string {
 	return uuid.NewString()
+}
+
+func validateUpdate(req UpdateRequest) error {
+	str := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	if req.FirstName != nil && strings.TrimSpace(*req.FirstName) == "" {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "firstName must not be empty")
+	}
+	if req.Phone != nil && !util.IsValidPhone(*req.Phone) {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "phone is not a valid phone number")
+	}
+	return util.CheckLengths(
+		util.Field{Name: "firstName", Value: str(req.FirstName), Max: 150},
+		util.Field{Name: "lastName", Value: str(req.LastName), Max: 150},
+		util.Field{Name: "rollNumber", Value: str(req.RollNumber), Max: 20},
+		util.Field{Name: "gender", Value: str(req.Gender), Max: 20},
+		util.Field{Name: "address", Value: str(req.Address), Max: 500},
+		util.Field{Name: "bloodGroup", Value: str(req.BloodGroup), Max: 10},
+	)
+}
+
+// parseDateOfBirth reads an optional YYYY-MM-DD date of birth; nil or ""
+// means none. It must be in the past and after 1900.
+func parseDateOfBirth(v *string) (*time.Time, error) {
+	if v == nil || *v == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse("2006-01-02", *v)
+	if err != nil {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be in YYYY-MM-DD format")
+	}
+	if parsed.After(time.Now()) || parsed.Year() < 1900 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "dateOfBirth must be a past date")
+	}
+	return &parsed, nil
+}
+
+// parseDOBProof accepts "" or one of model.DOBProofs (any case).
+func parseDOBProof(v string) (string, error) {
+	v = strings.ToUpper(strings.TrimSpace(v))
+	if v == "" {
+		return "", nil
+	}
+	for _, p := range model.DOBProofs {
+		if p == v {
+			return v, nil
+		}
+	}
+	return "", apperrors.WithMessage(apperrors.ErrInvalidPayload, "dobProof must be one of "+strings.Join(model.DOBProofs, ", "))
 }

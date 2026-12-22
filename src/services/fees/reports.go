@@ -78,6 +78,9 @@ type StudentDues struct {
 	Days31To60 float64 `json:"days31To60"`
 	Days61To90 float64 `json:"days61To90"`
 	Over90Days float64 `json:"over90Days"`
+	// Parents are filled in by the web layer so the accountant can send
+	// reminders: contact details of parents of students with dues only.
+	Parents []repository.ParentContact `json:"parents"`
 }
 
 // OutstandingReport lists students with money due, most overdue first.

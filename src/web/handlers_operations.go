@@ -221,12 +221,18 @@ func handleListAnnouncements(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		var classID *string
-		if v := r.URL.Query().Get("classId"); v != "" {
-			classID = &v
+		scope, err := visibleDivisions(r.Context(), a, ClaimsFromContext(r.Context()))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		classID, err := divisionFilter(r, scope)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
 		}
 		page := util.ParsePagination(r)
-		rows, err := a.OperationsService.ListAnnouncements(r.Context(), schoolID, classID, page.Limit, page.Offset)
+		rows, err := a.OperationsService.ListAnnouncements(r.Context(), schoolID, classID, scope, page.Limit, page.Offset)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -303,6 +309,49 @@ func handleRecordPromotion(a *app.App) http.HandlerFunc {
 			return
 		}
 		util.WriteCreated(w, p)
+	}
+}
+
+// handleMoveStudents handles POST .../students/moves: re-divide students
+// between divisions, all or nothing, with new roll numbers.
+func handleMoveStudents(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req operations.BulkMoveRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if len(req.Moves) > operations.MaxBulkMoves {
+			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrInvalidPayload, "moves lists too many students"))
+			return
+		}
+		refs := []ref{refPtr(repository.ResAcademicYear, req.FromAcademicYearID), refPtr(repository.ResAcademicYear, req.ToAcademicYearID)}
+		classes := map[string]bool{}
+		for _, m := range req.Moves {
+			refs = append(refs, refOf(repository.ResStudent, m.StudentID))
+			if !classes[m.ToClassID] {
+				classes[m.ToClassID] = true
+				refs = append(refs, refOf(repository.ResClass, m.ToClassID))
+			}
+		}
+		if err := own(r.Context(), a, schoolID, refs...); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		res, err := a.OperationsService.MoveStudents(r.Context(), schoolID, actorID(r), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		for _, m := range req.Moves {
+			recordAudit(r, a, "STUDENT_MOVED", "student", m.StudentID)
+		}
+		util.WriteOK(w, res)
 	}
 }
 
@@ -389,7 +438,7 @@ func authorizeLeaveFor(r *http.Request, a *app.App, schoolID string, req *operat
 			return apperrors.WithMessage(apperrors.ErrForbidden, "you may only request leave for yourself")
 		}
 	case model.RoleParent:
-		if err := CanAccessStudent(r.Context(), a.ParentRepo, claims, req.UserID); err != nil {
+		if err := CanAccessStudent(r.Context(), a, claims, req.UserID); err != nil {
 			return err
 		}
 	}

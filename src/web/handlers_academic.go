@@ -45,8 +45,13 @@ func handleListClasses(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		scope, err := visibleDivisions(r.Context(), a, ClaimsFromContext(r.Context()))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
 		page := util.ParsePagination(r)
-		classes, err := a.AcademicService.ListClasses(r.Context(), schoolID, page.Limit, page.Offset)
+		classes, err := a.AcademicService.ListClasses(r.Context(), schoolID, scope, page.Limit, page.Offset)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -96,6 +101,10 @@ func handleUpdateClass(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if req.ClassTeacherID != nil {
+			// Who is class teacher decides who sees the division's children.
+			recordAudit(r, a, "ASSIGN_CLASS_TEACHER", "class", updated.ID)
+		}
 		util.WriteOK(w, updated)
 	}
 }
@@ -111,6 +120,7 @@ func handleDeleteClass(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "DELETE_CLASS", "class", mux.Vars(r)["class_id"])
 		util.WriteNoContent(w)
 	}
 }
@@ -212,6 +222,9 @@ func handleAssignSubjectToClass(a *app.App) http.HandlerFunc {
 			return
 		}
 		created, err := a.AcademicService.AssignSubjectToClass(r.Context(), classID, req)
+		if err == nil {
+			recordAudit(r, a, "ALLOCATE_SUBJECT_TEACHER", "class", classID)
+		}
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -228,6 +241,10 @@ func handleListClassSubjects(a *app.App) http.HandlerFunc {
 			return
 		}
 		if err := own(r.Context(), a, schoolID, refOf(repository.ResClass, mux.Vars(r)["class_id"])); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := requireClassVisible(r.Context(), a, mux.Vars(r)["class_id"]); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -256,6 +273,65 @@ func handleRemoveClassSubject(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "REMOVE_SUBJECT_TEACHER", "class", mux.Vars(r)["class_id"])
 		util.WriteNoContent(w)
+	}
+}
+
+// handleCreateDivisions creates several divisions of one standard at once
+// (e.g. 6-A to 6-J), each with an optional class teacher of this school.
+func handleCreateDivisions(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req academic.CreateDivisionsRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		refs := make([]ref, 0, len(req.Divisions))
+		for _, d := range req.Divisions {
+			refs = append(refs, refPtr(repository.ResTeacher, d.ClassTeacherID))
+		}
+		if err := own(r.Context(), a, schoolID, refs...); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		created, err := a.AcademicService.CreateDivisions(r.Context(), schoolID, req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		for _, c := range created {
+			recordAudit(r, a, "CREATE_DIVISION", "class", c.ID)
+		}
+		util.WriteCreated(w, created)
+	}
+}
+
+// handleListGrades lists standards with their divisions, showing each
+// caller only the divisions their role lets them see: a teacher the
+// divisions they teach, a student their own, a parent their children's.
+func handleListGrades(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		scope, err := visibleDivisions(r.Context(), a, ClaimsFromContext(r.Context()))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		grades, err := a.AcademicService.ListGrades(r.Context(), schoolID, r.URL.Query().Get("academicYear"), scope)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, grades)
 	}
 }

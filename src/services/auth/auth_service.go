@@ -249,6 +249,9 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResponse, 
 	if !user.IsActive {
 		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "this account has been deactivated")
 	}
+	if err := s.schoolOpen(ctx, user); err != nil {
+		return nil, err
+	}
 	s.clearFailures(ctx, user)
 
 	if user.MFAEnabled {
@@ -359,7 +362,30 @@ func (s *Service) newRecoveryCodes(ctx context.Context, userID string) ([]string
 	return codes, nil
 }
 
+// errSchoolInactive is returned when the user's school has been deactivated.
+var errSchoolInactive = apperrors.WithMessage(apperrors.ErrForbidden, "this school's account is not active; contact the Vidhya team")
+
+// schoolOpen refuses users of a deactivated school. Platform users have no
+// school and are not affected.
+func (s *Service) schoolOpen(ctx context.Context, user *model.User) error {
+	if user.SchoolID == nil || *user.SchoolID == "" {
+		return nil
+	}
+	ok, err := s.userRepo.SchoolActive(ctx, *user.SchoolID)
+	if err != nil {
+		return fmt.Errorf("auth: school status: %w", err)
+	}
+	if !ok {
+		return errSchoolInactive
+	}
+	return nil
+}
+
 func (s *Service) issueSession(ctx context.Context, user *model.User, remember bool, deviceLabel string) (*LoginResponse, error) {
+	// Every way to obtain tokens (password, two-factor, refresh) ends here.
+	if err := s.schoolOpen(ctx, user); err != nil {
+		return nil, err
+	}
 	setupRequired := s.mfaRoles[user.Role] && !user.MFAEnabled
 	token, expiresAt, err := s.issuer.GenerateAccessToken(subjectOf(user, setupRequired))
 	if err != nil {

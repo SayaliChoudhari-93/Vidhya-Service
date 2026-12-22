@@ -1,0 +1,36 @@
+name: restore-drill
+
+# Monthly proof that the production database can be restored: a
+# point-in-time copy is created, timed against the recovery-time objective
+# and deleted. Runs with short-lived OIDC credentials of the restore-drill
+# role (aws.cfn.core.yml), which cannot modify the live database.
+#
+# Setup: create a GitHub environment "prod-drill" with variable
+# AWS_DRILL_ROLE_ARN (core stack output GitHubRestoreDrillRoleArn) and
+# AWS_REGION.
+
+on:
+  schedule:
+    - cron: "17 22 3 * *" # 3rd of each month, 03:47 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    environment: prod-drill
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DRILL_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+      - name: Restore, time and delete a point-in-time copy
+        env:
+          ENVIRONMENT: prod
+        run: scripts/rds-restore-drill.sh

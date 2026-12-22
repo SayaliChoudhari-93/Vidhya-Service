@@ -19,10 +19,12 @@ import (
 	"vidhya-service/src/platform/notify"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/academic"
+	"vidhya-service/src/services/activity"
 	"vidhya-service/src/services/analytics"
 	"vidhya-service/src/services/attendance"
 	"vidhya-service/src/services/auth"
 	"vidhya-service/src/services/calendar"
+	"vidhya-service/src/services/childprotection"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/fees"
@@ -33,8 +35,13 @@ import (
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/principal"
+	"vidhya-service/src/services/privacy"
+	"vidhya-service/src/services/records"
+	"vidhya-service/src/services/retention"
 	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/sensitive"
 	"vidhya-service/src/services/settings"
+	"vidhya-service/src/services/staff"
 	"vidhya-service/src/services/student"
 	"vidhya-service/src/services/teacher"
 	"vidhya-service/src/util"
@@ -74,6 +81,18 @@ type App struct {
 	AnalyticsService  *analytics.Service
 	GradingService    *grading.Service
 	OnboardingService *onboarding.Service
+	StaffService      *staff.Service
+	ActivityService   *activity.Service
+	// SensitiveService holds Aadhaar, category and medical details, encrypted.
+	SensitiveService *sensitive.Service
+	// RetentionService records leavers and erases their data a year later.
+	RetentionService *retention.Service
+	// PrivacyService: privacy notices, data-rights requests, breach incidents.
+	PrivacyService *privacy.Service
+	// ChildProtectionService: POCSO concerns, encrypted, officers only.
+	ChildProtectionService *childprotection.Service
+	// RecordsService: staff police verification, admission register.
+	RecordsService *records.Service
 
 	shutdowns []func() error
 }
@@ -86,7 +105,7 @@ func InitApp(ctx context.Context) (*App, error) {
 		return nil, fmt.Errorf("app.InitApp: read configuration: %w", err)
 	}
 
-	logger.Configure(cfg.Log.Level)
+	logger.Configure(cfg.Log.Level, cfg.Log.Format)
 	logger.Log.Info("", "Configuration loaded: server=%s db=%s@%s:%d/%s",
 		cfg.Server.Address, cfg.Database.User, cfg.Database.Host, cfg.Database.Port, cfg.Database.DBName)
 
@@ -150,6 +169,7 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	teacherRepo := repository.NewTeacherRepository(gormDB)
 	attendanceRepo := repository.NewAttendanceRepository(gormDB)
 	examRepo := repository.NewExamRepository(gormDB)
+	privacyRepo := repository.NewPrivacyRepository(gormDB)
 
 	a.ParentRepo = parentRepo
 	a.UserRepo = userRepo
@@ -190,9 +210,22 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.SettingsService = settings.NewService(repository.NewSettingsRepository(gormDB))
 	a.MonitoringService = monitoring.NewService(repository.NewAlertsRepository(gormDB), feeRepo, a.FeesService, a.SettingsService)
 	a.MeService = me.NewService(repository.NewMeRepository(gormDB), feeRepo, a.FeesService)
-	a.ComplianceService = compliance.NewService(pilotRepo, attendanceRepo, examRepo, studentRepo)
+	a.ComplianceService = compliance.NewService(pilotRepo, attendanceRepo, examRepo, studentRepo, privacyRepo)
 	a.AnalyticsService = analytics.NewService(pilotRepo)
 	a.OnboardingService = onboarding.NewService(gormDB, a.AuthService)
+	a.StaffService = staff.NewService(repository.NewStaffRepository(gormDB), a.AuthService)
+	a.ActivityService = activity.NewService(repository.NewActivityRepository(gormDB))
+	a.SensitiveService, err = sensitive.NewService(repository.NewSensitiveRepository(gormDB), cfg.Security.PIIEncryptionKey)
+	if err != nil {
+		return nil, fmt.Errorf("app.New: %w", err)
+	}
+	a.RetentionService = retention.NewService(repository.NewRetentionRepository(gormDB), a.AuditRecorder)
+	a.ChildProtectionService, err = childprotection.NewService(repository.NewChildProtectionRepository(gormDB), cfg.Security.PIIEncryptionKey)
+	if err != nil {
+		return nil, fmt.Errorf("app.New: %w", err)
+	}
+	a.RecordsService = records.NewService(repository.NewRecordsRepository(gormDB))
+	a.PrivacyService = privacy.NewService(privacyRepo, parentRepo, a.SettingsService, a.NotifyOutbox)
 	a.MailDispatcher = notify.NewDispatcher(gormDB, notify.NewSender(cfg.Mail), cfg.Mail.DispatchInterval, cfg.Mail.MaxAttempts)
 	logger.Log.Info("", "Email: driver=%s sending domain=%s; two-factor sign-in mandatory for %v",
 		cfg.Mail.Driver, cfg.Mail.FromDomain(), cfg.Security.MFARequiredRoles)
@@ -205,6 +238,10 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 func (a *App) StartBackground(ctx context.Context) {
 	go a.MailDispatcher.Run(ctx)
 	logger.Log.Info("", "Mail dispatcher started (driver=%s)", a.Config.Mail.Driver)
+	go a.RetentionService.RunDaily(ctx)
+	go a.AuditRecorder.RunDaily(ctx)
+	logger.Log.Info("", "Audit seal job started (each day's audit rows hashed and chained)")
+	logger.Log.Info("", "Retention job started (personal data erased 1 year after leaving)")
 }
 
 // Cleanup releases every resource opened during InitApp (DB, Redis, Kafka).

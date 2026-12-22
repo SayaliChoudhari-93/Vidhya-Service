@@ -4,13 +4,19 @@ import (
 	"net/http"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/model"
 	"vidhya-service/src/services/me"
 	"vidhya-service/src/util"
 )
 
 func caller(r *http.Request) me.Caller {
 	c := ClaimsFromContext(r.Context())
-	return me.Caller{UserID: c.UserID, Role: c.Role}
+	out := me.Caller{UserID: c.UserID, Role: c.Role}
+	if c.Role == model.RoleStaff {
+		scope := staffScope(r.Context())
+		out.Divisions = &scope
+	}
+	return out
 }
 
 // handleMyClasses handles GET .../me/classes: the classes a teacher teaches.

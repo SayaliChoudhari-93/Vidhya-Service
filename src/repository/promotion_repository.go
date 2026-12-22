@@ -69,3 +69,44 @@ func (r *PilotRepository) ApplyPromotions(ctx context.Context, schoolID string, 
 		return nil
 	})
 }
+
+// RollNumbersIn returns, for each class, roll number -> student user id of
+// the class's students with a roll number.
+func (r *PilotRepository) RollNumbersIn(ctx context.Context, schoolID string, classIDs []string) (map[string]map[string]string, error) {
+	var rows []struct{ ClassID, RollNumber, UserID string }
+	if err := r.db.WithContext(ctx).Model(&model.Student{}).Select("class_id, roll_number, user_id").
+		Where("school_id = ? AND class_id IN ? AND roll_number <> ''", schoolID, classIDs).Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("PilotRepository.RollNumbersIn: %w", err)
+	}
+	out := map[string]map[string]string{}
+	for _, row := range rows {
+		if out[row.ClassID] == nil {
+			out[row.ClassID] = map[string]string{}
+		}
+		out[row.ClassID][row.RollNumber] = row.UserID
+	}
+	return out, nil
+}
+
+// ApplyMoves moves students between divisions and records each move, all
+// or nothing. Everyone is moved first (roll numbers cleared), then the new
+// roll numbers are set, so swaps between divisions do not clash.
+func (r *PilotRepository) ApplyMoves(ctx context.Context, schoolID string, rows []model.ClassPromotion, rolls map[string]string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txr := &PilotRepository{db: tx}
+		if err := txr.ApplyPromotions(ctx, schoolID, rows, true); err != nil {
+			return err
+		}
+		for _, p := range rows {
+			roll := rolls[p.StudentUserID]
+			if roll == "" {
+				continue
+			}
+			if err := tx.Model(&model.Student{}).Where("user_id = ? AND school_id = ?", p.StudentUserID, schoolID).
+				Update("roll_number", roll).Error; err != nil {
+				return fmt.Errorf("PilotRepository.ApplyMoves: roll: %w", err)
+			}
+		}
+		return nil
+	})
+}

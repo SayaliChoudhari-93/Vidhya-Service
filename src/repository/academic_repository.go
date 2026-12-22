@@ -40,13 +40,60 @@ func (r *AcademicRepository) GetClassByID(ctx context.Context, id string) (*mode
 }
 
 // ListClassesBySchool lists classes for a school.
-func (r *AcademicRepository) ListClassesBySchool(ctx context.Context, schoolID string, limit, offset int) ([]model.Class, error) {
+func (r *AcademicRepository) ListClassesBySchool(ctx context.Context, schoolID string, scope DivisionScope, limit, offset int) ([]model.Class, error) {
 	var classes []model.Class
-	if err := r.db.WithContext(ctx).Where("school_id = ?", schoolID).
-		Order("name, section").Limit(limit).Offset(offset).Find(&classes).Error; err != nil {
+	if err := scope.apply(r.db.WithContext(ctx).Where("school_id = ?", schoolID), "id").
+		Order(classOrder).Limit(limit).Offset(offset).Find(&classes).Error; err != nil {
 		return nil, fmt.Errorf("AcademicRepository.ListClassesBySchool: %w", err)
 	}
 	return classes, nil
+}
+
+// classOrder sorts divisions by standard (numerically), then division.
+// Standards with no grade level come last, by name.
+const classOrder = "CASE WHEN grade_level IS NULL THEN 1 ELSE 0 END, grade_level, name, section"
+
+// ListClassesForYear returns every division the scope allows, for one
+// academic year (all years when academicYear is empty), in standard order.
+func (r *AcademicRepository) ListClassesForYear(ctx context.Context, schoolID, academicYear string, scope DivisionScope) ([]model.Class, error) {
+	q := r.db.WithContext(ctx).Where("school_id = ?", schoolID)
+	if academicYear != "" {
+		q = q.Where("academic_year = ?", academicYear)
+	}
+	var classes []model.Class
+	if err := scope.apply(q, "id").Order(classOrder).Limit(2000).Find(&classes).Error; err != nil {
+		return nil, fmt.Errorf("AcademicRepository.ListClassesForYear: %w", err)
+	}
+	return classes, nil
+}
+
+// CreateClasses inserts several divisions in one transaction: all or none.
+func (r *AcademicRepository) CreateClasses(ctx context.Context, classes []model.Class) error {
+	if err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return tx.Create(&classes).Error
+	}); err != nil {
+		return fmt.Errorf("AcademicRepository.CreateClasses: %w", err)
+	}
+	return nil
+}
+
+// ClassUsage counts what still refers to a class division.
+type ClassUsage struct{ Students, Attendance, Exams, Homework int64 }
+
+// ClassUsage counts the students and records that deleting the class
+// would orphan or cascade away.
+func (r *AcademicRepository) ClassUsage(ctx context.Context, classID string) (ClassUsage, error) {
+	var u ClassUsage
+	db := r.db.WithContext(ctx)
+	for _, c := range []struct {
+		table string
+		n     *int64
+	}{{"students", &u.Students}, {"attendance", &u.Attendance}, {"exams", &u.Exams}, {"homework", &u.Homework}} {
+		if err := db.Table(c.table).Where("class_id = ?", classID).Count(c.n).Error; err != nil {
+			return u, fmt.Errorf("AcademicRepository.ClassUsage %s: %w", c.table, err)
+		}
+	}
+	return u, nil
 }
 
 // ExistsClass reports whether a class with the same name/section/academic

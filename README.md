@@ -348,7 +348,17 @@ The enforced table is `expectedRBAC` in
 | GET | `…/students/search?q=` | staff, teachers, accountant | Find a student by name, admission or roll number (teachers: their classes only) |
 | POST | `…/students` | staff | Create a student |
 | POST | `…/students/bulk-import` | staff | Import students from CSV |
+| POST | `…/students/moves` | staff | Move students between divisions, with new roll numbers (all or nothing) |
 | GET | `…/students/{student_id}` | any (own) | Get a student |
+| GET | `…/students/{student_id}/parents` | staff, teachers of the student, accountant (fees due only) | Parents' name, phone and email |
+| GET | `…/students/{student_id}/sensitive-profile` | all roles, sections by role | Aadhaar (masked), category/RTE, allergies, emergency conditions, medical notes. Encrypted at rest; reads audited |
+| PUT | `…/students/{student_id}/sensitive-profile` | staff; parent (medical fields only, no approval) | Record or clear those fields |
+| POST | `…/students/{student_id}/aadhaar/reveal` | staff | Full Aadhaar number, with a `reason`, audited |
+| POST/DELETE | `…/students/{student_id}/exit` | staff | Student left (TC date, reason, TC number) / re-admitted. Login off at once; personal data erased a year later |
+| POST/DELETE | `…/users/{user_id}/exit` | staff | Teacher or staff member left / stayed |
+| GET | `…/departures` | staff | Who left and when their personal data is erased |
+| POST, GET | `…/students/{student_id}/parent-blocks` | staff (teachers of the student: names only) | Bar a parent from a child (court order) / who is barred |
+| POST | `…/students/{student_id}/parent-blocks/{block_id}/lift` | staff | Lift a block, with a reason |
 | PUT | `…/students/{student_id}` | staff | Update a student |
 | DELETE | `…/students/{student_id}` | staff | Deactivate a student |
 | GET | `…/teachers` | staff | List teachers |
@@ -365,6 +375,7 @@ The enforced table is `expectedRBAC` in
 | GET | `…/me/timetable` | teacher | My periods this week |
 | GET | `…/me/children` | parent | Each child: class, attendance (30 days), fees due |
 | GET | `…/me/leave-requests` | any | My leave requests (a parent's include their children's) |
+| GET | `…/me/permissions` | any (STAFF) | What my custom roles allow today, and where |
 
 #### Classes and subjects
 
@@ -409,6 +420,7 @@ attendance and the class teacher's remark, and is also served as a PDF.
 |---|---|---|---|
 | GET | `…/classes/{class_id}/exams` | any | Exams of a class |
 | POST | `…/exams` | staff, teachers | Schedule an exam |
+| POST | `…/exams/standard` | staff | Schedule an exam in every division of a standard |
 | GET | `…/exams/{exam_id}` | staff, teachers | Get an exam |
 | PUT | `…/exams/{exam_id}` | staff, teachers | Update an exam |
 | DELETE | `…/exams/{exam_id}` | staff, teachers | Delete an exam and its results |
@@ -468,7 +480,7 @@ attendance and the class teacher's remark, and is also served as a PDF.
 | Method | Path | Roles | What it does |
 |---|---|---|---|
 | GET | `…/announcements` | any | Announcements |
-| POST | `…/announcements` | staff | Publish an announcement |
+| POST | `…/announcements` | staff | Publish to the school, a division (`classId`) or a standard (`gradeLevel`) |
 | PUT | `…/announcements/{announcement_id}` | staff | Correct an announcement |
 | DELETE | `…/announcements/{announcement_id}` | staff | Delete an announcement |
 
@@ -497,6 +509,8 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | POST | `…/fee-plans` | staff | Charge an item to classes, per instalment |
 | DELETE | `…/fee-plans/{fee_plan_id}` | staff | Delete a plan (not once generated) |
 | POST | `…/fee-plans/{fee_plan_id}/generate` | staff | Create the instalments (safe to repeat) |
+| POST | `…/fee-plans/{fee_plan_id}/classes` | staff | Add divisions (by id or standard) to a plan |
+| GET | `…/fees/unbilled-divisions` | staff, accountant | Divisions with students that no plan bills |
 | GET | `…/concession-types` | staff, accountant | Concessions |
 | POST | `…/concession-types` | staff | Define a concession (% off) |
 | DELETE | `…/concession-types/{concession_type_id}` | staff | Delete an unused concession |
@@ -517,23 +531,90 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | GET | `…/fees/outstanding?classId=&asOf=` | staff, accountant | Defaulters with ageing |
 | POST | `…/accountants` | staff | Create an accountant |
 
+#### Custom roles (ADMIN only)
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/custom-roles/permissions` | admin | The permission catalogue |
+| GET, POST | `…/custom-roles` | admin | List or create custom roles |
+| GET, PUT | `…/custom-roles/{role_id}` | admin | Read, change or switch off a role |
+| GET, POST | `…/staff` | admin | List or create STAFF users |
+| GET, POST | `…/staff/{user_id}/assignments` | admin | List or make assignments |
+| DELETE | `…/staff/{user_id}/assignments/{assignment_id}` | admin | Revoke an assignment |
+
 #### Data protection
 
 | Method | Path | Roles | What it does |
 |---|---|---|---|
 | POST | `…/consents` | staff | Record parental consent |
+| GET | `…/consents/missing?consentType=` | staff | Current students without a granted consent (default DATA_PROCESSING), to follow up |
 | GET | `…/retention-policy` | staff | Data retention policy |
 | PUT | `…/retention-policy` | staff | Set the data retention policy |
 | GET | `…/students/{student_id}/consents` | any | A student's consents |
-| GET | `…/students/{student_id}/export` | staff | Export all of a student's data |
+| GET | `…/students/{student_id}/export` | staff, parent | Everything held about a student (right of access): profile, attendance, marks, fees, consents and history, requests, sensitive profile masked, processors |
+| POST | `…/students/{student_id}/consents/parent` | parent | Give or withdraw consent against the newest privacy notice |
+| GET | `…/students/{student_id}/consents/history` | staff, parent | Every consent given or withdrawn, how and against which notice |
+| POST, GET | `…/privacy-notices` | staff | Publish a new version of the privacy notice (English + any Eighth Schedule language); list versions |
+| GET | `…/privacy-notice?language=` | signed in | The current notice with the grievance officer's contact |
+| POST | `…/data-requests` | signed in | File a grievance, or an access, correction, erasure or nomination request (due in 90 days) |
+| GET | `…/data-requests?status=&open=` | staff | The office's queue, oldest due first, `overdue` flagged |
+| GET | `…/me/data-requests` | signed in | My requests |
+| GET | `…/data-requests/{request_id}` | signed in | One request (the office or whoever filed it) |
+| POST | `…/data-requests/{request_id}/status` | staff | Work on, resolve or reject a request |
+| POST, GET | `…/security-incidents` | staff | Record a breach or cyber incident (CERT-In 6 h and Board 72 h deadlines); list them |
+| GET, PUT | `…/security-incidents/{incident_id}` | staff | Read; record the reports and close |
+| POST | `…/security-incidents/{incident_id}/notify-families` | staff | Email the affected families once each |
+
+#### Child protection and registers
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| POST | `…/child-protection-concerns` | all staff | Raise a POCSO concern; encrypted; the reporter gets a receipt |
+| GET | `…/child-protection-concerns?status=` | principal, designated officer | Concerns, with the 24-hour police deadline; reads audited |
+| GET | `…/child-protection-concerns/{concern_id}` | principal, designated officer | One concern |
+| POST | `…/child-protection-concerns/{concern_id}/status` | principal, designated officer | Record the police report or close |
+| PUT | `…/users/{user_id}/police-verification` | staff | Record a staff member's police verification |
+| GET | `…/police-verifications/missing?olderThanYears=` | staff | Staff not verified (or verified too long ago) |
+| GET | `…/admission-register?from=&to=` | staff | Admission and withdrawal register, kept for good |
+| GET | `…/fees/approvals/{year_id}` | staff, accountant | Fee approval of a year |
+| POST | `…/fees/approvals/{year_id}` | staff | Record the fee committee's approval; locks the year's fees |
+| POST | `…/fees/approvals/{year_id}/unlock` | admin | Unlock with a reason |
 
 #### Reports
 
 | Method | Path | Roles | What it does |
 |---|---|---|---|
 | GET | `…/analytics/dashboard` | staff | School dashboard numbers |
-| GET | `…/audit-logs` | staff | Audit log |
+| GET | `…/audit-logs?action=&actorId=&actorRole=&studentId=&from=&to=` | staff | Audit log: every change by any role, refused attempts, sign-ins, and reads of date of birth, address, blood group, Aadhaar, category or medical details (`SENSITIVE_READ`, reveals with their reason). Never request bodies |
+| GET | `…/audit-logs/verify` | staff | Recompute the daily hash chain of the audit log and name any day changed since it was sealed |
 | GET | `…/alerts?date=` | staff | Today's alerts: classes with no attendance, students absent several days in a row or below the minimum attendance, exams with marks missing or unpublished, overdue fees, failed emails |
+
+#### Co-curricular activities
+
+Cultural programmes, sports, debates, speech, quizzes, science exhibitions
+and research, art, music, dance, drama, clubs, community service, field
+trips. "in-charge" means a teacher, STAFF user or the principal put in
+charge of that activity.
+
+| Method | Path | Roles | What it does |
+|---|---|---|---|
+| GET | `…/activities/categories` | any | Categories and result positions (for dropdowns) |
+| POST | `…/activities` | staff | Create a draft: title, category, dates, venue, registration window, capacity, a question for registrants, audience (standards and/or divisions; none = whole school), in-charges |
+| GET | `…/activities?status=&category=&from=&to=&inCharge=` | any | Activities the caller may see, with audience, in-charges, number registered, places left and (students, parents) their own registration |
+| GET | `…/activities/{activity_id}` | any | One activity (404 if a draft or not for the student's standard) |
+| PUT | `…/activities/{activity_id}` | staff, in-charge | Edit details; only staff change audience or capacity |
+| DELETE | `…/activities/{activity_id}` | staff | Delete a draft |
+| PUT | `…/activities/{activity_id}/in-charges` | staff | Put teachers or STAFF in charge (audited) |
+| POST | `…/activities/{activity_id}/publish` | staff | Publish; `announce: true` posts an announcement to its audience (`notifyEmail` emails it) |
+| POST | `…/activities/{activity_id}/cancel` | staff | Cancel with a reason |
+| POST | `…/activities/{activity_id}/complete` | staff, in-charge | Complete and publish results |
+| POST | `…/activities/{activity_id}/registrations` | student (self), parent (child), staff, in-charge | Register, answering the activity's question; refused when full, closed or not for that standard |
+| GET | `…/activities/{activity_id}/registrations` | staff, teachers, STAFF, accountant | Total and count per division for everyone; names for staff and in-charges, own divisions for other teachers and STAFF, none for accountants |
+| DELETE | `…/activities/{activity_id}/registrations/{student_id}` | student, parent, staff, in-charge | Withdraw |
+| PUT | `…/activities/{activity_id}/results` | staff, in-charge | Attendance and positions: WINNER, FIRST_RUNNER_UP, SECOND_RUNNER_UP, SPECIAL_MENTION, PARTICIPATED, with award and remarks |
+| GET | `…/activities/{activity_id}/results` | any | Winners board, once completed |
+| GET | `…/me/activities` | student, parent | Home-page banner: open and upcoming activities for the student (or each child), places left, their registration, and recent results |
+| GET | `…/students/{student_id}/activities` | any (own, child, taught) | The student's co-curricular record with results |
 
 #### Settings
 
@@ -543,7 +624,7 @@ reports but cannot see marks or attendance, and always uses 2FA.
 | PUT | `…/settings` | staff | Change any of them; only the fields sent change |
 
 A school can switch off modules it does not use: `FEES`, `EXAMS`,
-`ATTENDANCE`, `TIMETABLE`, `HOMEWORK`, `ANNOUNCEMENTS`, `LEAVE`. Their routes
+`ATTENDANCE`, `TIMETABLE`, `HOMEWORK`, `ANNOUNCEMENTS`, `LEAVE`, `ACTIVITIES`. Their routes
 then answer 403 to everyone in that school (the platform admin can still
 reach them); other server instances notice within 30 seconds. Promotions
 move the student and clear the roll number, so the new class numbers its
@@ -556,6 +637,91 @@ grading bands (`…/grading-bands`) if it has any, else the default scale `A+`
 Rules: [`docs/engineering/RULES.md`](docs/engineering/RULES.md) ·
 Security model: [`docs/architecture/security-review.md`](docs/architecture/security-review.md) ·
 Errors: [`docs/api/error-catalog.md`](docs/api/error-catalog.md).
+
+### Classes and divisions
+
+A **class row is one division** of a standard: name `2`, section `B` is 2-B.
+A standard may have any number of divisions (up to 30), and each division
+has its own students, class teacher, subjects, timetable, attendance and
+exams.
+
+- `POST /v1/schools/{id}/classes/divisions` creates every division of a
+  standard in one go (`{"name":"6","academicYear":"2026-27","divisions":[{"section":"A","classTeacherId":"..."}, ...]}`);
+  all or nothing.
+- `GET /v1/schools/{id}/grades` lists standards with their divisions,
+  ordered by grade level (Nursery, LKG, UKG, 1 … 12) then section.
+- **Who sees what**: principal, admin and accountant see all divisions. A
+  teacher sees only the divisions where they are the class teacher or teach
+  a subject. A student sees their own division, a parent their children's.
+  A STAFF user sees the divisions their custom roles cover.
+  This applies to every list and every record, not only to `/grades`.
+- **A whole standard at once**:
+  - `POST …/exams/standard` schedules an exam in every division of a
+    standard that teaches the subject;
+  - an announcement with `"gradeLevel": 6` reaches all of class 6;
+  - a fee plan with `"gradeLevels": [6]` bills every class-6 division, and
+    `GET …/fees/unbilled-divisions?academicYearId=` shows divisions with
+    students that no plan bills (add them with `POST …/fee-plans/{id}/classes`);
+  - `POST …/students/moves` re-divides students (e.g. 6-A to 6-D shuffled
+    into 7-A to 7-E) with new roll numbers, all or nothing.
+
+### Custom roles
+
+A school can give someone narrow, temporary access without sharing a
+principal's login: a substitute teacher, a temporary librarian, an exam
+helper. **Only ADMIN** manages this.
+
+1. Define a role from the permission catalogue
+   (`GET …/custom-roles/permissions`):
+   `POST …/custom-roles {"name":"Substitute teacher","permissions":["attendance.mark","students.directory","homework.manage"]}`.
+2. Create the person as a STAFF user (invited by email, two-factor sign-in
+   always on): `POST …/staff`.
+3. Assign the role for chosen divisions and dates:
+   `POST …/staff/{user_id}/assignments {"customRoleId":"…","classIds":["<6-B>"],"validUntil":"2027-01-31"}`
+   (`"allDivisions": true` instead of `classIds`; at most 366 days).
+4. Revoke with `DELETE …/staff/{user_id}/assignments/{assignment_id}`, or
+   switch the role off for everyone with `PUT …/custom-roles/{id} {"isActive":false}`.
+   Both take effect on the next request.
+
+The STAFF user can check what they hold with `GET …/me/permissions`. Each
+route a STAFF user may call is marked `x-staff-permission` in the API spec.
+
+### Co-curricular activities
+
+How a school runs one, and what the UI shows:
+
+1. **Plan** (principal): `POST …/activities` creates a draft, e.g. an
+   inter-house debate for standards 6 to 8, on 10 January, registration until
+   5 January, 40 places, question "For or against the motion?", with two
+   teachers in charge. Drafts are seen only by the principal, the admin and
+   the in-charges.
+2. **Announce**: `POST …/activities/{id}/publish {"announce":true}`. Students
+   of those standards (and their parents) see it at the top of their home
+   page (`GET …/me/activities`) with an **Enrol** button while registration
+   is open and places are left.
+3. **Enrol**: the student taps Enrol and answers the question
+   (`POST …/activities/{id}/registrations {"response":"For"}`); a parent can
+   enrol their child. They can withdraw until registration closes.
+4. **Track**: the principal and in-charges see every registration by
+   division (`GET …/activities/{id}/registrations`); a class teacher sees
+   their own students; everyone on the staff side sees the numbers.
+5. **Results**: after the event the in-charge records attendance, winner,
+   runners-up and special mentions (`PUT …/activities/{id}/results`) and
+   completes it (`POST …/complete`). Students and parents then see the
+   winners board and the student's record (`GET …/students/{id}/activities`).
+
+Every step is audited by name (ACTIVITY_CREATED, ACTIVITY_IN_CHARGES_SET,
+ACTIVITY_PUBLISHED, ACTIVITY_REGISTERED, ACTIVITY_WITHDRAWN,
+ACTIVITY_RESULTS_RECORDED, ACTIVITY_COMPLETED, ...).
+
+### Health and metrics
+
+- `GET /livez`: the process is up (no database check).
+- `GET /readyz`: the database answers within 2 s; 503 otherwise.
+- `GET /health`: kept for existing monitors (same as `/readyz`).
+- `GET /metrics?format=prometheus`: per-route request counts and latency
+  histograms, database pool, email outbox backlog (needs `METRICS_TOKEN`
+  or an ADMIN token).
 
 ## 6. Configuration reference
 
@@ -584,6 +750,7 @@ continues — **the service always runs on Postgres alone**.
 |----------|---------|-------|
 | `APP_ENV` | `local` | Anything except `local`/`test` enables strict start-up validation and HSTS |
 | `MFA_ENCRYPTION_KEY` | dev value | ≥ 32 chars, ≠ `JWT_SECRET`; required in production |
+| `PII_ENCRYPTION_KEY` | dev value | Encrypts Aadhaar, category and medical details. ≥ 32 chars, ≠ `JWT_SECRET` and `MFA_ENCRYPTION_KEY`; required in production. Back it up: losing it makes those fields unreadable |
 | `APP_MFA_REQUIRED_ROLES` | `ADMIN,PRINCIPAL,TEACHER` | Roles that must use 2FA. Production refuses to drop any of the three. ACCOUNTANT is always added. `none` is allowed only locally |
 | `AUTH_MAX_FAILED_LOGINS` / `AUTH_LOCKOUT_DURATION` | `5` / `15m` | Account lockout |
 | `AUTH_RATE_LIMIT_PER_MINUTE` / `APP_RATE_LIMIT_PER_MINUTE` | `20` / `300` | Per client IP, per instance |
@@ -620,6 +787,10 @@ same tests on the real thing:
    sizes, types and unique indexes behave as in production.
 3. Extra tests check that every Go model field has a column and that every
    changeset was applied (`src/testutil/schema_test.go`).
+4. Before the tests, every changeset from 020 on is rolled back and applied
+   again, which proves each `--rollback` works (rule DB-03).
+5. A backup of the migrated database is dumped, restored into a scratch
+   database and compared table by table (`scripts/backup-verify.sh`).
 
 CI runs this on every push. To use a database you already have, give
 `PG_URL=postgres://user@host:5432/empty_db scripts/test-postgres.sh`.

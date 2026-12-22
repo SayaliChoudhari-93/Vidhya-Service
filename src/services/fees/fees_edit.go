@@ -29,6 +29,11 @@ func (s *Service) UpdateFeeItem(ctx context.Context, schoolID, id string, req Up
 		}
 		return nil, fmt.Errorf("fees.UpdateFeeItem: %w", err)
 	}
+	if req.Amount != nil && *req.Amount != item.Amount {
+		if err := s.checkUnlocked(ctx, schoolID, yearOf(item.AcademicYearID)); err != nil {
+			return nil, err
+		}
+	}
 	if req.Name != nil {
 		name := strings.TrimSpace(*req.Name)
 		if name == "" {
@@ -65,6 +70,9 @@ func (s *Service) DeleteFeeItem(ctx context.Context, schoolID, id string) error 
 			return apperrors.WithMessage(apperrors.ErrNotFound, "fee item not found")
 		}
 		return fmt.Errorf("fees.DeleteFeeItem: %w", err)
+	}
+	if err := s.checkUnlocked(ctx, schoolID, yearOf(item.AcademicYearID)); err != nil {
+		return err
 	}
 	n, err := s.repo.CountStudentFeesForItem(ctx, item.ID)
 	if err != nil {

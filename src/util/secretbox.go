@@ -60,3 +60,32 @@ func (b *SecretBox) Open(sealed string) (string, error) {
 	}
 	return string(pt), nil
 }
+
+// SealFor encrypts plaintext bound to context (for example "aadhaar:<student
+// id>"): the ciphertext opens only with the same context, so a value copied
+// to another row or column is rejected rather than shown as someone else's.
+func (b *SecretBox) SealFor(plaintext, context string) (string, error) {
+	nonce := make([]byte, b.aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", fmt.Errorf("SecretBox.SealFor: %w", err)
+	}
+	out := b.aead.Seal(nonce, nonce, []byte(plaintext), []byte(context))
+	return base64.StdEncoding.EncodeToString(out), nil
+}
+
+// OpenFor decrypts a value produced by SealFor with the same context.
+func (b *SecretBox) OpenFor(sealed, context string) (string, error) {
+	raw, err := base64.StdEncoding.DecodeString(sealed)
+	if err != nil {
+		return "", fmt.Errorf("SecretBox.OpenFor: %w", err)
+	}
+	n := b.aead.NonceSize()
+	if len(raw) < n {
+		return "", errors.New("SecretBox.OpenFor: ciphertext too short")
+	}
+	pt, err := b.aead.Open(nil, raw[:n], raw[n:], []byte(context))
+	if err != nil {
+		return "", fmt.Errorf("SecretBox.OpenFor: %w", err)
+	}
+	return string(pt), nil
+}

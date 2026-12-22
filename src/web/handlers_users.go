@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gorilla/mux"
@@ -90,9 +91,21 @@ func targetUser(r *http.Request, a *app.App) (*model.User, error) {
 
 func recordAudit(r *http.Request, a *app.App, action, entityType, entityID string) {
 	claims := ClaimsFromContext(r.Context())
-	schoolID := mux.Vars(r)["school_id"]
-	_ = a.AuditRecorder.Record(r.Context(), schoolID, claims.UserID, action, entityType, entityID, "", "",
-		util.RequestIDFromContext(r.Context()))
+	row := &model.AuditLog{
+		Action: action, EntityType: entityType, EntityID: entityID,
+		RequestID: util.RequestIDFromContext(r.Context()), HTTPMethod: r.Method, Outcome: OutcomeSuccess,
+	}
+	if route := mux.CurrentRoute(r); route != nil {
+		row.Route, _ = route.GetPathTemplate()
+	}
+	if schoolID := mux.Vars(r)["school_id"]; schoolID != "" {
+		row.SchoolID = &schoolID
+	}
+	if claims != nil {
+		actor := claims.UserID
+		row.ActorID, row.ActorRole = &actor, string(claims.Role)
+	}
+	_ = a.AuditRecorder.RecordEntry(context.WithoutCancel(r.Context()), row)
 }
 
 // handleSetUserActive handles POST .../users/{user_id}/activate|deactivate.

@@ -48,7 +48,10 @@ func (r *StudentRepository) GetByUserID(ctx context.Context, userID string) (*mo
 
 // Update persists changes to an existing student enrollment row.
 func (r *StudentRepository) Update(ctx context.Context, s *model.Student) error {
-	if err := r.db.WithContext(ctx).Model(&model.Student{}).Where("user_id = ?", s.UserID).Updates(s).Error; err != nil {
+	if err := r.db.WithContext(ctx).Model(&model.Student{}).Where("user_id = ?", s.UserID).
+		// Select names the columns so cleared values ("" / nil) are written too.
+		Select("roll_number", "class_id", "parent_id", "date_of_birth", "dob_proof", "gender", "address", "blood_group", "updated_at").
+		Updates(s).Error; err != nil {
 		return fmt.Errorf("StudentRepository.Update: %w", err)
 	}
 	return nil
@@ -64,7 +67,7 @@ func (r *StudentRepository) Delete(ctx context.Context, userID string) error {
 }
 
 // ListBySchool lists students for a school, optionally filtered by class.
-func (r *StudentRepository) ListBySchool(ctx context.Context, schoolID string, classID *string, limit, offset int) ([]model.StudentWithUser, error) {
+func (r *StudentRepository) ListBySchool(ctx context.Context, schoolID string, classID *string, scope DivisionScope, limit, offset int) ([]model.StudentWithUser, error) {
 	var out []model.StudentWithUser
 	q := r.db.WithContext(ctx).
 		Table("students s").
@@ -74,6 +77,7 @@ func (r *StudentRepository) ListBySchool(ctx context.Context, schoolID string, c
 	if classID != nil {
 		q = q.Where("s.class_id = ?", *classID)
 	}
+	q = scope.apply(q, "s.class_id")
 	if err := q.Order("u.first_name, u.last_name").Limit(limit).Offset(offset).Scan(&out).Error; err != nil {
 		return nil, fmt.Errorf("StudentRepository.ListBySchool: %w", err)
 	}

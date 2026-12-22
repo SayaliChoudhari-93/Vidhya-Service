@@ -9,6 +9,7 @@ type Class struct {
 	SchoolID       string    `json:"schoolId" gorm:"column:school_id"`
 	Name           string    `json:"name" gorm:"column:name"`       // e.g. "10"
 	Section        string    `json:"section" gorm:"column:section"` // e.g. "A"
+	GradeLevel     *int      `json:"gradeLevel,omitempty" gorm:"column:grade_level"`
 	AcademicYear   string    `json:"academicYear" gorm:"column:academic_year"`
 	ClassTeacherID *string   `json:"classTeacherId,omitempty" gorm:"column:class_teacher_id"`
 	CreatedAt      time.Time `json:"createdAt" gorm:"column:created_at"`

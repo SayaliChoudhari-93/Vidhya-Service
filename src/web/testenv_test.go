@@ -53,6 +53,7 @@ func newTestEnv(t *testing.T, env map[string]string) *testEnv {
 		"APP_ENV":                    "test",
 		"JWT_SECRET":                 "integration-test-secret-0123456789abcdef",
 		"MFA_ENCRYPTION_KEY":         "integration-test-mfa-key-0123456789abcd",
+		"PII_ENCRYPTION_KEY":         "integration-test-pii-key-0123456789abcd",
 		"APP_RATE_LIMIT_PER_MINUTE":  "100000",
 		"AUTH_RATE_LIMIT_PER_MINUTE": "100000",
 		"APP_SERVER_ALLOWED_ORIGINS": "https://app.vidhya.test",

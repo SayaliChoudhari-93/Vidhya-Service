@@ -15,6 +15,7 @@ func prodEnv(t *testing.T) {
 		"DB_SSLMODE":                 "require",
 		"JWT_SECRET":                 "prod-jwt-secret-0123456789abcdefghijklmnop",
 		"MFA_ENCRYPTION_KEY":         "prod-mfa-key-0123456789abcdefghijklmnopqrs",
+		"PII_ENCRYPTION_KEY":         "prod-pii-key-0123456789abcdefghijklmnopqrs",
 		"APP_SERVER_ALLOWED_ORIGINS": "https://app.vidhya.in",
 		"SEED_ADMIN_ENABLED":         "false",
 		"MAIL_DRIVER":                "smtp",
@@ -44,17 +45,17 @@ func TestMFAMandatoryForAdminPrincipalTeacherByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(cfg.Security.MFARequiredRoles, ",") != "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT" {
+	if strings.Join(cfg.Security.MFARequiredRoles, ",") != "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,STAFF" {
 		t.Fatalf("default MFA roles = %v", cfg.Security.MFARequiredRoles)
 	}
 }
 
 func TestMFARolesParsing(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                                  "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT",
+		"":                                  "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,STAFF",
 		"none":                              "",
-		" admin , principal,teacher,PARENT": "ADMIN,PRINCIPAL,TEACHER,PARENT,ACCOUNTANT",
-		"ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,admin": "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT",
+		" admin , principal,teacher,PARENT": "ADMIN,PRINCIPAL,TEACHER,PARENT,ACCOUNTANT,STAFF",
+		"ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,admin": "ADMIN,PRINCIPAL,TEACHER,ACCOUNTANT,STAFF",
 	} {
 		if got := strings.Join(mfaRoles(in), ","); got != want {
 			t.Errorf("mfaRoles(%q) = %q, want %q", in, got, want)
@@ -73,6 +74,10 @@ func TestProductionRejects(t *testing.T) {
 		"MAIL_FROM not an address": {"MAIL_FROM", "vidhya school"},
 		"MAIL_FROM single-label":   {"MAIL_FROM", "no-reply@intranet"},
 		"log mail driver":          {"MAIL_DRIVER", "log"},
+		"PII key missing":          {"PII_ENCRYPTION_KEY", ""},
+		"PII key short":            {"PII_ENCRYPTION_KEY", "short"},
+		"PII key equals MFA key":   {"PII_ENCRYPTION_KEY", "prod-mfa-key-0123456789abcdefghijklmnopqrs"},
+		"PII key equals JWT":       {"PII_ENCRYPTION_KEY", "prod-jwt-secret-0123456789abcdefghijklmnop"},
 	}
 	for name, kv := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -99,5 +104,21 @@ func TestLocalAllowsOptOutAndRejectsBadValues(t *testing.T) {
 	t.Setenv("MAIL_FROM", "not an email")
 	if _, err := Read(); err == nil {
 		t.Fatal("invalid MAIL_FROM must be rejected in every environment")
+	}
+}
+
+func TestLogFormat(t *testing.T) {
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("LOG_FORMAT", " json ")
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Log.Format != "JSON" {
+		t.Fatalf("Format = %q", cfg.Log.Format)
+	}
+	t.Setenv("LOG_FORMAT", "yaml")
+	if _, err := Read(); err == nil || !strings.Contains(err.Error(), "LOG_FORMAT") {
+		t.Fatalf("want a LOG_FORMAT error, got %v", err)
 	}
 }
