@@ -236,6 +236,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// ------------------------------------------------------------- users ---
 	route("/v1/schools/{school_id}/users", handleListUsers(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}", handleUpdateUserContact(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/users/{user_id}/deactivate", handleSetUserActive(a, false), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/users/{user_id}/activate", handleSetUserActive(a, true), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/users/{user_id}/mfa/reset", handleResetUserMFA(a), http.MethodPost, staff...)
@@ -272,6 +273,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// ----------------------------------------------------------- parents ---
 	route("/v1/schools/{school_id}/parents", handleCreateParent(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/parents", handleListParents(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/parents/{parent_id}", handleGetParent(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/parents/{parent_id}", handleUpdateParent(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children", handleListParentChildren(a), http.MethodGet, staffTeachersAndParents...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleLinkParentChild(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleUnlinkParentChild(a), http.MethodDelete, staff...)
@@ -485,6 +489,12 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/privacy-notice", handleCurrentPrivacyNotice(a), http.MethodGet, signedIn...)
 	route("/v1/schools/{school_id}/data-requests", handleSubmitDataRequest(a), http.MethodPost, signedIn...)
 	route("/v1/schools/{school_id}/data-requests", handleListDataRequests(a), http.MethodGet, staff...)
+	// Profile changes: a user asks, the office approves (services/people).
+	route("/v1/schools/{school_id}/me/profile-changes", handleRequestProfileChange(a), http.MethodPost, signedIn...)
+	route("/v1/schools/{school_id}/me/profile-changes", handleMyProfileChanges(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/profile-changes", handleListProfileChanges(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/profile-changes/{change_id}/approve", handleReviewProfileChange(a, true), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/profile-changes/{change_id}/reject", handleReviewProfileChange(a, false), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/me/data-requests", handleMyDataRequests(a), http.MethodGet, signedIn...)
 	route("/v1/schools/{school_id}/data-requests/{request_id}", handleGetDataRequest(a), http.MethodGet, signedIn...)
 	route("/v1/schools/{school_id}/data-requests/{request_id}/status", handleUpdateDataRequest(a), http.MethodPost, staff...)

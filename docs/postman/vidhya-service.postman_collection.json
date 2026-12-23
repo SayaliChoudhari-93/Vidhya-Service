@@ -1630,6 +1630,58 @@
               "script": {
                 "exec": [
                   "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id; if (v) pm.collectionVariables.set('change_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Ask the office to change my phone or a student's address",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{parentToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"field\": \"PHONE\",\n  \"newValue\": \"+91 98100 00999\",\n  \"note\": \"My new mobile number\"\n}"
+            },
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nPHONE changes the caller's own number. ADDRESS changes a student's home address: a student's own, or a parent's child's (studentUserId). Nothing changes until the office approves. One pending request per field and person (409).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "me",
+                "profile-changes"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/me/profile-changes"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
                   "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || (j.payment \u0026\u0026 j.payment.id); if (v) pm.collectionVariables.set('payment_id', v); } catch (e) {} }"
                 ],
                 "type": "text/javascript"
@@ -2556,6 +2608,47 @@
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/users"
             }
           }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Correct a person's name or phone",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Riya\",\n  \"lastName\": \"Sharma\",\n  \"phone\": \"{{rand_phone_1}}\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nFor parents, accountants and STAFF members; a principal only by the platform administrator. Teachers and students have their own edit endpoints. Not for your own account.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "users",
+                "{{user_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/users/{{user_id}}"
+            }
+          }
         }
       ],
       "name": "06 - Users"
@@ -3461,6 +3554,62 @@
               }
             }
           ],
+          "name": "Find parents",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nThe school's parents with their linked children, by name.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "parents"
+              ],
+              "query": [
+                {
+                  "description": "Part of a name or email, or at least 4 digits of a phone number",
+                  "disabled": true,
+                  "key": "q",
+                  "value": ""
+                },
+                {
+                  "description": "Page size (default 25, max 200)",
+                  "disabled": true,
+                  "key": "limit",
+                  "value": ""
+                },
+                {
+                  "description": "Rows to skip",
+                  "disabled": true,
+                  "key": "offset",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/parents"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "name": "List students",
           "request": {
             "description": "**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, STAFF, TEACHER.",
@@ -3552,6 +3701,43 @@
                 }
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/teachers"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "A parent and their children",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "parents",
+                "{{parent_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/parents/{{parent_id}}"
             }
           }
         },
@@ -3823,6 +4009,47 @@
                 "sensitive-profile"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/students/{{student_id}}/sensitive-profile"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Correct a parent's name or phone",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Riya\",\n  \"lastName\": \"Sharma\",\n  \"phone\": \"{{rand_phone_1}}\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nEmail is the sign-in name and is not changed here.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "parents",
+                "{{parent_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/parents/{{parent_id}}"
             }
           }
         },
@@ -8097,6 +8324,199 @@
               }
             }
           ],
+          "name": "Approve and apply a change",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Postman sample note\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nApplies the new value. A change already reviewed gives 409.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "profile-changes",
+                "{{change_id}}",
+                "approve"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/profile-changes/{{change_id}}/approve"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Change requests waiting for the office",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "profile-changes"
+              ],
+              "query": [
+                {
+                  "description": "PENDING, APPROVED or REJECTED (all when empty)",
+                  "disabled": true,
+                  "key": "status",
+                  "value": ""
+                },
+                {
+                  "description": "Page size (default 25, max 200)",
+                  "disabled": true,
+                  "key": "limit",
+                  "value": ""
+                },
+                {
+                  "description": "Rows to skip",
+                  "disabled": true,
+                  "key": "offset",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/profile-changes"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Changes I asked for",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{parentToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "me",
+                "profile-changes"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/me/profile-changes"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Reject a change",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Postman sample note\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "profile-changes",
+                "{{change_id}}",
+                "reject"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/profile-changes/{{change_id}}/reject"
+            }
+          }
+        }
+      ],
+      "name": "23 - Profile changes"
+    },
+    {
+      "description": "",
+      "item": [
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "name": "What needs the principal's attention today",
           "request": {
             "description": "**Roles:** ADMIN, PRINCIPAL.\n\nClasses with no attendance marked (school days only), students absent several school days in a row, students below the minimum attendance this academic year, exams held 7 to 60 days ago with marks missing or unpublished, overdue fees and failed emails of the last 7 days. Sections of switched-off modules are empty. Each list holds at most 200 entries; `counts` gives the totals.",
@@ -8290,7 +8710,7 @@
           }
         }
       ],
-      "name": "23 - Reports"
+      "name": "24 - Reports"
     },
     {
       "description": "",
@@ -9067,7 +9487,7 @@
           }
         }
       ],
-      "name": "24 - Data protection"
+      "name": "25 - Data protection"
     },
     {
       "description": "",
@@ -9196,7 +9616,7 @@
           }
         }
       ],
-      "name": "25 - Child protection"
+      "name": "26 - Child protection"
     },
     {
       "description": "",
@@ -9373,7 +9793,7 @@
           }
         }
       ],
-      "name": "26 - Family concerns"
+      "name": "27 - Family concerns"
     },
     {
       "description": "",
@@ -9596,7 +10016,7 @@
           }
         }
       ],
-      "name": "27 - Complaint box"
+      "name": "28 - Complaint box"
     },
     {
       "description": "",
@@ -9813,7 +10233,7 @@
           }
         }
       ],
-      "name": "28 - System"
+      "name": "29 - System"
     },
     {
       "description": "Worst cases. Each request passes only when the API refuses it (401, 403 or 400).",
@@ -10226,7 +10646,7 @@
           }
         }
       ],
-      "name": "29 - Negative checks (must be refused)"
+      "name": "30 - Negative checks (must be refused)"
     },
     {
       "description": "Deletes, exits, deactivation and sign-out. They run last so they do not break the requests before them.",
@@ -11627,7 +12047,7 @@
           }
         }
       ],
-      "name": "30 - Last: sign out, switch off and delete"
+      "name": "31 - Last: sign out, switch off and delete"
     }
   ],
   "variable": [
@@ -11703,6 +12123,11 @@
     },
     {
       "key": "block_id",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "change_id",
       "type": "string",
       "value": ""
     },

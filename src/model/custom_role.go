@@ -127,6 +127,8 @@ type StaffAssignment struct {
 	CreatedAt    time.Time  `json:"createdAt" gorm:"column:created_at"`
 	RevokedAt    *time.Time `json:"revokedAt,omitempty" gorm:"column:revoked_at"`
 	RevokedBy    *string    `json:"revokedBy,omitempty" gorm:"column:revoked_by"`
+	// RoleName is filled on lists (not stored).
+	RoleName string `json:"roleName,omitempty" gorm:"-"`
 }
 
 // TableName pins the GORM table name explicitly.

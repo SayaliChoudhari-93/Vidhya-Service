@@ -49,6 +49,7 @@ import (
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
+	"vidhya-service/src/services/people"
 	"vidhya-service/src/services/principal"
 	"vidhya-service/src/services/privacy"
 	"vidhya-service/src/services/records"
@@ -463,6 +464,22 @@ var apiDocs = map[string]apiOp{
 		Desc: "Each linked child with class, attendance over the last 30 days and fees due."},
 	"GET /v1/schools/{school_id}/me/leave-requests": {Tag: "Me", Summary: "My leave requests", Resp: []model.LeaveRequest{}, Paged: true,
 		Desc: "The signed-in user's leave requests and, for a parent, their children's; newest first."},
+	"GET /v1/schools/{school_id}/parents": {Tag: "People", Summary: "Find parents", Resp: []people.PersonView{}, Paged: true,
+		Query: []string{"q:Part of a name or email, or at least 4 digits of a phone number"},
+		Desc:  "The school's parents with their linked children, by name."},
+	"GET /v1/schools/{school_id}/parents/{parent_id}": {Tag: "People", Summary: "A parent and their children", Resp: people.PersonView{}},
+	"PUT /v1/schools/{school_id}/parents/{parent_id}": {Tag: "People", Summary: "Correct a parent's name or phone", Req: people.ContactUpdate{}, Resp: people.PersonView{},
+		Desc: "Email is the sign-in name and is not changed here."},
+	"PUT /v1/schools/{school_id}/users/{user_id}": {Tag: "Users", Summary: "Correct a person's name or phone", Req: people.ContactUpdate{}, Resp: people.PersonView{},
+		Desc: "For parents, accountants and STAFF members; a principal only by the platform administrator. Teachers and students have their own edit endpoints. Not for your own account."},
+	"POST /v1/schools/{school_id}/me/profile-changes": {Tag: "Profile changes", Summary: "Ask the office to change my phone or a student's address", Req: people.ChangeRequest{}, Resp: model.ProfileChangeRequest{}, Status: 201,
+		Desc: "PHONE changes the caller's own number. ADDRESS changes a student's home address: a student's own, or a parent's child's (studentUserId). Nothing changes until the office approves. One pending request per field and person (409)."},
+	"GET /v1/schools/{school_id}/me/profile-changes": {Tag: "Profile changes", Summary: "Changes I asked for", Resp: []model.ProfileChangeRequest{}},
+	"GET /v1/schools/{school_id}/profile-changes": {Tag: "Profile changes", Summary: "Change requests waiting for the office", Resp: []model.ProfileChangeRequest{}, Paged: true,
+		Query: []string{"status:PENDING, APPROVED or REJECTED (all when empty)"}},
+	"POST /v1/schools/{school_id}/profile-changes/{change_id}/approve": {Tag: "Profile changes", Summary: "Approve and apply a change", Req: people.ReviewRequest{}, Resp: model.ProfileChangeRequest{},
+		Desc: "Applies the new value. A change already reviewed gives 409."},
+	"POST /v1/schools/{school_id}/profile-changes/{change_id}/reject": {Tag: "Profile changes", Summary: "Reject a change", Req: people.ReviewRequest{}, Resp: model.ProfileChangeRequest{}},
 	"GET /v1/schools/{school_id}/me/class": {Tag: "Students", Summary: "My own division (students)", Resp: myClassView{},
 		Desc: "The signed-in student's division, its class teacher and its subjects with their teachers. 404 when the student is in no division."},
 	"GET /v1/schools/{school_id}/students/search": {Tag: "Students", Summary: "Find a student", Resp: []repository.StudentInfo{},
@@ -650,6 +667,7 @@ var requiredFields = map[reflect.Type][]string{
 	reflect.TypeOf(fees.RecordPaymentRequest{}):           {"amount"},
 	reflect.TypeOf(compliance.ConsentRequest{}):           {"studentUserId", "consentType"},
 	reflect.TypeOf(grading.CreateBandRequest{}):           {"grade"},
+	reflect.TypeOf(people.ChangeRequest{}):                {"field", "newValue"},
 }
 
 var enumValues = map[reflect.Type][]string{
@@ -669,6 +687,7 @@ type unreadCountDoc struct {
 }
 
 var fieldEnums = map[reflect.Type]map[string][]string{
+	reflect.TypeOf(people.ChangeRequest{}):            {"field": model.ProfileChangeFields},
 	reflect.TypeOf(complaint.FileRequest{}):           {"category": model.ComplaintCategories},
 	reflect.TypeOf(complaint.UpdateRequest{}):         {"status": {model.ComplaintOpen, model.ComplaintInProgress, model.ComplaintResolved}},
 	reflect.TypeOf(familyconcern.RaiseRequest{}):      {"topic": model.FamilyConcernTopics},

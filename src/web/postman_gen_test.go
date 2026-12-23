@@ -65,7 +65,7 @@ var folderOrder = []string{
 	"Auth", "Two-factor sign-in", "Schools", "Onboarding", "Users", "Calendar", "Classes and subjects", "People", "Students",
 	"Timetable and homework", "Attendance", "Exams and marks", "Fees", "Announcements", "Leave",
 	"Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Settings",
-	"Me", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "System",
+	"Me", "Profile changes", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "System",
 }
 
 // pmAlias maps a request field to the path variable holding its value.
@@ -300,6 +300,8 @@ var pmTokens = map[string]string{
 	sp + "/students/{student_id}/consents/parent":               "parentToken",
 	sp + "/complaints":                                          "parentToken",
 	"GET /v1/schools/{school_id}/me/complaints":                 "parentToken",
+	sp + "/me/profile-changes":                                  "parentToken",
+	"GET /v1/schools/{school_id}/me/profile-changes":            "parentToken",
 	"GET /v1/schools/{school_id}/complaints/{complaint_id}":     "parentToken",
 }
 
@@ -338,6 +340,7 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/fee-plans/{fee_plan_id}/classes":                        {"gradeLevels": []int{6}, "classIds": nil},
 	sp + "/student-fees/{student_fee_id}/waive":                    {"amount": nil},
 	sp + "/leave-requests/{leave_id}/review":                       {"status": "APPROVED"},
+	sp + "/me/profile-changes":                                     {"field": model.ProfileFieldPhone, "newValue": "+91 98100 00999", "studentUserId": nil, "note": "My new mobile number"},
 	"PUT /v1/schools/{school_id}/custom-roles/{role_id}":           {"permissions": []string{string(model.PermStudentsDirectory)}},
 	"PUT /v1/schools/{school_id}/settings":                         {"childProtectionOfficerId": "{{teacher_id}}", "disabledModules": []string{}, "board": "CBSE", "attendanceMinPercent": 75},
 	"PUT /v1/schools/{school_id}/fee-policy":                       {"lateFeeType": "FLAT", "paymentModes": []string{"CASH", "UPI"}, "lateFeeMax": 500, "lateFeeAmount": 50},
@@ -391,6 +394,8 @@ var pmExpect = map[string][]int{
 	// The collection signs in as the admin and a parent, never a student:
 	// the admin has no division of their own.
 	"GET /v1/schools/{school_id}/me/class": {200, 404},
+	// Run after the approval, so the change was already reviewed.
+	sp + "/profile-changes/{change_id}/reject": {200, 409},
 	// Need a real refresh token, a TOTP code from a phone, or a reset link
 	// from an email: in a scripted run they must refuse cleanly.
 	"POST /v1/auth/refresh":                {200, 401},
@@ -431,6 +436,7 @@ var pmQuery = map[string][]string{
 // pmSaves adds variables saved from a route's response.
 var pmSaves = map[string]map[string]string{
 	sp + "/students/{student_id}/family-concerns":  {"family_concern_id": "j.id"},
+	sp + "/me/profile-changes":                     {"change_id": "j.id"},
 	sp + "/students/{student_id}/payments":         {"payment_id": "j.id || (j.payment && j.payment.id)"},
 	sp + "/classes/divisions":                      {"class2_id": "j[1].id"},
 	"GET /v1/schools/{school_id}/me/notifications": {"notification_id": "j.notifications[0].id"},
@@ -443,6 +449,7 @@ var pmSaves = map[string]map[string]string{
 var pmRank = map[string]int{
 	sp + "/family-concerns/{family_concern_id}/messages":                  3,
 	sp + "/family-concerns/{family_concern_id}/close":                     5,
+	sp + "/profile-changes/{change_id}/reject":                            4,
 	"POST /v1/auth/mfa/setup":                                             -2,
 	"POST /v1/auth/mfa/enable":                                            -1,
 	"POST /v1/auth/mfa/recovery-codes":                                    0,

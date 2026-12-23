@@ -243,6 +243,7 @@ func handleListExamResults(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		nameExamResults(r.Context(), a, schoolID, results)
 		util.WriteOK(w, results)
 	}
 }
