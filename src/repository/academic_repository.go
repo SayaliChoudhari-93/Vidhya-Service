@@ -215,7 +215,7 @@ func (r *AcademicRepository) ExistsAssignment(ctx context.Context, classID, subj
 func (r *AcademicRepository) ListSubjectsForClass(ctx context.Context, classID string) ([]ClassSubjectNamed, error) {
 	var rows []ClassSubjectNamed
 	err := r.db.WithContext(ctx).Table("class_subjects cs").
-		Select("cs.*, COALESCE(s.name, '') AS subject_name, COALESCE(s.code, '') AS subject_code, " +
+		Select("cs.*, COALESCE(s.name, '') AS subject_name, COALESCE(s.code, '') AS subject_code, "+
 			"COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') AS teacher_name").
 		Joins("LEFT JOIN subjects s ON s.id = cs.subject_id").
 		Joins("LEFT JOIN users u ON u.id = cs.teacher_id").
