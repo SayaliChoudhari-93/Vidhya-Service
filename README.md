@@ -13,8 +13,9 @@ Phase 1 scope (this repo, today):
   mandatory for ADMIN, PRINCIPAL and TEACHER.
 - Multi-tenant: every academic record is scoped to a `school_id`; an `ADMIN`
   can see all schools, everyone else only their own.
-- A separate UI team builds the frontend against this API; there is no
-  bundled web/mobile client in this repo.
+- The web UI lives in `web/` (React + TypeScript + Vite), in this repo so a
+  change to the API and the screens that use it land in one pull request.
+  See §3.5.
 
 ---
 
@@ -186,6 +187,41 @@ two-factor sign-in locally. See `docs/postman/README.md`.
 make local-down    # stop containers, keep data volume
 make local-reset   # stop + delete the Postgres volume (fresh DB next time)
 ```
+
+### 3.5 The web UI (`web/`)
+
+Needs Node 22. With the API running on `:8080`:
+
+```bash
+cd web
+npm ci
+npm run dev        # http://localhost:3000, proxies /vidhyaservice to :8080
+```
+
+Sign in as `admin@vidhya.local` (start the API with `APP_MFA_REQUIRED_ROLES=none`
+to skip two-factor sign-in locally), choose a school in the top bar, or create
+one under **Platform**. Email links (`/reset-password`, `/accept-invite`) open
+the UI's own pages because `APP_PUBLIC_URL` defaults to `http://localhost:3000`.
+
+| Command | What it does |
+|---------|--------------|
+| `npm run gen` | Regenerates `src/api/catalog.gen.json` from `docs/api/openapi.yaml`. Run it after regenerating the spec. |
+| `npm test` | Unit and screen tests, including the coverage test: every API operation is on a screen for every role allowed to call it |
+| `npm run check` | What CI runs: generated files current, typecheck, tests, production build |
+
+How it is built:
+
+- `src/nav.ts` is the map from the design (side-menu sections → pages →
+  horizontal tabs → API operations). Menus are filtered by role, STAFF
+  permissions and the school's module switches.
+- Most tabs are generic: lists load into tables, writes open forms built
+  from the request schema, IDs are picked from real records.
+- Daily jobs have hand-built screens: dashboards per role, attendance
+  register, marks entry, fee counter, inbox, family concerns, complaint box,
+  two-factor setup.
+- Rules for the UI: `docs/engineering/RULES.md` §7. Where every API lives in
+  the UI: `docs/ui/api-inventory.md`. What the backend still needs:
+  `docs/ui/pending-backend.md`.
 
 ---
 
