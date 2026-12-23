@@ -1,0 +1,22 @@
+# SITE_ADDRESS is a host name (e.g. 13-201-5-77.sslip.io): Caddy then gets
+# a free Let's Encrypt certificate and redirects http to https. Set it to
+# ":80" to serve plain HTTP (only if the certificate cannot be issued).
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	handle /vidhyaservice/* {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}
