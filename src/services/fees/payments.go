@@ -43,8 +43,8 @@ func (s *Service) Collect(ctx context.Context, schoolID, studentID, actorID stri
 	if mode == "" {
 		mode = "CASH"
 	}
-	if !contains(counterModes, mode) {
-		return nil, invalid("mode must be one of " + strings.Join(counterModes, ", "))
+	if !contains(CounterModes, mode) {
+		return nil, invalid("mode must be one of " + strings.Join(CounterModes, ", "))
 	}
 	ref := strings.TrimSpace(req.Reference)
 	if mode != "CASH" && ref == "" {

@@ -219,6 +219,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/me/classes", handleMyClasses(a), http.MethodGet, model.RoleAdmin, model.RoleTeacher)
 	route("/v1/schools/{school_id}/me/timetable", handleMyTimetable(a), http.MethodGet, model.RoleAdmin, model.RoleTeacher)
 	route("/v1/schools/{school_id}/me/children", handleMyChildren(a), http.MethodGet, model.RoleAdmin, model.RoleParent)
+	route("/v1/schools/{school_id}/me/class", handleMyClass(a), http.MethodGet, model.RoleAdmin, model.RoleStudent)
 	route("/v1/schools/{school_id}/me/leave-requests", handleMyLeave(a), http.MethodGet, allRoles...)
 
 	// ------------------------------------------------------- onboarding ---
@@ -277,7 +278,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// ----------------------------------------------------------- classes ---
 	route("/v1/schools/{school_id}/classes", handleCreateClass(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/classes", handleListClasses(a), http.MethodGet, staffTeachersAndAccountant...)
+	route("/v1/schools/{school_id}/classes", handleListClasses(a), http.MethodGet, withStaff(staffTeachersAndAccountant)...)
 	bulkRoute("/v1/schools/{school_id}/classes/divisions", handleCreateDivisions(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/grades", handleListGrades(a), http.MethodGet, signedIn...)
 	route("/v1/schools/{school_id}/classes/{class_id}", handleGetClass(a), http.MethodGet, anyRole...)

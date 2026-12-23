@@ -463,8 +463,10 @@ var apiDocs = map[string]apiOp{
 		Desc: "Each linked child with class, attendance over the last 30 days and fees due."},
 	"GET /v1/schools/{school_id}/me/leave-requests": {Tag: "Me", Summary: "My leave requests", Resp: []model.LeaveRequest{}, Paged: true,
 		Desc: "The signed-in user's leave requests and, for a parent, their children's; newest first."},
+	"GET /v1/schools/{school_id}/me/class": {Tag: "Students", Summary: "My own division (students)", Resp: myClassView{},
+		Desc: "The signed-in student's division, its class teacher and its subjects with their teachers. 404 when the student is in no division."},
 	"GET /v1/schools/{school_id}/students/search": {Tag: "Students", Summary: "Find a student", Resp: []repository.StudentInfo{},
-		Query: []string{"q:Part of a name or admission number, or a roll number (2-100 characters)"},
+		Query: []string{"q!:Part of a name or admission number, or a roll number (2-100 characters)"},
 		Desc:  "At most 20 active students. A teacher finds only students of the classes they teach."},
 
 	// --------------------------------------------------------- compliance
@@ -525,7 +527,7 @@ var apiDocs = map[string]apiOp{
 	"GET /v1/schools/{school_id}/me/notifications": {Tag: "Notifications", Summary: "My notifications", Resp: meeting.Inbox{},
 		Query: []string{"unread:true for unread only"},
 		Desc:  "The newest 100 notifications of the signed-in person and the unread count. `linkType`/`linkId` say what to open (e.g. MEETING)."},
-	"GET /v1/schools/{school_id}/me/notifications/unread-count": {Tag: "Notifications", Summary: "Unread count (badge)", Resp: map[string]int64{}},
+	"GET /v1/schools/{school_id}/me/notifications/unread-count": {Tag: "Notifications", Summary: "Unread count (badge)", Resp: unreadCountDoc{}},
 	"POST /v1/schools/{school_id}/me/notifications/read-all":    {Tag: "Notifications", Summary: "Mark all my notifications read", Resp: map[string]int64{}},
 	"POST /v1/schools/{school_id}/me/notifications/{notification_id}/read": {Tag: "Notifications", Summary: "Mark one notification read", Resp: map[string]bool{},
 		Desc: "Another person's notification gives 404."},
@@ -658,6 +660,37 @@ var enumValues = map[reflect.Type][]string{
 	reflect.TypeOf(model.TeacherAttendanceStatus("")): {"PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"},
 }
 
+// fieldEnums lists the allowed values of plain-string request fields, by
+// request type and JSON field. The values come from the same Go lists the
+// services validate against, so the spec cannot drift from the server.
+// unreadCountDoc documents GET .../me/notifications/unread-count.
+type unreadCountDoc struct {
+	Unread int64 `json:"unread"`
+}
+
+var fieldEnums = map[reflect.Type]map[string][]string{
+	reflect.TypeOf(complaint.FileRequest{}):           {"category": model.ComplaintCategories},
+	reflect.TypeOf(complaint.UpdateRequest{}):         {"status": {model.ComplaintOpen, model.ComplaintInProgress, model.ComplaintResolved}},
+	reflect.TypeOf(familyconcern.RaiseRequest{}):      {"topic": model.FamilyConcernTopics},
+	reflect.TypeOf(fees.CollectRequest{}):             {"mode": fees.CounterModes},
+	reflect.TypeOf(fees.CreatePlanRequest{}):          {"frequency": model.FeeFrequencies},
+	reflect.TypeOf(attendance.BulkEntry{}):            {"status": enumValues[reflect.TypeOf(model.AttendanceStatus(""))]},
+	reflect.TypeOf(attendance.MarkRequest{}):          {"status": enumValues[reflect.TypeOf(model.AttendanceStatus(""))]},
+	reflect.TypeOf(privacy.SubmitRequest{}):           {"requestType": model.DataRequestTypes},
+	reflect.TypeOf(privacy.UpdateRequestStatus{}):     {"status": {model.DataRequestOpen, model.DataRequestInProgress, model.DataRequestResolved, model.DataRequestRejected}},
+	reflect.TypeOf(privacy.IncidentRequest{}):         {"severity": {model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical}},
+	reflect.TypeOf(privacy.UpdateIncidentRequest{}):   {"severity": {model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical}, "status": {model.IncidentOpen, model.IncidentContained, model.IncidentClosed}},
+	reflect.TypeOf(meeting.CreateRequest{}):           {"mode": {model.MeetingInPerson, model.MeetingOnline, model.MeetingPhone}},
+	reflect.TypeOf(meeting.UpdateRequest{}):           {"mode": {model.MeetingInPerson, model.MeetingOnline, model.MeetingPhone}},
+	reflect.TypeOf(meeting.RespondRequest{}):          {"response": {model.InviteAccepted, model.InviteDeclined}},
+	reflect.TypeOf(activity.ActivityRequest{}):        {"category": model.ActivityCategories},
+	reflect.TypeOf(activity.UpdateActivityRequest{}):  {"category": model.ActivityCategories},
+	reflect.TypeOf(compliance.ConsentRequest{}):       {"consentType": compliance.ConsentTypes},
+	reflect.TypeOf(compliance.ParentConsentRequest{}): {"consentType": compliance.ConsentTypes},
+	reflect.TypeOf(operations.ReviewLeaveRequest{}):   {"status": {"APPROVED", "REJECTED"}},
+	reflect.TypeOf(sensitive.Update{}):                {"category": model.SocialCategories},
+}
+
 // ------------------------------------------------------------ generator ---
 
 type schemaGen struct {
@@ -741,6 +774,14 @@ func (g *schemaGen) fields(t reflect.Type, props map[string]interface{}) {
 		if name == "" {
 			name = f.Name
 		}
+		if vals, ok := fieldEnums[t][name]; ok {
+			s := map[string]interface{}{"type": "string", "enum": vals}
+			if f.Type.Kind() == reflect.Slice {
+				s = map[string]interface{}{"type": "array", "items": s}
+			}
+			props[name] = s
+			continue
+		}
 		props[name] = g.schema(f.Type)
 	}
 }
@@ -797,7 +838,11 @@ func generateOpenAPI(t *testing.T) []byte {
 		}
 		for _, q := range op.Query {
 			kv := strings.SplitN(q, ":", 2)
-			params = append(params, map[string]interface{}{"name": kv[0], "in": "query", "description": kv[1], "schema": map[string]interface{}{"type": "string"}})
+			p := map[string]interface{}{"name": strings.TrimSuffix(kv[0], "!"), "in": "query", "description": kv[1], "schema": map[string]interface{}{"type": "string"}}
+			if strings.HasSuffix(kv[0], "!") { // "name!:..." marks a required parameter
+				p["required"] = true
+			}
+			params = append(params, p)
 		}
 		if len(params) > 0 {
 			o["parameters"] = params

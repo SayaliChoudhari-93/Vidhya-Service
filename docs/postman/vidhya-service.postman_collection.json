@@ -2777,7 +2777,7 @@
           ],
           "name": "List classes",
           "request": {
-            "description": "**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, TEACHER.",
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, STAFF, TEACHER.",
             "header": [
               {
                 "key": "Content-Type",
@@ -3962,6 +3962,43 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "My own division (students)",
+          "request": {
+            "description": "**Roles:** ADMIN, STUDENT.\n\nThe signed-in student's division, its class teacher and its subjects with their teachers. 404 when the student is in no division.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "me",
+                "class"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/me/class"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
@@ -3993,6 +4030,12 @@
                 {
                   "key": "q",
                   "value": "Riya"
+                },
+                {
+                  "description": "Part of a name or admission number, or a roll number (2-100 characters)",
+                  "disabled": true,
+                  "key": "q!",
+                  "value": ""
                 }
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/students/search?q=Riya"

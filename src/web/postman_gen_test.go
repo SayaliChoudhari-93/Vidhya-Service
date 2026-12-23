@@ -388,6 +388,9 @@ var pmBodyOverrides = map[string]string{}
 // pmExpect lists the routes that cannot succeed in a scripted run, with the
 // status they must give instead (never a 5xx). Each has a reason.
 var pmExpect = map[string][]int{
+	// The collection signs in as the admin and a parent, never a student:
+	// the admin has no division of their own.
+	"GET /v1/schools/{school_id}/me/class": {200, 404},
 	// Need a real refresh token, a TOTP code from a phone, or a reset link
 	// from an email: in a scripted run they must refuse cleanly.
 	"POST /v1/auth/refresh":                {200, 401},
