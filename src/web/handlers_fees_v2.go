@@ -359,6 +359,7 @@ func handleListStudentConcessions(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		nameConcessions(r.Context(), a, schoolID, rows)
 		util.WriteOK(w, rows)
 	}
 }

@@ -196,6 +196,7 @@ func handleListAssignments(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		nameAssignments(r.Context(), a, schoolID, rows)
 		util.WriteOK(w, rows)
 	}
 }

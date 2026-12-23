@@ -67,6 +67,7 @@ func handleMyLeave(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		nameLeaveRequests(r.Context(), a, schoolID, rows)
 		util.WriteOK(w, rows)
 	}
 }

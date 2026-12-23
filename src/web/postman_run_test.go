@@ -49,6 +49,7 @@ func TestPostmanCollectionRunsAgainstTheAPI(t *testing.T) {
 		vars["now"] = now.UTC().Format("2006-01-02T15:04:05Z")
 		vars["next_week"] = now.AddDate(0, 0, 7).Format("2006-01-02")
 		vars["next_month"] = now.AddDate(0, 0, 30).Format("2006-01-02")
+		vars["this_month"] = now.Format("2006-01")
 		soon := now.Add(72 * time.Hour).UTC().Truncate(time.Minute)
 		vars["soon"], vars["soon_end"] = soon.Format(time.RFC3339), soon.Add(time.Hour).Format(time.RFC3339)
 

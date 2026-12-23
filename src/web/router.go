@@ -219,6 +219,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/me/classes", handleMyClasses(a), http.MethodGet, model.RoleAdmin, model.RoleTeacher)
 	route("/v1/schools/{school_id}/me/timetable", handleMyTimetable(a), http.MethodGet, model.RoleAdmin, model.RoleTeacher)
 	route("/v1/schools/{school_id}/me/children", handleMyChildren(a), http.MethodGet, model.RoleAdmin, model.RoleParent)
+	route("/v1/schools/{school_id}/me/class", handleMyClass(a), http.MethodGet, model.RoleAdmin, model.RoleStudent)
 	route("/v1/schools/{school_id}/me/leave-requests", handleMyLeave(a), http.MethodGet, allRoles...)
 
 	// ------------------------------------------------------- onboarding ---
@@ -235,6 +236,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// ------------------------------------------------------------- users ---
 	route("/v1/schools/{school_id}/users", handleListUsers(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/users/{user_id}", handleUpdateUserContact(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/users/{user_id}/deactivate", handleSetUserActive(a, false), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/users/{user_id}/activate", handleSetUserActive(a, true), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/users/{user_id}/mfa/reset", handleResetUserMFA(a), http.MethodPost, staff...)
@@ -271,13 +273,16 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// ----------------------------------------------------------- parents ---
 	route("/v1/schools/{school_id}/parents", handleCreateParent(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/parents", handleListParents(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/parents/{parent_id}", handleGetParent(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/parents/{parent_id}", handleUpdateParent(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children", handleListParentChildren(a), http.MethodGet, staffTeachersAndParents...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleLinkParentChild(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleUnlinkParentChild(a), http.MethodDelete, staff...)
 
 	// ----------------------------------------------------------- classes ---
 	route("/v1/schools/{school_id}/classes", handleCreateClass(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/classes", handleListClasses(a), http.MethodGet, staffTeachersAndAccountant...)
+	route("/v1/schools/{school_id}/classes", handleListClasses(a), http.MethodGet, withStaff(staffTeachersAndAccountant)...)
 	bulkRoute("/v1/schools/{school_id}/classes/divisions", handleCreateDivisions(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/grades", handleListGrades(a), http.MethodGet, signedIn...)
 	route("/v1/schools/{school_id}/classes/{class_id}", handleGetClass(a), http.MethodGet, anyRole...)
@@ -326,12 +331,14 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	permBulkRoute("/v1/schools/{school_id}/attendance/bulk", handleMarkAttendanceBulk(a), http.MethodPost, model.PermAttendanceMark, staffAndTeachers...)
 	permRoute("/v1/schools/{school_id}/attendance/{attendance_id}", handleDeleteAttendance(a), http.MethodDelete, model.PermAttendanceMark, staffAndTeachers...)
 	permRoute("/v1/schools/{school_id}/classes/{class_id}/attendance", handleGetClassAttendance(a), http.MethodGet, model.PermAttendanceRead, staffAndTeachers...)
+	permRoute("/v1/schools/{school_id}/classes/{class_id}/attendance-register", handleAttendanceRegister(a), http.MethodGet, model.PermAttendanceRead, staffAndTeachers...)
 	permRoute("/v1/schools/{school_id}/students/{student_id}/attendance", handleGetStudentAttendance(a), http.MethodGet, model.PermAttendanceRead, anyRole...)
 	permRoute("/v1/schools/{school_id}/students/{student_id}/attendance/summary", handleGetStudentAttendanceSummary(a), http.MethodGet, model.PermAttendanceRead, anyRole...)
 	route("/v1/schools/{school_id}/students/{student_id}/attendance/export.csv", handleExportAttendanceCSV(a), http.MethodGet, anyRole...)
 
 	// -------------------------------------------------------------- exams ---
 	route("/v1/schools/{school_id}/exams", handleCreateExam(a), http.MethodPost, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams", handleSchoolExams(a), http.MethodGet, staff...)
 	bulkRoute("/v1/schools/{school_id}/exams/standard", handleCreateStandardExam(a), http.MethodPost, staff...)
 	permRoute("/v1/schools/{school_id}/classes/{class_id}/exams", handleListClassExams(a), http.MethodGet, model.PermMarksRead, anyRole...)
 	permRoute("/v1/schools/{school_id}/exams/{exam_id}", handleGetExam(a), http.MethodGet, model.PermMarksRead, staffAndTeachers...)
@@ -364,6 +371,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// -------------------------------------------------------- operations ---
 	route("/v1/schools/{school_id}/timetable", handleUpsertTimetable(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/timetable", handleSchoolTimetable(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/timetable/{slot_id}", handleUpdateTimetableSlot(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/timetable/{slot_id}", handleDeleteTimetableSlot(a), http.MethodDelete, staff...)
 	permRoute("/v1/schools/{school_id}/classes/{class_id}/timetable", handleListTimetable(a), http.MethodGet, model.PermTimetableRead, anyRole...)
 	permRoute("/v1/schools/{school_id}/homework", handleCreateHomework(a), http.MethodPost, model.PermHomeworkManage, staffAndTeachers...)
 	permRoute("/v1/schools/{school_id}/classes/{class_id}/homework", handleListHomework(a), http.MethodGet, model.PermHomeworkManage, anyRole...)
@@ -484,6 +494,12 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/privacy-notice", handleCurrentPrivacyNotice(a), http.MethodGet, signedIn...)
 	route("/v1/schools/{school_id}/data-requests", handleSubmitDataRequest(a), http.MethodPost, signedIn...)
 	route("/v1/schools/{school_id}/data-requests", handleListDataRequests(a), http.MethodGet, staff...)
+	// Profile changes: a user asks, the office approves (services/people).
+	route("/v1/schools/{school_id}/me/profile-changes", handleRequestProfileChange(a), http.MethodPost, signedIn...)
+	route("/v1/schools/{school_id}/me/profile-changes", handleMyProfileChanges(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/profile-changes", handleListProfileChanges(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/profile-changes/{change_id}/approve", handleReviewProfileChange(a, true), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/profile-changes/{change_id}/reject", handleReviewProfileChange(a, false), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/me/data-requests", handleMyDataRequests(a), http.MethodGet, signedIn...)
 	route("/v1/schools/{school_id}/data-requests/{request_id}", handleGetDataRequest(a), http.MethodGet, signedIn...)
 	route("/v1/schools/{school_id}/data-requests/{request_id}/status", handleUpdateDataRequest(a), http.MethodPost, staff...)
@@ -522,6 +538,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// Trustees and management-committee members get a custom role with
 	// reports.read (all divisions): totals only, no child's record.
 	permRoute("/v1/schools/{school_id}/analytics/dashboard", handleSchoolDashboard(a), http.MethodGet, model.PermReportsRead, staff...)
+	permRoute("/v1/schools/{school_id}/analytics/trends", handleSchoolTrends(a), http.MethodGet, model.PermReportsRead, staff...)
 
 	// ------------------------------------------------------------ grading ---
 	route("/v1/schools/{school_id}/grading-bands", handleCreateGradingBand(a), http.MethodPost, staff...)

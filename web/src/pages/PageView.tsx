@@ -28,7 +28,7 @@ const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
   complaints: { C: Complaints, covers: ["POST ~/complaints", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
   mfa: { C: TwoFactor, covers: ["GET /v1/auth/mfa/status", "POST /v1/auth/mfa/setup", "POST /v1/auth/mfa/enable", "POST /v1/auth/mfa/disable", "POST /v1/auth/mfa/recovery-codes"] },
   profile: { C: Profile, covers: ["GET /v1/auth/me", "POST /v1/auth/password/change", "POST /v1/auth/logout"] },
-  myclasses: { C: MyClassesView, covers: ["GET ~/me/classes", "GET ~/classes/{class_id}", "GET ~/classes/{class_id}/subjects"] },
+  myclasses: { C: MyClassesView, covers: ["GET ~/me/classes", "GET ~/me/class", "GET ~/classes/{class_id}", "GET ~/classes/{class_id}/subjects"] },
   timetable: { C: ClassTimetable, covers: ["GET ~/classes/{class_id}/timetable", "POST ~/timetable"] },
 };
 

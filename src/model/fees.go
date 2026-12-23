@@ -117,6 +117,8 @@ type StudentConcession struct {
 	Reason           string    `json:"reason,omitempty" gorm:"column:reason"`
 	GrantedBy        *string   `json:"grantedBy,omitempty" gorm:"column:granted_by"`
 	CreatedAt        time.Time `json:"createdAt" gorm:"column:created_at"`
+	// ConcessionName is filled on lists (not stored).
+	ConcessionName string `json:"concessionName,omitempty" gorm:"-"`
 }
 
 func (StudentConcession) TableName() string { return "student_concessions" }

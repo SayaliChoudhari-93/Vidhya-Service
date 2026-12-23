@@ -175,6 +175,9 @@ type LeaveRequest struct {
 	ReviewedBy *string     `json:"reviewedBy,omitempty" gorm:"column:reviewed_by"`
 	CreatedAt  time.Time   `json:"createdAt" gorm:"column:created_at"`
 	UpdatedAt  time.Time   `json:"updatedAt" gorm:"column:updated_at"`
+	// Filled on lists (not stored): who asked and who reviewed.
+	UserName       string `json:"userName,omitempty" gorm:"-"`
+	ReviewedByName string `json:"reviewedByName,omitempty" gorm:"-"`
 }
 
 func (LeaveRequest) TableName() string { return "leave_requests" }

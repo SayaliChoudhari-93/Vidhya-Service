@@ -52,6 +52,7 @@ func AllModels() []interface{} {
 		&model.SecurityIncidentStudent{}, &model.AuditSeal{}, &model.FeeApproval{}, &model.ChildProtectionConcern{},
 		&model.Meeting{}, &model.MeetingInvite{}, &model.UserNotification{},
 		&model.Complaint{}, &model.ComplaintDigest{}, &model.FeeNotice{}, &model.FamilyConcern{}, &model.FamilyConcernMessage{},
+		&model.ProfileChangeRequest{},
 	}
 }
 

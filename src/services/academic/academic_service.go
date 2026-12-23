@@ -306,7 +306,7 @@ func (s *Service) AssignSubjectToClass(ctx context.Context, classID string, req 
 }
 
 // ListSubjectsForClass lists subject assignments for a class.
-func (s *Service) ListSubjectsForClass(ctx context.Context, classID string) ([]model.ClassSubject, error) {
+func (s *Service) ListSubjectsForClass(ctx context.Context, classID string) ([]repository.ClassSubjectNamed, error) {
 	rows, err := s.repo.ListSubjectsForClass(ctx, classID)
 	if err != nil {
 		return nil, fmt.Errorf("academic.ListSubjectsForClass: %w", err)

@@ -21,7 +21,7 @@ func handleLogin(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		util.WriteOK(w, resp)
+		writeSession(w, r, a, resp)
 	}
 }
 
@@ -38,23 +38,29 @@ func handleMFAVerify(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		util.WriteOK(w, resp)
+		writeSession(w, r, a, resp)
 	}
 }
 
 func handleRefresh(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req auth.RefreshRequest
-		if err := util.DecodeJSON(r, &req); err != nil {
-			util.WriteError(w, r, err)
-			return
+		// A cookie-transport client may send an empty body.
+		if r.ContentLength != 0 || !wantsRefreshCookie(r) {
+			if err := util.DecodeJSON(r, &req); err != nil {
+				util.WriteError(w, r, err)
+				return
+			}
 		}
-		resp, err := a.AuthService.Refresh(r.Context(), req.RefreshToken)
+		resp, err := a.AuthService.Refresh(r.Context(), refreshTokenFrom(r, req.RefreshToken))
 		if err != nil {
+			if wantsRefreshCookie(r) {
+				clearRefreshCookie(w, a)
+			}
 			util.WriteError(w, r, err)
 			return
 		}
-		util.WriteOK(w, resp)
+		writeSession(w, r, a, resp)
 	}
 }
 
@@ -117,6 +123,7 @@ func handleLogout(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		clearRefreshCookie(w, a)
 		util.WriteNoContent(w)
 	}
 }
@@ -155,7 +162,7 @@ func handleMFAEnable(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		util.WriteOK(w, resp)
+		writeSession(w, r, a, resp)
 	}
 }
 

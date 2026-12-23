@@ -212,12 +212,30 @@ func (r *AcademicRepository) ExistsAssignment(ctx context.Context, classID, subj
 }
 
 // ListSubjectsForClass lists the subject assignments for a class.
-func (r *AcademicRepository) ListSubjectsForClass(ctx context.Context, classID string) ([]model.ClassSubject, error) {
-	var rows []model.ClassSubject
-	if err := r.db.WithContext(ctx).Where("class_id = ?", classID).Find(&rows).Error; err != nil {
+func (r *AcademicRepository) ListSubjectsForClass(ctx context.Context, classID string) ([]ClassSubjectNamed, error) {
+	var rows []ClassSubjectNamed
+	err := r.db.WithContext(ctx).Table("class_subjects cs").
+		Select("cs.*, COALESCE(s.name, '') AS subject_name, COALESCE(s.code, '') AS subject_code, "+
+			"COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') AS teacher_name").
+		Joins("LEFT JOIN subjects s ON s.id = cs.subject_id").
+		Joins("LEFT JOIN users u ON u.id = cs.teacher_id").
+		Where("cs.class_id = ?", classID).Order("s.name").Scan(&rows).Error
+	if err != nil {
 		return nil, fmt.Errorf("AcademicRepository.ListSubjectsForClass: %w", err)
 	}
+	if rows == nil {
+		rows = []ClassSubjectNamed{}
+	}
 	return rows, nil
+}
+
+// ClassSubjectNamed is a subject of a division with the subject's and the
+// teacher's names, so a list needs no second lookup.
+type ClassSubjectNamed struct {
+	model.ClassSubject
+	SubjectName string `json:"subjectName"`
+	SubjectCode string `json:"subjectCode,omitempty"`
+	TeacherName string `json:"teacherName,omitempty"`
 }
 
 // RemoveSubjectFromClass unlinks a subject from a class.

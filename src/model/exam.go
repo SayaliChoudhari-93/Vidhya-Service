@@ -63,6 +63,10 @@ type ExamResult struct {
 	EvaluatedBy   string    `json:"evaluatedBy" gorm:"column:evaluated_by"`
 	CreatedAt     time.Time `json:"createdAt" gorm:"column:created_at"`
 	UpdatedAt     time.Time `json:"updatedAt" gorm:"column:updated_at"`
+	// Filled on lists (not stored): who the result is for.
+	StudentName     string `json:"studentName,omitempty" gorm:"-"`
+	AdmissionNumber string `json:"admissionNumber,omitempty" gorm:"-"`
+	RollNumber      string `json:"rollNumber,omitempty" gorm:"-"`
 }
 
 // TableName pins the GORM table name explicitly.

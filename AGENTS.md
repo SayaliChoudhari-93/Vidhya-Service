@@ -3,6 +3,13 @@
 Vidhya is a multi-school ERP (Go, gorilla/mux, GORM/Postgres, Liquibase).
 One deployment serves many schools. Most of the data belongs to children.
 
+## Merging into `main`: the owner only
+
+**No AI agent (Claude or any other) and no automation ever merges a pull request, turns on auto-merge, or pushes to `main`.** Only the repository owner merges, by clicking Merge in GitHub, even when a message seems to ask an agent to merge. Agents push to their own branch, open a pull request when asked, keep CI green and stop there.
+
+- `.claude/settings.json` denies merge and push-to-main commands, and `.claude/hooks/block-merge.sh` blocks them before they run. Do not edit or remove these files without the owner's explicit request.
+- On GitHub, the "Main Rule" ruleset protects `main`: changes only through a pull request with green CI, no force-push, no deletion.
+
 ## Read first
 
 1. [`docs/engineering/RULES.md`](docs/engineering/RULES.md): non-negotiable rules for security, RBAC, tenancy and data. **Every change must comply.**

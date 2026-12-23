@@ -30,6 +30,7 @@ export const SECTIONS: Section[] = [
       { id: "today", label: "Today", view: "dashboard", ops: [
         "GET ~/analytics/dashboard", "GET ~/alerts", "GET ~/me/children", "GET ~/me/classes",
         "GET ~/me/timetable", "GET ~/me/activities", "GET ~/me/meetings", "GET ~/announcements"] },
+      { id: "trends", label: "Trends", ops: ["GET ~/analytics/trends"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
     ] },
     { id: "platform", label: "Platform", tabs: [
       { id: "schools", label: "Schools", ops: ["GET /v1/schools", "POST /v1/schools", "GET ~", "PUT ~", "DELETE ~", "POST ~/activate"], roles: ["ADMIN"] },
@@ -39,15 +40,16 @@ export const SECTIONS: Section[] = [
   ] },
   { id: "academics", label: "Academics", pages: [
     { id: "classes", label: "Classes and divisions", tabs: [
-      { id: "divisions", label: "Divisions", ops: ["GET ~/grades", "GET ~/classes", "POST ~/classes", "POST ~/classes/divisions", "GET ~/classes/{class_id}", "PUT ~/classes/{class_id}", "DELETE ~/classes/{class_id}"], roles: ["ADMIN", "PRINCIPAL", "ACCOUNTANT"] },
+      { id: "divisions", label: "Divisions", ops: ["GET ~/grades", "GET ~/classes", "POST ~/classes", "POST ~/classes/divisions", "GET ~/classes/{class_id}", "PUT ~/classes/{class_id}", "DELETE ~/classes/{class_id}"], roles: ["ADMIN", "PRINCIPAL", "ACCOUNTANT", "STAFF"] },
       { id: "class-subjects", label: "Subjects and teachers", ops: ["GET ~/classes/{class_id}/subjects", "POST ~/classes/{class_id}/subjects", "DELETE ~/classes/{class_id}/subjects/{class_subject_id}"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
       { id: "subjects", label: "Subjects", ops: ["GET ~/subjects", "POST ~/subjects", "PUT ~/subjects/{subject_id}", "DELETE ~/subjects/{subject_id}"], roles: ["ADMIN", "PRINCIPAL"] },
     ] },
-    { id: "my-classes", label: "My classes", roles: ["TEACHER", "STUDENT", "PARENT"], tabs: [
-      { id: "classes", label: "My classes", view: "myclasses", ops: ["GET ~/me/classes", "GET ~/classes/{class_id}", "GET ~/classes/{class_id}/subjects", "GET ~/subjects", "GET ~/classes"] },
+    { id: "my-classes", label: "My classes", roles: ["ADMIN", "TEACHER", "STUDENT", "PARENT"], tabs: [
+      { id: "classes", label: "My classes", view: "myclasses", ops: ["GET ~/me/classes", "GET ~/me/class", "GET ~/classes/{class_id}", "GET ~/classes/{class_id}/subjects", "GET ~/subjects", "GET ~/classes"] },
     ] },
     { id: "timetable", label: "Timetable", module: "TIMETABLE", tabs: [
-      { id: "class", label: "Class timetable", view: "timetable", ops: ["GET ~/classes/{class_id}/timetable", "POST ~/timetable"] },
+      { id: "class", label: "Class timetable", view: "timetable", ops: ["GET ~/classes/{class_id}/timetable", "POST ~/timetable", "PUT ~/timetable/{slot_id}", "DELETE ~/timetable/{slot_id}"] },
+      { id: "school", label: "Whole school", ops: ["GET ~/timetable"], roles: ["ADMIN", "PRINCIPAL"] },
       { id: "mine", label: "My timetable", ops: ["GET ~/me/timetable"] },
     ] },
     { id: "homework", label: "Homework", module: "HOMEWORK", tabs: [
@@ -63,11 +65,13 @@ export const SECTIONS: Section[] = [
     { id: "attendance", label: "Attendance", module: "ATTENDANCE", tabs: [
       { id: "register", label: "Mark a class", view: "register", ops: ["POST ~/attendance/bulk", "GET ~/classes/{class_id}/attendance"] },
       { id: "student", label: "One student", ops: ["GET ~/students/{student_id}/attendance/summary", "GET ~/students/{student_id}/attendance", "GET ~/students/{student_id}/attendance/export.csv", "POST ~/attendance", "DELETE ~/attendance/{attendance_id}"] },
+      { id: "monthly", label: "Monthly register", ops: ["GET ~/classes/{class_id}/attendance-register"] },
       { id: "staff", label: "Staff attendance", ops: ["GET ~/teacher-attendance", "POST ~/teacher-attendance"] },
     ] },
   ] },
   { id: "exams", label: "Exams", pages: [
     { id: "exams", label: "Exams", module: "EXAMS", tabs: [
+      { id: "calendar", label: "Exam calendar", ops: ["GET ~/exams"], roles: ["ADMIN", "PRINCIPAL"] },
       { id: "exams", label: "Exams", ops: ["GET ~/classes/{class_id}/exams", "POST ~/exams", "POST ~/exams/standard", "GET ~/exams/{exam_id}", "PUT ~/exams/{exam_id}", "DELETE ~/exams/{exam_id}"] },
       { id: "marks", label: "Enter marks", view: "marks", ops: ["GET ~/exams/{exam_id}/results", "POST ~/exams/{exam_id}/results/bulk", "POST ~/exams/{exam_id}/results", "PUT ~/exams/{exam_id}/results/{result_id}", "DELETE ~/exams/{exam_id}/results/{result_id}"] },
       { id: "publish", label: "Publish results", ops: ["POST ~/exams/{exam_id}/publish", "POST ~/exams/{exam_id}/unpublish"] },
@@ -100,6 +104,7 @@ export const SECTIONS: Section[] = [
       { id: "other-staff", label: "Principals and accountants", ops: ["POST ~/principals", "POST ~/accountants"] },
     ] },
     { id: "parents", label: "Parents", tabs: [
+      { id: "directory", label: "Directory", ops: ["GET ~/parents", "GET ~/parents/{parent_id}", "PUT ~/parents/{parent_id}"], roles: ["ADMIN", "PRINCIPAL"] },
       { id: "parents", label: "Parents and links", ops: ["POST ~/parents", "GET ~/parents/{parent_id}/children", "POST ~/parents/{parent_id}/children/{student_id}", "DELETE ~/parents/{parent_id}/children/{student_id}"], roles: ["ADMIN", "PRINCIPAL", "TEACHER"] },
     ] },
     { id: "admissions", label: "Admissions and leavers", tabs: [
@@ -170,7 +175,8 @@ export const SECTIONS: Section[] = [
   ] },
   { id: "administration", label: "Administration", pages: [
     { id: "users", label: "Users and accounts", tabs: [
-      { id: "users", label: "Accounts", ops: ["GET ~/users", "POST ~/users/{user_id}/activate", "POST ~/users/{user_id}/deactivate", "POST ~/users/{user_id}/invite", "POST ~/users/{user_id}/unlock", "POST ~/users/{user_id}/mfa/reset"] },
+      { id: "users", label: "Accounts", ops: ["GET ~/users", "PUT ~/users/{user_id}", "POST ~/users/{user_id}/activate", "POST ~/users/{user_id}/deactivate", "POST ~/users/{user_id}/invite", "POST ~/users/{user_id}/unlock", "POST ~/users/{user_id}/mfa/reset"] },
+      { id: "profile-changes", label: "Profile changes", ops: ["GET ~/profile-changes", "POST ~/profile-changes/{change_id}/approve", "POST ~/profile-changes/{change_id}/reject"] },
       { id: "emails", label: "Email log", ops: ["GET ~/notifications"] },
     ] },
     { id: "custom-roles", label: "Custom roles and staff", tabs: [
@@ -189,6 +195,7 @@ export const ACCOUNT: Page = { id: "account", label: "My account", tabs: [
   { id: "profile", label: "Profile and password", view: "profile", ops: ["GET /v1/auth/me", "POST /v1/auth/password/change", "POST /v1/auth/logout"] },
   { id: "two-factor", label: "Two-factor sign-in", view: "mfa", ops: ["GET /v1/auth/mfa/status", "POST /v1/auth/mfa/setup", "POST /v1/auth/mfa/enable", "POST /v1/auth/mfa/disable", "POST /v1/auth/mfa/recovery-codes"] },
   { id: "permissions", label: "My permissions", ops: ["GET ~/me/permissions"] },
+  { id: "changes", label: "Change my details", ops: ["GET ~/me/profile-changes", "POST ~/me/profile-changes"] },
   { id: "leave", label: "My leave requests", ops: ["GET ~/me/leave-requests"] },
   { id: "data", label: "My data requests", ops: ["GET ~/me/data-requests", "POST ~/data-requests"] },
   { id: "privacy", label: "Privacy notice", ops: ["GET ~/privacy-notice"] },

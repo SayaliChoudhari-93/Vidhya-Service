@@ -45,14 +45,14 @@ func settle(sf *model.StudentFee) {
 	sf.Outstanding = rupees(o)
 }
 
-// counterModes are the modes a person can record at the fee counter.
-var counterModes = []string{"CASH", "UPI", "CARD", "CHEQUE", "NETBANKING", "DD"}
+// CounterModes are the modes a person can record at the fee counter.
+var CounterModes = []string{"CASH", "UPI", "CARD", "CHEQUE", "NETBANKING", "DD"}
 
 // DefaultPolicy is used until a school saves its own policy for a year.
 func DefaultPolicy(schoolID, yearID string) *model.FeePolicy {
 	return &model.FeePolicy{
 		SchoolID: schoolID, AcademicYearID: yearID, DueDay: 10, LateFeeType: "NONE",
-		PartialPaymentAllowed: true, PaymentModes: append(model.StringList(nil), counterModes...),
+		PartialPaymentAllowed: true, PaymentModes: append(model.StringList(nil), CounterModes...),
 		ReceiptPrefix: "RCPT-",
 	}
 }

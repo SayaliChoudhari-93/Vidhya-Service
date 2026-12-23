@@ -49,11 +49,13 @@ import (
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
 	"vidhya-service/src/services/parent"
+	"vidhya-service/src/services/people"
 	"vidhya-service/src/services/principal"
 	"vidhya-service/src/services/privacy"
 	"vidhya-service/src/services/records"
 	"vidhya-service/src/services/retention"
 	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/schoolview"
 	"vidhya-service/src/services/sensitive"
 	"vidhya-service/src/services/settings"
 	staffsvc "vidhya-service/src/services/staff"
@@ -304,6 +306,9 @@ var apiDocs = map[string]apiOp{
 	"POST /v1/schools/{school_id}/attendance/bulk": {Tag: "Attendance", Summary: "Mark a whole class", Req: attendance.BulkMarkRequest{}, Resp: []model.Attendance{}, Status: 201,
 		Desc: "Send an `Idempotency-Key` header. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day."},
 	"DELETE /v1/schools/{school_id}/attendance/{attendance_id}": {Tag: "Attendance", Summary: "Delete an attendance record", Status: 204},
+	"GET /v1/schools/{school_id}/classes/{class_id}/attendance-register": {Tag: "Attendance", Summary: "A division's monthly attendance register", Resp: schoolview.Register{},
+		Query: []string{"month!:The month, YYYY-MM"},
+		Desc:  "One row per student now in the division with the daily status for each day marked, and totals. A teacher sees only divisions they teach."},
 	"GET /v1/schools/{school_id}/classes/{class_id}/attendance": {Tag: "Attendance", Summary: "A class's attendance on a date", Resp: []model.Attendance{},
 		Query: []string{"date:YYYY-MM-DD (required)"}},
 	"GET /v1/schools/{school_id}/students/{student_id}/attendance": {Tag: "Attendance", Summary: "A student's attendance", Resp: []model.Attendance{},
@@ -316,6 +321,8 @@ var apiDocs = map[string]apiOp{
 		Query: []string{"from:YYYY-MM-DD", "to:YYYY-MM-DD"}},
 
 	// -------------------------------------------------------------- exams
+	"GET /v1/schools/{school_id}/exams": {Tag: "Exams and marks", Summary: "The school's exam calendar", Resp: []schoolview.ExamView{}, Paged: true,
+		Query: []string{"from:First date, YYYY-MM-DD", "to:Last date, YYYY-MM-DD", "classId:Only this division"}},
 	"POST /v1/schools/{school_id}/exams": {Tag: "Exams and marks", Summary: "Schedule an exam", Req: exam.CreateExamRequest{}, Resp: model.Exam{}, Status: 201,
 		Desc: "Teachers only for classes they teach. 409 if the same class, subject, type and date already has an exam."},
 	"POST /v1/schools/{school_id}/exams/standard": {Tag: "Exams and marks", Summary: "Schedule an exam for a whole standard", Req: exam.StandardExamRequest{}, Resp: exam.StandardExamResult{}, Status: 201,
@@ -371,7 +378,13 @@ var apiDocs = map[string]apiOp{
 		Desc: "Cancelling a holiday in the next 30 days tells every parent that school is open that day."},
 
 	// --------------------------------------------------------- operations
-	"POST /v1/schools/{school_id}/timetable":                   {Tag: "Timetable and homework", Summary: "Create or replace a timetable period", Req: operations.TimetableSlotRequest{}, Resp: model.TimetableSlot{}, Status: 201},
+	"POST /v1/schools/{school_id}/timetable": {Tag: "Timetable and homework", Summary: "Create or replace a timetable period", Req: operations.TimetableSlotRequest{}, Resp: model.TimetableSlot{}, Status: 201},
+	"GET /v1/schools/{school_id}/timetable": {Tag: "Timetable and homework", Summary: "The whole school's timetable", Resp: []schoolview.SlotView{},
+		Query: []string{"dayOfWeek:0 (Sunday) to 6 (Saturday); all days when empty", "teacherId:Only this teacher's periods"},
+		Desc:  "Every division's periods with class, subject and teacher names, by day and period."},
+	"PUT /v1/schools/{school_id}/timetable/{slot_id}": {Tag: "Timetable and homework", Summary: "Change a timetable period", Req: schoolview.SlotUpdate{}, Resp: model.TimetableSlot{},
+		Desc: "Omitted fields keep their value; teacherId \"\" clears the teacher. Moving onto a period the division already uses gives 409."},
+	"DELETE /v1/schools/{school_id}/timetable/{slot_id}":       {Tag: "Timetable and homework", Summary: "Remove a timetable period", Status: 204},
 	"GET /v1/schools/{school_id}/classes/{class_id}/timetable": {Tag: "Timetable and homework", Summary: "A class's weekly timetable", Resp: []model.TimetableSlot{}},
 	"POST /v1/schools/{school_id}/homework": {Tag: "Timetable and homework", Summary: "Set homework", Req: operations.HomeworkRequest{}, Resp: model.Homework{}, Status: 201,
 		Desc: "Teachers only for classes they teach."},
@@ -463,8 +476,26 @@ var apiDocs = map[string]apiOp{
 		Desc: "Each linked child with class, attendance over the last 30 days and fees due."},
 	"GET /v1/schools/{school_id}/me/leave-requests": {Tag: "Me", Summary: "My leave requests", Resp: []model.LeaveRequest{}, Paged: true,
 		Desc: "The signed-in user's leave requests and, for a parent, their children's; newest first."},
+	"GET /v1/schools/{school_id}/parents": {Tag: "People", Summary: "Find parents", Resp: []people.PersonView{}, Paged: true,
+		Query: []string{"q:Part of a name or email, or at least 4 digits of a phone number"},
+		Desc:  "The school's parents with their linked children, by name."},
+	"GET /v1/schools/{school_id}/parents/{parent_id}": {Tag: "People", Summary: "A parent and their children", Resp: people.PersonView{}},
+	"PUT /v1/schools/{school_id}/parents/{parent_id}": {Tag: "People", Summary: "Correct a parent's name or phone", Req: people.ContactUpdate{}, Resp: people.PersonView{},
+		Desc: "Email is the sign-in name and is not changed here."},
+	"PUT /v1/schools/{school_id}/users/{user_id}": {Tag: "Users", Summary: "Correct a person's name or phone", Req: people.ContactUpdate{}, Resp: people.PersonView{},
+		Desc: "For parents, accountants and STAFF members; a principal only by the platform administrator. Teachers and students have their own edit endpoints. Not for your own account."},
+	"POST /v1/schools/{school_id}/me/profile-changes": {Tag: "Profile changes", Summary: "Ask the office to change my phone or a student's address", Req: people.ChangeRequest{}, Resp: model.ProfileChangeRequest{}, Status: 201,
+		Desc: "PHONE changes the caller's own number. ADDRESS changes a student's home address: a student's own, or a parent's child's (studentUserId). Nothing changes until the office approves. One pending request per field and person (409)."},
+	"GET /v1/schools/{school_id}/me/profile-changes": {Tag: "Profile changes", Summary: "Changes I asked for", Resp: []model.ProfileChangeRequest{}},
+	"GET /v1/schools/{school_id}/profile-changes": {Tag: "Profile changes", Summary: "Change requests waiting for the office", Resp: []model.ProfileChangeRequest{}, Paged: true,
+		Query: []string{"status:PENDING, APPROVED or REJECTED (all when empty)"}},
+	"POST /v1/schools/{school_id}/profile-changes/{change_id}/approve": {Tag: "Profile changes", Summary: "Approve and apply a change", Req: people.ReviewRequest{}, Resp: model.ProfileChangeRequest{},
+		Desc: "Applies the new value. A change already reviewed gives 409."},
+	"POST /v1/schools/{school_id}/profile-changes/{change_id}/reject": {Tag: "Profile changes", Summary: "Reject a change", Req: people.ReviewRequest{}, Resp: model.ProfileChangeRequest{}},
+	"GET /v1/schools/{school_id}/me/class": {Tag: "Students", Summary: "My own division (students)", Resp: myClassView{},
+		Desc: "The signed-in student's division, its class teacher and its subjects with their teachers. 404 when the student is in no division."},
 	"GET /v1/schools/{school_id}/students/search": {Tag: "Students", Summary: "Find a student", Resp: []repository.StudentInfo{},
-		Query: []string{"q:Part of a name or admission number, or a roll number (2-100 characters)"},
+		Query: []string{"q!:Part of a name or admission number, or a roll number (2-100 characters)"},
 		Desc:  "At most 20 active students. A teacher finds only students of the classes they teach."},
 
 	// --------------------------------------------------------- compliance
@@ -525,7 +556,7 @@ var apiDocs = map[string]apiOp{
 	"GET /v1/schools/{school_id}/me/notifications": {Tag: "Notifications", Summary: "My notifications", Resp: meeting.Inbox{},
 		Query: []string{"unread:true for unread only"},
 		Desc:  "The newest 100 notifications of the signed-in person and the unread count. `linkType`/`linkId` say what to open (e.g. MEETING)."},
-	"GET /v1/schools/{school_id}/me/notifications/unread-count": {Tag: "Notifications", Summary: "Unread count (badge)", Resp: map[string]int64{}},
+	"GET /v1/schools/{school_id}/me/notifications/unread-count": {Tag: "Notifications", Summary: "Unread count (badge)", Resp: unreadCountDoc{}},
 	"POST /v1/schools/{school_id}/me/notifications/read-all":    {Tag: "Notifications", Summary: "Mark all my notifications read", Resp: map[string]int64{}},
 	"POST /v1/schools/{school_id}/me/notifications/{notification_id}/read": {Tag: "Notifications", Summary: "Mark one notification read", Resp: map[string]bool{},
 		Desc: "Another person's notification gives 404."},
@@ -575,8 +606,10 @@ var apiDocs = map[string]apiOp{
 		Desc: "After the School Level Fee Regulation Committee (or the Directorate) approves the fees. From then on fee items, plans and the policy of the year cannot change (409); billing from the approved plans goes on."},
 	"POST /v1/schools/{school_id}/fees/approvals/{year_id}/unlock": {Tag: "Fees", Summary: "Unlock an approved year (platform admin)", Req: fees.UnlockRequest{}, Resp: model.FeeApproval{},
 		Desc: "Only for a revision the committee approved; the reason is kept and audited."},
-	"GET /v1/schools/{school_id}/retention-policy":    {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
-	"PUT /v1/schools/{school_id}/retention-policy":    {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
+	"GET /v1/schools/{school_id}/retention-policy": {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
+	"PUT /v1/schools/{school_id}/retention-policy": {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
+	"GET /v1/schools/{school_id}/analytics/trends": {Tag: "Reports", Summary: "Attendance and fee collection by month", Resp: []schoolview.MonthTrend{},
+		Query: []string{"months:How many months up to this one, 1 to 12 (default 6)"}},
 	"GET /v1/schools/{school_id}/analytics/dashboard": {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
 	"GET /v1/schools/{school_id}/audit-logs": {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true,
 		Desc: "ADMIN and PRINCIPAL only. Every change by any role, refused attempts, sign-ins, and reads of sensitive student data " +
@@ -648,6 +681,7 @@ var requiredFields = map[reflect.Type][]string{
 	reflect.TypeOf(fees.RecordPaymentRequest{}):           {"amount"},
 	reflect.TypeOf(compliance.ConsentRequest{}):           {"studentUserId", "consentType"},
 	reflect.TypeOf(grading.CreateBandRequest{}):           {"grade"},
+	reflect.TypeOf(people.ChangeRequest{}):                {"field", "newValue"},
 }
 
 var enumValues = map[reflect.Type][]string{
@@ -656,6 +690,38 @@ var enumValues = map[reflect.Type][]string{
 	reflect.TypeOf(model.AttendanceStatus("")):        {"PRESENT", "ABSENT", "LATE", "HALF_DAY"},
 	reflect.TypeOf(model.LeaveStatus("")):             {"PENDING", "APPROVED", "REJECTED"},
 	reflect.TypeOf(model.TeacherAttendanceStatus("")): {"PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"},
+}
+
+// fieldEnums lists the allowed values of plain-string request fields, by
+// request type and JSON field. The values come from the same Go lists the
+// services validate against, so the spec cannot drift from the server.
+// unreadCountDoc documents GET .../me/notifications/unread-count.
+type unreadCountDoc struct {
+	Unread int64 `json:"unread"`
+}
+
+var fieldEnums = map[reflect.Type]map[string][]string{
+	reflect.TypeOf(people.ChangeRequest{}):            {"field": model.ProfileChangeFields},
+	reflect.TypeOf(complaint.FileRequest{}):           {"category": model.ComplaintCategories},
+	reflect.TypeOf(complaint.UpdateRequest{}):         {"status": {model.ComplaintOpen, model.ComplaintInProgress, model.ComplaintResolved}},
+	reflect.TypeOf(familyconcern.RaiseRequest{}):      {"topic": model.FamilyConcernTopics},
+	reflect.TypeOf(fees.CollectRequest{}):             {"mode": fees.CounterModes},
+	reflect.TypeOf(fees.CreatePlanRequest{}):          {"frequency": model.FeeFrequencies},
+	reflect.TypeOf(attendance.BulkEntry{}):            {"status": enumValues[reflect.TypeOf(model.AttendanceStatus(""))]},
+	reflect.TypeOf(attendance.MarkRequest{}):          {"status": enumValues[reflect.TypeOf(model.AttendanceStatus(""))]},
+	reflect.TypeOf(privacy.SubmitRequest{}):           {"requestType": model.DataRequestTypes},
+	reflect.TypeOf(privacy.UpdateRequestStatus{}):     {"status": {model.DataRequestOpen, model.DataRequestInProgress, model.DataRequestResolved, model.DataRequestRejected}},
+	reflect.TypeOf(privacy.IncidentRequest{}):         {"severity": {model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical}},
+	reflect.TypeOf(privacy.UpdateIncidentRequest{}):   {"severity": {model.SeverityLow, model.SeverityMedium, model.SeverityHigh, model.SeverityCritical}, "status": {model.IncidentOpen, model.IncidentContained, model.IncidentClosed}},
+	reflect.TypeOf(meeting.CreateRequest{}):           {"mode": {model.MeetingInPerson, model.MeetingOnline, model.MeetingPhone}},
+	reflect.TypeOf(meeting.UpdateRequest{}):           {"mode": {model.MeetingInPerson, model.MeetingOnline, model.MeetingPhone}},
+	reflect.TypeOf(meeting.RespondRequest{}):          {"response": {model.InviteAccepted, model.InviteDeclined}},
+	reflect.TypeOf(activity.ActivityRequest{}):        {"category": model.ActivityCategories},
+	reflect.TypeOf(activity.UpdateActivityRequest{}):  {"category": model.ActivityCategories},
+	reflect.TypeOf(compliance.ConsentRequest{}):       {"consentType": compliance.ConsentTypes},
+	reflect.TypeOf(compliance.ParentConsentRequest{}): {"consentType": compliance.ConsentTypes},
+	reflect.TypeOf(operations.ReviewLeaveRequest{}):   {"status": {"APPROVED", "REJECTED"}},
+	reflect.TypeOf(sensitive.Update{}):                {"category": model.SocialCategories},
 }
 
 // ------------------------------------------------------------ generator ---
@@ -741,6 +807,14 @@ func (g *schemaGen) fields(t reflect.Type, props map[string]interface{}) {
 		if name == "" {
 			name = f.Name
 		}
+		if vals, ok := fieldEnums[t][name]; ok {
+			s := map[string]interface{}{"type": "string", "enum": vals}
+			if f.Type.Kind() == reflect.Slice {
+				s = map[string]interface{}{"type": "array", "items": s}
+			}
+			props[name] = s
+			continue
+		}
 		props[name] = g.schema(f.Type)
 	}
 }
@@ -797,7 +871,11 @@ func generateOpenAPI(t *testing.T) []byte {
 		}
 		for _, q := range op.Query {
 			kv := strings.SplitN(q, ":", 2)
-			params = append(params, map[string]interface{}{"name": kv[0], "in": "query", "description": kv[1], "schema": map[string]interface{}{"type": "string"}})
+			p := map[string]interface{}{"name": strings.TrimSuffix(kv[0], "!"), "in": "query", "description": kv[1], "schema": map[string]interface{}{"type": "string"}}
+			if strings.HasSuffix(kv[0], "!") { // "name!:..." marks a required parameter
+				p["required"] = true
+			}
+			params = append(params, p)
 		}
 		if len(params) > 0 {
 			o["parameters"] = params

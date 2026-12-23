@@ -280,6 +280,48 @@
    "response": "ModelAttendance[]"
   },
   {
+   "key": "GET /v1/schools/{school_id}/classes/{class_id}/attendance-register",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/classes/{class_id}/attendance-register",
+   "tag": "Attendance",
+   "summary": "A division's monthly attendance register",
+   "description": "One row per student now in the division with the daily status for each day marked, and totals. A teacher sees only divisions they teach.\n\nSTAFF callers need the `attendance.read` custom-role permission, and reach only the divisions it is assigned for.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL",
+    "STAFF",
+    "TEACHER"
+   ],
+   "staffPermission": "attendance.read",
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "class_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "month",
+     "in": "query",
+     "required": true,
+     "description": "The month, YYYY-MM",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "SchoolviewRegister"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/students/{student_id}/attendance",
    "method": "GET",
    "path": "/v1/schools/{school_id}/students/{student_id}/attendance",
@@ -1107,6 +1149,7 @@
     "ACCOUNTANT",
     "ADMIN",
     "PRINCIPAL",
+    "STAFF",
     "TEACHER"
    ],
    "staffPermission": null,
@@ -3427,6 +3470,67 @@
    "bodyRequired": false,
    "status": 200,
    "response": "ModelExam[]"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/exams",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/exams",
+   "tag": "Exams and marks",
+   "summary": "The school's exam calendar",
+   "description": "",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 25, max 200)",
+     "type": "integer"
+    },
+    {
+     "name": "offset",
+     "in": "query",
+     "required": false,
+     "description": "Rows to skip",
+     "type": "integer"
+    },
+    {
+     "name": "from",
+     "in": "query",
+     "required": false,
+     "description": "First date, YYYY-MM-DD",
+     "type": "string"
+    },
+    {
+     "name": "to",
+     "in": "query",
+     "required": false,
+     "description": "Last date, YYYY-MM-DD",
+     "type": "string"
+    },
+    {
+     "name": "classId",
+     "in": "query",
+     "required": false,
+     "description": "Only this division",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "SchoolviewExamView[]"
   },
   {
    "key": "POST /v1/schools/{school_id}/exams",
@@ -5870,7 +5974,7 @@
    ],
    "bodyRequired": false,
    "status": 200,
-   "response": "object"
+   "response": "UnreadCountDoc"
   },
   {
    "key": "POST /v1/onboarding/schools",
@@ -6361,6 +6465,53 @@
    "response": "RetentionLeaver[]"
   },
   {
+   "key": "GET /v1/schools/{school_id}/parents",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/parents",
+   "tag": "People",
+   "summary": "Find parents",
+   "description": "The school's parents with their linked children, by name.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 25, max 200)",
+     "type": "integer"
+    },
+    {
+     "name": "offset",
+     "in": "query",
+     "required": false,
+     "description": "Rows to skip",
+     "type": "integer"
+    },
+    {
+     "name": "q",
+     "in": "query",
+     "required": false,
+     "description": "Part of a name or email, or at least 4 digits of a phone number",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "PeoplePersonView[]"
+  },
+  {
    "key": "POST /v1/schools/{school_id}/parents",
    "method": "POST",
    "path": "/v1/schools/{school_id}/parents",
@@ -6386,6 +6537,73 @@
    "bodyRequired": true,
    "status": 201,
    "response": "ModelUser"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/parents/{parent_id}",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/parents/{parent_id}",
+   "tag": "People",
+   "summary": "A parent and their children",
+   "description": "",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "parent_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "PeoplePersonView"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/parents/{parent_id}",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/parents/{parent_id}",
+   "tag": "People",
+   "summary": "Correct a parent's name or phone",
+   "description": "Email is the sign-in name and is not changed here.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "parent_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "PeopleContactUpdate",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "PeoplePersonView"
   },
   {
    "key": "GET /v1/schools/{school_id}/parents/{parent_id}/children",
@@ -7469,6 +7687,184 @@
    "status": 200
   },
   {
+   "key": "GET /v1/schools/{school_id}/me/profile-changes",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/me/profile-changes",
+   "tag": "Profile changes",
+   "summary": "Changes I asked for",
+   "description": "",
+   "roles": [
+    "ACCOUNTANT",
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "ModelProfileChangeRequest[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/me/profile-changes",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/me/profile-changes",
+   "tag": "Profile changes",
+   "summary": "Ask the office to change my phone or a student's address",
+   "description": "PHONE changes the caller's own number. ADDRESS changes a student's home address: a student's own, or a parent's child's (studentUserId). Nothing changes until the office approves. One pending request per field and person (409).",
+   "roles": [
+    "ACCOUNTANT",
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "PeopleChangeRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "ModelProfileChangeRequest"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/profile-changes",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/profile-changes",
+   "tag": "Profile changes",
+   "summary": "Change requests waiting for the office",
+   "description": "",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 25, max 200)",
+     "type": "integer"
+    },
+    {
+     "name": "offset",
+     "in": "query",
+     "required": false,
+     "description": "Rows to skip",
+     "type": "integer"
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "required": false,
+     "description": "PENDING, APPROVED or REJECTED (all when empty)",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "ModelProfileChangeRequest[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/profile-changes/{change_id}/approve",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/profile-changes/{change_id}/approve",
+   "tag": "Profile changes",
+   "summary": "Approve and apply a change",
+   "description": "Applies the new value. A change already reviewed gives 409.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "change_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "PeopleReviewRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "ModelProfileChangeRequest"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/profile-changes/{change_id}/reject",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/profile-changes/{change_id}/reject",
+   "tag": "Profile changes",
+   "summary": "Reject a change",
+   "description": "",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "change_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "PeopleReviewRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "ModelProfileChangeRequest"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/alerts",
    "method": "GET",
    "path": "/v1/schools/{school_id}/alerts",
@@ -7527,6 +7923,40 @@
    "bodyRequired": false,
    "status": 200,
    "response": "AnalyticsDashboardStats"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/analytics/trends",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/analytics/trends",
+   "tag": "Reports",
+   "summary": "Attendance and fee collection by month",
+   "description": "STAFF callers need the `reports.read` custom-role permission, and reach only the divisions it is assigned for.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL",
+    "STAFF"
+   ],
+   "staffPermission": "reports.read",
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "months",
+     "in": "query",
+     "required": false,
+     "description": "How many months up to this one, 1 to 12 (default 6)",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "SchoolviewMonthTrend[]"
   },
   {
    "key": "GET /v1/schools/{school_id}/audit-logs",
@@ -7849,6 +8279,32 @@
    "response": "ModelSchoolSettings"
   },
   {
+   "key": "GET /v1/schools/{school_id}/me/class",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/me/class",
+   "tag": "Students",
+   "summary": "My own division (students)",
+   "description": "The signed-in student's division, its class teacher and its subjects with their teachers. 404 when the student is in no division.",
+   "roles": [
+    "ADMIN",
+    "STUDENT"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "MyClassView"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/students/search",
    "method": "GET",
    "path": "/v1/schools/{school_id}/students/search",
@@ -7875,7 +8331,7 @@
     {
      "name": "q",
      "in": "query",
-     "required": false,
+     "required": true,
      "description": "Part of a name or admission number, or a roll number (2-100 characters)",
      "type": "string"
     }
@@ -8166,6 +8622,46 @@
    "response": "ModelHomework"
   },
   {
+   "key": "GET /v1/schools/{school_id}/timetable",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/timetable",
+   "tag": "Timetable and homework",
+   "summary": "The whole school's timetable",
+   "description": "Every division's periods with class, subject and teacher names, by day and period.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "dayOfWeek",
+     "in": "query",
+     "required": false,
+     "description": "0 (Sunday) to 6 (Saturday); all days when empty",
+     "type": "string"
+    },
+    {
+     "name": "teacherId",
+     "in": "query",
+     "required": false,
+     "description": "Only this teacher's periods",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "SchoolviewSlotView[]"
+  },
+  {
    "key": "POST /v1/schools/{school_id}/timetable",
    "method": "POST",
    "path": "/v1/schools/{school_id}/timetable",
@@ -8190,6 +8686,72 @@
    "body": "OperationsTimetableSlotRequest",
    "bodyRequired": true,
    "status": 201,
+   "response": "ModelTimetableSlot"
+  },
+  {
+   "key": "DELETE /v1/schools/{school_id}/timetable/{slot_id}",
+   "method": "DELETE",
+   "path": "/v1/schools/{school_id}/timetable/{slot_id}",
+   "tag": "Timetable and homework",
+   "summary": "Remove a timetable period",
+   "description": "",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "slot_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 204
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/timetable/{slot_id}",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/timetable/{slot_id}",
+   "tag": "Timetable and homework",
+   "summary": "Change a timetable period",
+   "description": "Omitted fields keep their value; teacherId \"\" clears the teacher. Moving onto a period the division already uses gives 409.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "slot_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "SchoolviewSlotUpdate",
+   "bodyRequired": true,
+   "status": 200,
    "response": "ModelTimetableSlot"
   },
   {
@@ -8402,6 +8964,40 @@
    "bodyRequired": false,
    "status": 200,
    "response": "UserAdminView[]"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/users/{user_id}",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/users/{user_id}",
+   "tag": "Users",
+   "summary": "Correct a person's name or phone",
+   "description": "For parents, accountants and STAFF members; a principal only by the platform administrator. Teachers and students have their own edit endpoints. Not for your own account.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "user_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "PeopleContactUpdate",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "PeoplePersonView"
   },
   {
    "key": "POST /v1/schools/{school_id}/users/{user_id}/activate",
@@ -8701,7 +9297,25 @@
      "type": "integer"
     },
     "category": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "CULTURAL",
+      "SPORTS",
+      "DEBATE",
+      "ELOCUTION",
+      "QUIZ",
+      "SCIENCE_EXHIBITION",
+      "SCIENCE_RESEARCH",
+      "ART",
+      "MUSIC",
+      "DANCE",
+      "DRAMA",
+      "LITERARY",
+      "CLUB",
+      "COMMUNITY_SERVICE",
+      "FIELD_TRIP",
+      "OTHER"
+     ]
     },
     "description": {
      "type": "string"
@@ -9019,7 +9633,25 @@
      "type": "integer"
     },
     "category": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "CULTURAL",
+      "SPORTS",
+      "DEBATE",
+      "ELOCUTION",
+      "QUIZ",
+      "SCIENCE_EXHIBITION",
+      "SCIENCE_RESEARCH",
+      "ART",
+      "MUSIC",
+      "DANCE",
+      "DRAMA",
+      "LITERARY",
+      "CLUB",
+      "COMMUNITY_SERVICE",
+      "FIELD_TRIP",
+      "OTHER"
+     ]
     },
     "description": {
      "type": "string"
@@ -9083,7 +9715,13 @@
      "type": "string"
     },
     "status": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "PRESENT",
+      "ABSENT",
+      "LATE",
+      "HALF_DAY"
+     ]
     },
     "studentId": {
      "type": "string"
@@ -9128,7 +9766,13 @@
      "type": "string"
     },
     "status": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "PRESENT",
+      "ABSENT",
+      "LATE",
+      "HALF_DAY"
+     ]
     },
     "studentId": {
      "type": "string"
@@ -9235,6 +9879,9 @@
     },
     "recoveryCodesRemaining": {
      "type": "integer"
+    },
+    "refreshInCookie": {
+     "type": "boolean"
     },
     "refreshToken": {
      "type": "string"
@@ -9650,7 +10297,14 @@
      "type": "boolean"
     },
     "category": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "PHYSICAL_ABUSE",
+      "MENTAL_ABUSE",
+      "SEXUAL_ABUSE",
+      "BULLYING",
+      "OTHER"
+     ]
     },
     "description": {
      "type": "string"
@@ -9726,7 +10380,12 @@
      "type": "string"
     },
     "status": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "OPEN",
+      "IN_PROGRESS",
+      "RESOLVED"
+     ]
     }
    }
   },
@@ -9751,7 +10410,13 @@
    ],
    "properties": {
     "consentType": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "DATA_PROCESSING",
+      "PHOTO",
+      "PUBLICITY",
+      "THIRD_PARTY_SHARING"
+     ]
     },
     "granted": {
      "type": "boolean"
@@ -9771,7 +10436,13 @@
    "required": [],
    "properties": {
     "consentType": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "DATA_PROCESSING",
+      "PHOTO",
+      "PUBLICITY",
+      "THIRD_PARTY_SHARING"
+     ]
     },
     "granted": {
      "type": "boolean"
@@ -10166,7 +10837,15 @@
      "type": "string"
     },
     "topic": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "ACADEMIC",
+      "BEHAVIOUR",
+      "HEALTH",
+      "WELLBEING",
+      "ATTENDANCE",
+      "OTHER"
+     ]
     }
    }
   },
@@ -10226,7 +10905,15 @@
      "type": "number"
     },
     "mode": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "CASH",
+      "UPI",
+      "CARD",
+      "CHEQUE",
+      "NETBANKING",
+      "DD"
+     ]
     },
     "note": {
      "type": "string"
@@ -10304,7 +10991,15 @@
      "type": "string"
     },
     "frequency": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "ONE_TIME",
+      "MONTHLY",
+      "BI_MONTHLY",
+      "QUARTERLY",
+      "HALF_YEARLY",
+      "ANNUAL"
+     ]
     },
     "gradeLevels": {
      "type": "array",
@@ -10817,7 +11512,12 @@
      "type": "string"
     },
     "mode": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "IN_PERSON",
+      "ONLINE",
+      "PHONE"
+     ]
     },
     "slotMinutes": {
      "type": "integer"
@@ -10974,7 +11674,11 @@
      "type": "string"
     },
     "response": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "ACCEPTED",
+      "DECLINED"
+     ]
     }
    }
   },
@@ -10992,7 +11696,12 @@
      "type": "string"
     },
     "mode": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "IN_PERSON",
+      "ONLINE",
+      "PHONE"
+     ]
     },
     "slotMinutes": {
      "type": "integer"
@@ -11663,6 +12372,9 @@
   "ModelExamResult": {
    "required": [],
    "properties": {
+    "admissionNumber": {
+     "type": "string"
+    },
     "createdAt": {
      "type": "string",
      "format": "date-time"
@@ -11685,7 +12397,13 @@
     "remarks": {
      "type": "string"
     },
+    "rollNumber": {
+     "type": "string"
+    },
     "studentId": {
+     "type": "string"
+    },
+    "studentName": {
      "type": "string"
     },
     "updatedAt": {
@@ -12117,6 +12835,9 @@
     "reviewedBy": {
      "type": "string"
     },
+    "reviewedByName": {
+     "type": "string"
+    },
     "schoolId": {
      "type": "string"
     },
@@ -12137,6 +12858,9 @@
      "format": "date-time"
     },
     "userId": {
+     "type": "string"
+    },
+    "userName": {
      "type": "string"
     },
     "userType": {
@@ -12300,6 +13024,58 @@
     }
    }
   },
+  "ModelProfileChangeRequest": {
+   "required": [],
+   "properties": {
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "field": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "newValue": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "oldValue": {
+     "type": "string"
+    },
+    "requestedBy": {
+     "type": "string"
+    },
+    "requestedByName": {
+     "type": "string"
+    },
+    "reviewNote": {
+     "type": "string"
+    },
+    "reviewedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "reviewedBy": {
+     "type": "string"
+    },
+    "schoolId": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "subjectName": {
+     "type": "string"
+    },
+    "subjectUserId": {
+     "type": "string"
+    }
+   }
+  },
   "ModelReportCardRemark": {
    "required": [],
    "properties": {
@@ -12438,6 +13214,9 @@
     "revokedBy": {
      "type": "string"
     },
+    "roleName": {
+     "type": "string"
+    },
     "schoolId": {
      "type": "string"
     },
@@ -12457,6 +13236,9 @@
   "ModelStudentConcession": {
    "required": [],
    "properties": {
+    "concessionName": {
+     "type": "string"
+    },
     "concessionTypeId": {
      "type": "string"
     },
@@ -13011,6 +13793,22 @@
     }
    }
   },
+  "MyClassView": {
+   "required": [],
+   "properties": {
+    "class": {
+     "type": "object",
+     "ref": "ModelClass"
+    },
+    "classTeacherName": {
+     "type": "string"
+    },
+    "subjects": {
+     "type": "array",
+     "ref": "RepositoryClassSubjectNamed"
+    }
+   }
+  },
   "MyPermission": {
    "required": [],
    "properties": {
@@ -13442,7 +14240,11 @@
    "required": [],
    "properties": {
     "status": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "APPROVED",
+      "REJECTED"
+     ]
     }
    }
   },
@@ -13580,6 +14382,107 @@
     }
    }
   },
+  "PeopleChangeRequest": {
+   "required": [
+    "field",
+    "newValue"
+   ],
+   "properties": {
+    "field": {
+     "type": "string",
+     "enum": [
+      "PHONE",
+      "ADDRESS"
+     ]
+    },
+    "newValue": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "studentUserId": {
+     "type": "string"
+    }
+   }
+  },
+  "PeopleChildRef": {
+   "required": [],
+   "properties": {
+    "admissionNumber": {
+     "type": "string"
+    },
+    "className": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "studentUserId": {
+     "type": "string"
+    }
+   }
+  },
+  "PeopleContactUpdate": {
+   "required": [],
+   "properties": {
+    "firstName": {
+     "type": "string"
+    },
+    "lastName": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    }
+   }
+  },
+  "PeoplePersonView": {
+   "required": [],
+   "properties": {
+    "children": {
+     "type": "array",
+     "ref": "PeopleChildRef"
+    },
+    "email": {
+     "type": "string"
+    },
+    "firstName": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "isActive": {
+     "type": "boolean"
+    },
+    "lastName": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string",
+     "enum": [
+      "ADMIN",
+      "PRINCIPAL",
+      "TEACHER",
+      "STUDENT",
+      "PARENT",
+      "ACCOUNTANT"
+     ]
+    }
+   }
+  },
+  "PeopleReviewRequest": {
+   "required": [],
+   "properties": {
+    "note": {
+     "type": "string"
+    }
+   }
+  },
   "PrincipalCreateRequest": {
    "required": [
     "firstName",
@@ -13671,7 +14574,13 @@
      "format": "date-time"
     },
     "severity": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "LOW",
+      "MEDIUM",
+      "HIGH",
+      "CRITICAL"
+     ]
     },
     "title": {
      "type": "string"
@@ -13841,7 +14750,14 @@
      "type": "string"
     },
     "requestType": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "GRIEVANCE",
+      "ACCESS",
+      "CORRECTION",
+      "ERASURE",
+      "NOMINATION"
+     ]
     },
     "subjectUserId": {
      "type": "string"
@@ -13872,10 +14788,21 @@
      "type": "string"
     },
     "severity": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "LOW",
+      "MEDIUM",
+      "HIGH",
+      "CRITICAL"
+     ]
     },
     "status": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "OPEN",
+      "CONTAINED",
+      "CLOSED"
+     ]
     }
    }
   },
@@ -13886,7 +14813,13 @@
      "type": "string"
     },
     "status": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "OPEN",
+      "IN_PROGRESS",
+      "RESOLVED",
+      "REJECTED"
+     ]
     }
    }
   },
@@ -13921,6 +14854,36 @@
      "type": "string"
     },
     "className": {
+     "type": "string"
+    }
+   }
+  },
+  "RepositoryClassSubjectNamed": {
+   "required": [],
+   "properties": {
+    "classId": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "id": {
+     "type": "string"
+    },
+    "subjectCode": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "subjectName": {
+     "type": "string"
+    },
+    "teacherId": {
+     "type": "string"
+    },
+    "teacherName": {
      "type": "string"
     }
    }
@@ -14468,6 +15431,208 @@
     }
    }
   },
+  "SchoolviewExamView": {
+   "required": [],
+   "properties": {
+    "classId": {
+     "type": "string"
+    },
+    "className": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "createdBy": {
+     "type": "string"
+    },
+    "examDate": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "examType": {
+     "type": "string",
+     "enum": [
+      "UNIT_TEST",
+      "MID_TERM",
+      "FINAL",
+      "QUIZ"
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "maxMarks": {
+     "type": "number"
+    },
+    "name": {
+     "type": "string"
+    },
+    "publishedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "publishedBy": {
+     "type": "string"
+    },
+    "schoolId": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "subjectName": {
+     "type": "string"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
+  },
+  "SchoolviewMonthTrend": {
+   "required": [],
+   "properties": {
+    "attendanceMarks": {
+     "type": "integer"
+    },
+    "attendancePercent": {
+     "type": "number"
+    },
+    "feesCollected": {
+     "type": "number"
+    },
+    "month": {
+     "type": "string"
+    },
+    "payments": {
+     "type": "integer"
+    }
+   }
+  },
+  "SchoolviewRegister": {
+   "required": [],
+   "properties": {
+    "classId": {
+     "type": "string"
+    },
+    "daysInMonth": {
+     "type": "integer"
+    },
+    "markedDays": {
+     "type": "array",
+     "items": "integer"
+    },
+    "month": {
+     "type": "string"
+    },
+    "students": {
+     "type": "array",
+     "ref": "SchoolviewRegisterRow"
+    }
+   }
+  },
+  "SchoolviewRegisterRow": {
+   "required": [],
+   "properties": {
+    "absent": {
+     "type": "integer"
+    },
+    "admissionNumber": {
+     "type": "string"
+    },
+    "days": {
+     "type": "object"
+    },
+    "halfDay": {
+     "type": "integer"
+    },
+    "late": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "present": {
+     "type": "integer"
+    },
+    "rollNumber": {
+     "type": "string"
+    },
+    "studentId": {
+     "type": "string"
+    }
+   }
+  },
+  "SchoolviewSlotUpdate": {
+   "required": [],
+   "properties": {
+    "dayOfWeek": {
+     "type": "integer"
+    },
+    "endTime": {
+     "type": "string"
+    },
+    "periodNumber": {
+     "type": "integer"
+    },
+    "startTime": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "teacherId": {
+     "type": "string"
+    }
+   }
+  },
+  "SchoolviewSlotView": {
+   "required": [],
+   "properties": {
+    "classId": {
+     "type": "string"
+    },
+    "className": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "dayOfWeek": {
+     "type": "integer"
+    },
+    "endTime": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "periodNumber": {
+     "type": "integer"
+    },
+    "schoolId": {
+     "type": "string"
+    },
+    "startTime": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "subjectName": {
+     "type": "string"
+    },
+    "teacherId": {
+     "type": "string"
+    },
+    "teacherName": {
+     "type": "string"
+    }
+   }
+  },
   "SensitiveProfileView": {
    "required": [],
    "properties": {
@@ -14518,7 +15683,15 @@
      "type": "string"
     },
     "category": {
-     "type": "string"
+     "type": "string",
+     "enum": [
+      "GENERAL",
+      "SC",
+      "ST",
+      "OBC",
+      "EWS",
+      "DG"
+     ]
     },
     "emergencyConditions": {
      "type": "string"
@@ -14801,6 +15974,14 @@
     },
     "phone": {
      "type": "string"
+    }
+   }
+  },
+  "UnreadCountDoc": {
+   "required": [],
+   "properties": {
+    "unread": {
+     "type": "integer"
     }
    }
   },
