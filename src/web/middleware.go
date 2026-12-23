@@ -188,7 +188,7 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 				if allowed[origin] || allowAll {
 					w.Header().Set("Access-Control-Allow-Origin", origin)
 					w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-					w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-Id, Idempotency-Key")
+					w.Header().Set("Access-Control-Allow-Headers", allowedCORSHeaders)
 					w.Header().Set("Access-Control-Expose-Headers", "X-Request-Id")
 					w.Header().Set("Access-Control-Max-Age", "600")
 					if !allowAll {
@@ -272,3 +272,6 @@ func requireMetricsAccess(token string, adminOnly http.Handler, h http.Handler) 
 		adminOnly.ServeHTTP(w, r)
 	})
 }
+
+// allowedCORSHeaders are the request headers a browser may send cross-origin.
+const allowedCORSHeaders = "Content-Type, Authorization, X-Request-Id, Idempotency-Key, X-Refresh-Transport"
