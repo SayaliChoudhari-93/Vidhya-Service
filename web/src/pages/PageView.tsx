@@ -3,10 +3,12 @@
 // main job; every other operation on the tab is still offered below it,
 // so no API the role may call is left out.
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 import { expand } from "../api/catalog";
 import { NeedIds, OperationsTab } from "../components/OperationPanel";
 import { Empty } from "../components/ui";
-import { findPage, tabVisible, pageVisible, type View } from "../nav";
+import { findPage, tabVisible, pageVisible, SECTIONS, type View } from "../nav";
+import { metaFor } from "../pageMeta";
 import { PageProvider, type Picked } from "../pageContext";
 import { PICKERS } from "../pickers";
 import { useSession } from "../session";
@@ -16,7 +18,8 @@ import { Marks } from "./Marks";
 import { Counter } from "./Counter";
 import { Inbox, Concerns, Complaints } from "./Comms";
 import { Profile, TwoFactor } from "./Account";
-import { ClassTimetable, MyClassesView } from "./Academics";
+import { MyClassesView } from "./Academics";
+import { ClassTimetable, ExamCalendar, MonthlyRegister, SchoolTimetable, TrendsView } from "./SchoolViews";
 
 const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
   dashboard: { C: Dashboard, covers: ["GET ~/analytics/dashboard", "GET ~/alerts", "GET ~/me/children", "GET ~/me/classes", "GET ~/me/timetable", "GET ~/me/activities", "GET ~/me/meetings", "GET ~/announcements", "GET ~/complaints/summary"] },
@@ -29,7 +32,11 @@ const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
   mfa: { C: TwoFactor, covers: ["GET /v1/auth/mfa/status", "POST /v1/auth/mfa/setup", "POST /v1/auth/mfa/enable", "POST /v1/auth/mfa/disable", "POST /v1/auth/mfa/recovery-codes"] },
   profile: { C: Profile, covers: ["GET /v1/auth/me", "POST /v1/auth/password/change", "POST /v1/auth/logout"] },
   myclasses: { C: MyClassesView, covers: ["GET ~/me/classes", "GET ~/me/class", "GET ~/classes/{class_id}", "GET ~/classes/{class_id}/subjects"] },
-  timetable: { C: ClassTimetable, covers: ["GET ~/classes/{class_id}/timetable", "POST ~/timetable"] },
+  timetable: { C: ClassTimetable, covers: ["GET ~/classes/{class_id}/timetable", "POST ~/timetable", "PUT ~/timetable/{slot_id}", "DELETE ~/timetable/{slot_id}"] },
+  schooltimetable: { C: SchoolTimetable, covers: ["GET ~/timetable"] },
+  monthly: { C: MonthlyRegister, covers: ["GET ~/classes/{class_id}/attendance-register"] },
+  examcalendar: { C: ExamCalendar, covers: ["GET ~/exams"] },
+  trends: { C: TrendsView, covers: ["GET ~/analytics/trends"] },
 };
 
 /** Operations a hand-built view covers (used by the coverage test too). */
@@ -58,14 +65,34 @@ export function PageView() {
   }
   const view = tab.view ? VIEWS[tab.view] : undefined;
   const rest = view ? tab.ops.filter((k) => !view.covers.includes(k)) : tab.ops;
+  const meta = metaFor(section, pageId);
+  const Icon = meta.icon;
   const fixedRecord = page.record === "student_id" && (s.user.role === "PARENT" || s.user.role === "STUDENT");
 
   return (
     <PageProvider key={`${section}/${pageId}/${search.toString()}/${s.childId}`} initial={initial}>
-      <div className="page-head">
-        <h1>{page.label}</h1>
-        {s.user.role === "PARENT" && page.record === "student_id" && <span className="caption">About {s.children.find((c) => c.studentUserId === s.childId)?.firstName ?? "your child"} · change in the top bar</span>}
-      </div>
+      {section !== "overview" && (
+        <nav className="crumbs" aria-label="Breadcrumb">
+          <span>{section === "account" ? "Account" : SECTIONS.find((x) => x.id === section)?.label}</span><ChevronRight size={13} aria-hidden />
+          <Link to={`/${section}/${pageId}`}>{page.label}</Link>
+          {tabs.length > 1 && <><ChevronRight size={13} aria-hidden /><span aria-current="page">{tab.label}</span></>}
+        </nav>
+      )}
+      {!(section === "overview" && pageId === "home") && (
+        <div className="page-head">
+          <div className="title">
+            <span className="page-icon" aria-hidden><Icon size={22} /></span>
+            <div>
+              <h1>{page.label}</h1>
+              <div className="sub">
+                {s.user.role === "PARENT" && page.record === "student_id"
+                  ? <>About {s.children.find((c) => c.studentUserId === s.childId)?.firstName ?? "your child"} · change in the top bar</>
+                  : meta.blurb}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {tabs.length > 1 && (
         <nav className="tabs" aria-label={`${page.label} tabs`}>
           {tabs.map((t) => <Link key={t.id} to={`/${section}/${pageId}/${t.id}${search.toString() ? "?" + search.toString() : ""}`} className={t.id === tab.id ? "active" : ""} aria-current={t.id === tab.id ? "page" : undefined}>{t.label}</Link>)}
@@ -73,7 +100,7 @@ export function PageView() {
       )}
       {page.record && !fixedRecord && <div className="record-bar"><NeedIds names={[page.record]} /></div>}
       {view && <view.C />}
-      {rest.length > 0 && (view ? <details className="card" style={{ marginTop: 16 }}><summary><strong>More on this tab</strong></summary><div style={{ marginTop: 12 }}><OperationsTab keys={rest} /></div></details> : <OperationsTab keys={rest} />)}
+      {rest.length > 0 && (view ? <details className="card more-ops"><summary><strong>More on this tab</strong><span className="caption"> · every other action here</span></summary><div style={{ marginTop: 14 }}><OperationsTab keys={rest} /></div></details> : <OperationsTab keys={rest} />)}
     </PageProvider>
   );
 }

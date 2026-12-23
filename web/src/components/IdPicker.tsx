@@ -9,7 +9,7 @@ import { usePage } from "../pageContext";
 import { useSession } from "../session";
 import { humanize } from "./ui";
 
-export function IdPicker({ param, value, onChange, label }: { param: string; value?: string; onChange: (id: string, label: string) => void; label?: string }) {
+export function IdPicker({ param, value, onChange, label, autoSingle }: { param: string; value?: string; onChange: (id: string, label: string) => void; label?: string; autoSingle?: boolean }) {
   const s = useSession();
   const page = usePage();
   const p = pickerFor(param, s.user?.role);
@@ -30,6 +30,13 @@ export function IdPicker({ param, value, onChange, label }: { param: string; val
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [param, can, deps, page.version, s.schoolId]);
+
+  // A page whose record has only one choice (a teacher's one division)
+  // picks it, so the person lands on their work, not on a drop-down.
+  useEffect(() => {
+    if (autoSingle && !value && rows?.length === 1 && p) onChange(p.id(rows[0]), p.label(rows[0]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, autoSingle]);
 
   const name = label ?? humanize(param.replace(/_id$/, ""));
   if (!p || !can || failed) {

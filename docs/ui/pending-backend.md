@@ -16,25 +16,26 @@ last column says so.
 
 | # | Gap | Now | UI follow-up |
 |---|-----|-----|--------------|
-| 1 | Refresh token as an httpOnly, `SameSite=Strict` cookie | Send `X-Refresh-Transport: cookie` on sign-in: the token goes into the `vidhya_refresh` cookie (path `/v1/auth`) instead of the body, and `POST /v1/auth/refresh` with an empty body reads it; logout clears it | Offer "remember this device" and call refresh |
-| 2 | Names next to IDs | Exam results carry `studentName`, `admissionNumber`, `rollNumber`; class subjects `subjectName`, `subjectCode`, `teacherName`; leave requests `userName`, `reviewedByName`; staff assignments `roleName`; concessions `concessionName`; profile changes `requestedByName`, `subjectName`. Every lookup stays inside the school | Show the names instead of joining client-side |
-| 3 | STAFF cannot list classes | `GET ~/classes` allows STAFF and returns only the divisions their custom role covers | Drop the "Class ID" text box |
+| 1 | Refresh token as an httpOnly, `SameSite=Strict` cookie | Send `X-Refresh-Transport: cookie` on sign-in: the token goes into the `vidhya_refresh` cookie (path `/v1/auth`) instead of the body, and `POST /v1/auth/refresh` with an empty body reads it; logout clears it | Done: "Keep me signed in" on sign-in, one silent refresh on expiry or a new tab |
+| 2 | Names next to IDs | Exam results carry `studentName`, `admissionNumber`, `rollNumber`; class subjects `subjectName`, `subjectCode`, `teacherName`; leave requests `userName`, `reviewedByName`; staff assignments `roleName`; concessions `concessionName`; profile changes `requestedByName`, `subjectName`. Every lookup stays inside the school | Done: tables show names; any remaining ID is named from the school's lists (`web/src/names.tsx`) |
+| 3 | STAFF cannot list classes | `GET ~/classes` allows STAFF and returns only the divisions their custom role covers | Done: STAFF get the division picker |
 | 4 | Spec: `q` required on student search | Marked required | Done |
-| 5 | Spec: enums for string fields | Enums on complaint, concern, fee, attendance, privacy, meeting, activity, compliance, operations, sensitive-data and profile-change fields | Read them from the catalog instead of `enums.ts` |
+| 5 | Spec: enums for string fields | Enums on complaint, concern, fee, attendance, privacy, meeting, activity, compliance, operations, sensitive-data and profile-change fields | Done: forms read enums from the catalog first (`enums.ts` is only a fallback) |
 | 6 | A student's own class | `GET ~/me/class`: the division, class teacher's name and subjects with teachers | Done (My classes) |
 | 7 | List, read and edit parents | `GET ~/parents?q=` (name, email or 4+ digits of a phone, with children), `GET/PUT ~/parents/{id}` (name and phone; email is the sign-in name) | Done (People → Parents → Directory; parent picker) |
 | 8 | List and edit principals and accountants | Listed with `GET ~/users?role=`; `PUT ~/users/{id}` corrects name or phone of a parent, accountant or STAFF member, and only the platform admin edits a principal | Done (Accounts tab) |
-| 9 | Users change their own phone or address, with office approval | `POST/GET ~/me/profile-changes` (PHONE for yourself; ADDRESS for a student, or a parent's own child), `GET ~/profile-changes?status=`, `POST ~/profile-changes/{id}/approve` (applies it, once) and `/reject` | Forms on My account → Change my details and Users → Profile changes |
-| 10 | School-wide exam list | `GET ~/exams?from&to&classId` with class and subject names | A date-sheet layout |
-| 11 | Timetable: update and delete a period, school-wide view | `PUT/DELETE ~/timetable/{id}` (409 on a clash), `GET ~/timetable?dayOfWeek&teacherId` with names. **Substitutions are not built yet** | Edit and delete buttons on the class timetable; a week grid |
-| 12 | Monthly register | `GET ~/classes/{id}/attendance-register?month=YYYY-MM`: one row per student, the status for each day, totals | A register grid |
-| 13 | Dashboard trends | `GET ~/analytics/trends?months=1..12`: attendance % and fees collected per month | Charts on the Trends tab |
+| 9 | Users change their own phone or address, with office approval | `POST/GET ~/me/profile-changes` (PHONE for yourself; ADDRESS for a student, or a parent's own child), `GET ~/profile-changes?status=`, `POST ~/profile-changes/{id}/approve` (applies it, once) and `/reject` | Done: request form on My account → Change my details; approve or reject from each row's ⋯ menu |
+| 10 | School-wide exam list | `GET ~/exams?from&to&classId` with class and subject names | Done: Exams → Exam calendar (date sheet) |
+| 11 | Timetable: update and delete a period, school-wide view | `PUT/DELETE ~/timetable/{id}` (409 on a clash), `GET ~/timetable?dayOfWeek&teacherId` with names. **Substitutions are not built yet** | Done: week grid; click an empty cell to add, hover a period to change or delete; Whole school by day |
+| 12 | Monthly register | `GET ~/classes/{id}/attendance-register?month=YYYY-MM`: one row per student, the status for each day, totals | Done: Attendance → Monthly register |
+| 13 | Dashboard trends | `GET ~/analytics/trends?months=1..12`: attendance % and fees collected per month | Done: Dashboard → Trends (3, 6, 12 months) |
 | 14 | Unread count typed as `object` | Typed `{ unread: integer }` | Done |
 
 ## 2. Features the backend does not have yet
 
 | Area | Missing | Pri |
 |------|---------|-----|
+| Auth | Sign out of one device: `POST /v1/auth/logout` ends every session of the user, so "Sign out" from a kept session signs the person out everywhere. A logout that revokes only the presented refresh cookie would let the UI offer a true "this device only" | P2 |
 | Files | Uploads and storage: student photo, documents (birth certificate, DOB proof scan), homework attachments, circular PDFs | P1 |
 | Homework | Submissions, checking, feedback | P2 |
 | Fees | Online payment gateway (UPI/cards) with webhook; the `ONLINE` mode exists but nothing creates it. Refunds and cheque bounce as their own steps | P1 |

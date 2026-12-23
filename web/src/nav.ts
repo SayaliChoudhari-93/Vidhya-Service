@@ -10,7 +10,7 @@ import { allowed, op, type Role } from "./api/catalog";
 
 export type View =
   | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints"
-  | "mfa" | "profile" | "myclasses" | "timetable";
+  | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends";
 
 export interface Tab { id: string; label: string; ops: string[]; view?: View; roles?: Role[] }
 export interface Page {
@@ -30,7 +30,7 @@ export const SECTIONS: Section[] = [
       { id: "today", label: "Today", view: "dashboard", ops: [
         "GET ~/analytics/dashboard", "GET ~/alerts", "GET ~/me/children", "GET ~/me/classes",
         "GET ~/me/timetable", "GET ~/me/activities", "GET ~/me/meetings", "GET ~/announcements"] },
-      { id: "trends", label: "Trends", ops: ["GET ~/analytics/trends"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
+      { id: "trends", label: "Trends", view: "trends", ops: ["GET ~/analytics/trends"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
     ] },
     { id: "platform", label: "Platform", tabs: [
       { id: "schools", label: "Schools", ops: ["GET /v1/schools", "POST /v1/schools", "GET ~", "PUT ~", "DELETE ~", "POST ~/activate"], roles: ["ADMIN"] },
@@ -49,7 +49,7 @@ export const SECTIONS: Section[] = [
     ] },
     { id: "timetable", label: "Timetable", module: "TIMETABLE", tabs: [
       { id: "class", label: "Class timetable", view: "timetable", ops: ["GET ~/classes/{class_id}/timetable", "POST ~/timetable", "PUT ~/timetable/{slot_id}", "DELETE ~/timetable/{slot_id}"] },
-      { id: "school", label: "Whole school", ops: ["GET ~/timetable"], roles: ["ADMIN", "PRINCIPAL"] },
+      { id: "school", label: "Whole school", view: "schooltimetable", ops: ["GET ~/timetable"], roles: ["ADMIN", "PRINCIPAL"] },
       { id: "mine", label: "My timetable", ops: ["GET ~/me/timetable"] },
     ] },
     { id: "homework", label: "Homework", module: "HOMEWORK", tabs: [
@@ -65,13 +65,13 @@ export const SECTIONS: Section[] = [
     { id: "attendance", label: "Attendance", module: "ATTENDANCE", tabs: [
       { id: "register", label: "Mark a class", view: "register", ops: ["POST ~/attendance/bulk", "GET ~/classes/{class_id}/attendance"] },
       { id: "student", label: "One student", ops: ["GET ~/students/{student_id}/attendance/summary", "GET ~/students/{student_id}/attendance", "GET ~/students/{student_id}/attendance/export.csv", "POST ~/attendance", "DELETE ~/attendance/{attendance_id}"] },
-      { id: "monthly", label: "Monthly register", ops: ["GET ~/classes/{class_id}/attendance-register"] },
+      { id: "monthly", label: "Monthly register", view: "monthly", ops: ["GET ~/classes/{class_id}/attendance-register"] },
       { id: "staff", label: "Staff attendance", ops: ["GET ~/teacher-attendance", "POST ~/teacher-attendance"] },
     ] },
   ] },
   { id: "exams", label: "Exams", pages: [
     { id: "exams", label: "Exams", module: "EXAMS", tabs: [
-      { id: "calendar", label: "Exam calendar", ops: ["GET ~/exams"], roles: ["ADMIN", "PRINCIPAL"] },
+      { id: "calendar", label: "Exam calendar", view: "examcalendar", ops: ["GET ~/exams"], roles: ["ADMIN", "PRINCIPAL"] },
       { id: "exams", label: "Exams", ops: ["GET ~/classes/{class_id}/exams", "POST ~/exams", "POST ~/exams/standard", "GET ~/exams/{exam_id}", "PUT ~/exams/{exam_id}", "DELETE ~/exams/{exam_id}"] },
       { id: "marks", label: "Enter marks", view: "marks", ops: ["GET ~/exams/{exam_id}/results", "POST ~/exams/{exam_id}/results/bulk", "POST ~/exams/{exam_id}/results", "PUT ~/exams/{exam_id}/results/{result_id}", "DELETE ~/exams/{exam_id}/results/{result_id}"] },
       { id: "publish", label: "Publish results", ops: ["POST ~/exams/{exam_id}/publish", "POST ~/exams/{exam_id}/unpublish"] },
@@ -204,15 +204,12 @@ export const ACCOUNT: Page = { id: "account", label: "My account", tabs: [
 
 /** Pages outside the shell (no sign-in yet). */
 export const PUBLIC_OPS = [
-  "POST /v1/auth/login", "POST /v1/auth/mfa/verify",
+  "POST /v1/auth/login", "POST /v1/auth/mfa/verify", "POST /v1/auth/refresh",
   "POST /v1/auth/password-reset/request", "POST /v1/auth/password-reset/confirm",
 ];
 
 /** Operations the UI deliberately does not call, with the reason. */
-export const NOT_CALLED: Record<string, string> = {
-  "POST /v1/auth/refresh":
-    "The refresh token comes back in the response body; keeping a long-lived token where page scripts can read it is not safe. The UI signs in again instead, until the backend sets it as an httpOnly cookie (docs/ui/pending-backend.md #1).",
-};
+export const NOT_CALLED: Record<string, string> = {};
 
 export interface Who { role: Role; permissions: string[]; disabledModules: string[] }
 

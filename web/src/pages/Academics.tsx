@@ -1,45 +1,10 @@
-import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ActionButton, NeedIds } from "../components/OperationPanel";
 import { Card, Empty, ErrorNote, Spinner } from "../components/ui";
-import { op } from "../api/catalog";
 import { usePage } from "../pageContext";
 import { useSession } from "../session";
 import { useCan, useLoad } from "./hooks";
 
 type Row = Record<string, unknown>;
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-export function TimetableGrid({ rows, subjects }: { rows: Row[]; subjects?: Map<string, string> }) {
-  const periods = useMemo(() => [...new Set(rows.map((r) => Number(r.periodNumber)))].sort((a, b) => a - b), [rows]);
-  if (!rows.length) return <Empty>No periods yet.</Empty>;
-  return (
-    <div className="table-wrap"><table>
-      <thead><tr><th>Period</th>{DAYS.map((d) => <th key={d}>{d}</th>)}</tr></thead>
-      <tbody>{periods.map((p) => (
-        <tr key={p}><th scope="row">{p}</th>{DAYS.map((_, i) => {
-          const slot = rows.find((r) => Number(r.periodNumber) === p && Number(r.dayOfWeek) === i + 1);
-          return <td key={i}>{slot ? <><strong>{String(slot.subjectName ?? subjects?.get(String(slot.subjectId)) ?? "Subject")}</strong>
-            <div className="caption">{String(slot.startTime ?? "")}–{String(slot.endTime ?? "")}{slot.className ? ` · ${slot.className}` : ""}</div></> : <span className="muted">—</span>}</td>;
-        })}</tr>))}</tbody>
-    </table></div>
-  );
-}
-
-export function ClassTimetable() {
-  const page = usePage();
-  const can = useCan();
-  const tt = useLoad<Row[]>("GET ~/classes/{class_id}/timetable");
-  const subj = useLoad<Row[]>("GET ~/subjects");
-  const names = useMemo(() => new Map((subj.data ?? []).map((x) => [String(x.id), String(x.name)])), [subj.data]);
-  return (
-    <div>
-      <div className="record-bar"><NeedIds names={["class_id"]} />{can("POST ~/timetable") && <ActionButton o={op("POST ~/timetable")} label="Add a period" initial={{ classId: page.values.class_id }} />}</div>
-      {!page.values.class_id ? <p className="muted">Choose a division.</p> : tt.loading ? <Spinner /> : <Card title={`Week · ${page.picked.class_id?.label ?? ""}`}><ErrorNote error={tt.error} /><TimetableGrid rows={tt.data ?? []} subjects={names} /></Card>}
-    </div>
-  );
-}
-
 export function MyClassesView() {
   const s = useSession();
   const page = usePage();

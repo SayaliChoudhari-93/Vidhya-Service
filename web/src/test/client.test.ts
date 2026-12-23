@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, fillPath, getToken, onSessionExpired, restoreToken, setToken } from "../api/client";
+import { api, ApiError, fillPath, getToken, keepSignedIn, onSessionExpired, restoreToken, setKeepSignedIn, setToken } from "../api/client";
 
 function reply(status: number, body: unknown, headers: Record<string, string> = { "Content-Type": "application/json" }) {
   return vi.fn().mockResolvedValue(new Response(body === undefined ? null : JSON.stringify(body), { status, headers }));
 }
 
-afterEach(() => { vi.restoreAllMocks(); setToken(null); });
+afterEach(() => { vi.restoreAllMocks(); setToken(null); setKeepSignedIn(false); });
 
 describe("fillPath", () => {
   it("URL-encodes every value so an ID cannot change the path", () => {
@@ -80,5 +80,72 @@ describe("api", () => {
   it("returns undefined for 204", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     expect(await api("DELETE", "/x")).toBeUndefined();
+  });
+});
+
+describe("keep me signed in (refresh token in an httpOnly cookie)", () => {
+  it("asks for cookie transport on sign-in, and nowhere else", async () => {
+    const f = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    vi.stubGlobal("fetch", f);
+    await api("POST", "/v1/auth/login", { body: { email: "a@b.c", password: "x", rememberDevice: true } });
+    await api("POST", "/v1/auth/mfa/verify", { body: {} });
+    await api("GET", "/v1/schools/s1/students");
+    expect(f.mock.calls[0][1].headers["X-Refresh-Transport"]).toBe("cookie");
+    expect(f.mock.calls[1][1].headers["X-Refresh-Transport"]).toBe("cookie");
+    expect(f.mock.calls[2][1].headers["X-Refresh-Transport"]).toBeUndefined();
+  });
+
+  it("stores only the choice, never a token, in localStorage", () => {
+    setKeepSignedIn(true);
+    expect(keepSignedIn()).toBe(true);
+    expect(Object.keys(localStorage)).toEqual(["vidhya.keep"]);
+    expect(localStorage.getItem("vidhya.keep")).toBe("1");
+    setKeepSignedIn(false);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("refreshes once from the cookie when the access token expires, then retries", async () => {
+    setKeepSignedIn(true);
+    setToken("old");
+    const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    const f = vi.fn()
+      .mockResolvedValueOnce(json(401, { error: { code: "UNAUTHORIZED", message: "expired" } }))
+      .mockResolvedValueOnce(json(200, { accessToken: "new", refreshInCookie: true }))
+      .mockResolvedValueOnce(json(200, [{ id: 1 }]));
+    vi.stubGlobal("fetch", f);
+    const expired = vi.fn();
+    onSessionExpired(expired);
+    expect(await api("GET", "/v1/schools/s1/students")).toEqual([{ id: 1 }]);
+    const [rurl, rinit] = f.mock.calls[1];
+    expect(rurl).toBe("/vidhyaservice/v1/auth/refresh");
+    expect(rinit.headers["X-Refresh-Transport"]).toBe("cookie");
+    expect(rinit.body).toBeUndefined(); // the token travels only as the cookie
+    expect(f.mock.calls[2][1].headers.Authorization).toBe("Bearer new");
+    expect(getToken()).toBe("new");
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it("without the choice, an expired token signs the user out (no refresh call)", async () => {
+    setToken("old");
+    const f = reply(401, { error: { code: "UNAUTHORIZED", message: "expired" } });
+    vi.stubGlobal("fetch", f);
+    const expired = vi.fn();
+    onSessionExpired(expired);
+    await expect(api("GET", "/v1/schools/s1/students")).rejects.toBeInstanceOf(ApiError);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(expired).toHaveBeenCalled();
+  });
+
+  it("a refused refresh forgets the choice and signs out", async () => {
+    setKeepSignedIn(true);
+    setToken("old");
+    const f = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ error: { message: "no" } }), { status: 401, headers: { "Content-Type": "application/json" } })));
+    vi.stubGlobal("fetch", f);
+    const expired = vi.fn();
+    onSessionExpired(expired);
+    await expect(api("GET", "/v1/schools/s1/students")).rejects.toBeInstanceOf(ApiError);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(keepSignedIn()).toBe(false);
+    expect(expired).toHaveBeenCalled();
   });
 });
