@@ -119,6 +119,29 @@ explains why it exists (`src/services/<module>/`). For the endpoints, see
   `tools/rulecheck` in CI, together with gofmt, vet, govulncheck, the tests
   on SQLite and the tests on Postgres migrated by Liquibase.
 
+## 8. Web UI (`web/`)
+
+The school's screens, for every role, built from the design boards
+(top bar for who and where, side menu for sections, tabs for views).
+
+- **Every API is reachable.** All 258 operations are on a screen
+  (`docs/ui/api-inventory.md`), and a test fails if a new API has no place
+  or if a role is shown a page the server would refuse.
+- **Menus follow the person:** role, a STAFF member's custom-role
+  permissions, the school's switched-off modules. Parents pick a child in
+  the top bar and every page follows that child.
+- **Daily jobs:** dashboards (principal: today's alerts and complaint
+  counts; teacher: today's periods and classes; parent: each child's
+  attendance and dues), the attendance register (one tap per child, one
+  save), marks entry for a whole class, the fee counter with receipt PDF,
+  the notification inbox, family-concern threads and the confidential
+  complaint box.
+- **Safe by design:** the token stays in the tab (no "remember me" until
+  the server sets an httpOnly cookie), links from emails drop their token
+  from the address bar, downloads never put a token in a URL, errors show a
+  reference for support. Rules: `docs/engineering/RULES.md` §7.
+- **What the backend still needs** for the UI: `docs/ui/pending-backend.md`.
+
 ## Proposed next
 
 - **Library module:** catalogue, issue and return, fines through the fee

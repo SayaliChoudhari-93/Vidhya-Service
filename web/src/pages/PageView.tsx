@@ -1,0 +1,79 @@
+// One side-menu page: its horizontal tabs, the record it is about (a
+// student, a class…) and the tab's content. A hand-built view covers the
+// main job; every other operation on the tab is still offered below it,
+// so no API the role may call is left out.
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { expand } from "../api/catalog";
+import { NeedIds, OperationsTab } from "../components/OperationPanel";
+import { Empty } from "../components/ui";
+import { findPage, tabVisible, pageVisible, type View } from "../nav";
+import { PageProvider, type Picked } from "../pageContext";
+import { PICKERS } from "../pickers";
+import { useSession } from "../session";
+import { Dashboard } from "./Dashboard";
+import { Register } from "./Register";
+import { Marks } from "./Marks";
+import { Counter } from "./Counter";
+import { Inbox, Concerns, Complaints } from "./Comms";
+import { Profile, TwoFactor } from "./Account";
+import { ClassTimetable, MyClassesView } from "./Academics";
+
+const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
+  dashboard: { C: Dashboard, covers: ["GET ~/analytics/dashboard", "GET ~/alerts", "GET ~/me/children", "GET ~/me/classes", "GET ~/me/timetable", "GET ~/me/activities", "GET ~/me/meetings", "GET ~/announcements", "GET ~/complaints/summary"] },
+  register: { C: Register, covers: ["POST ~/attendance/bulk", "GET ~/classes/{class_id}/attendance"] },
+  marks: { C: Marks, covers: ["GET ~/exams/{exam_id}/results", "POST ~/exams/{exam_id}/results/bulk"] },
+  counter: { C: Counter, covers: ["GET ~/students/search", "GET ~/students/{student_id}/fees", "POST ~/students/{student_id}/payments"] },
+  inbox: { C: Inbox, covers: ["GET ~/me/notifications", "GET ~/me/notifications/unread-count", "POST ~/me/notifications/{notification_id}/read", "POST ~/me/notifications/read-all"] },
+  concerns: { C: Concerns, covers: ["GET ~/family-concerns", "GET ~/family-concerns/{family_concern_id}", "POST ~/students/{student_id}/family-concerns", "POST ~/family-concerns/{family_concern_id}/messages", "POST ~/family-concerns/{family_concern_id}/close"] },
+  complaints: { C: Complaints, covers: ["POST ~/complaints", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
+  mfa: { C: TwoFactor, covers: ["GET /v1/auth/mfa/status", "POST /v1/auth/mfa/setup", "POST /v1/auth/mfa/enable", "POST /v1/auth/mfa/disable", "POST /v1/auth/mfa/recovery-codes"] },
+  profile: { C: Profile, covers: ["GET /v1/auth/me", "POST /v1/auth/password/change", "POST /v1/auth/logout"] },
+  myclasses: { C: MyClassesView, covers: ["GET ~/me/classes", "GET ~/classes/{class_id}", "GET ~/classes/{class_id}/subjects"] },
+  timetable: { C: ClassTimetable, covers: ["GET ~/classes/{class_id}/timetable", "POST ~/timetable"] },
+};
+
+/** Operations a hand-built view covers (used by the coverage test too). */
+export function covered(view: View): string[] {
+  return VIEWS[view].covers.map(expand);
+}
+
+export function PageView() {
+  const { section = "overview", page: pageId = "home", tab: tabId } = useParams();
+  const [search] = useSearchParams();
+  const s = useSession();
+  const page = findPage(section, pageId);
+  if (!page || !s.user) return <Empty>Page not found.</Empty>;
+  const who = { role: s.user.role, permissions: s.permissions, disabledModules: s.disabledModules };
+  if (section !== "account" && !pageVisible(page, who)) return <Empty>This page is not available to you{s.disabledModules.length ? ", or the school has switched it off" : ""}.</Empty>;
+  const tabs = page.tabs.filter((t) => tabVisible(t, who));
+  const tab = tabs.find((t) => t.id === tabId) ?? tabs[0];
+  if (!tab) return <Empty>Nothing here for your role.</Empty>;
+  if (!tabId && tabs.length > 0 && section !== "overview") return <Navigate to={`/${section}/${pageId}/${tab.id}${search.toString() ? "?" + search.toString() : ""}`} replace />;
+
+  // IDs given in the link (?student_id=…&label=…), e.g. from the top-bar search.
+  const initial: Record<string, Picked> = {};
+  for (const k of Object.keys(PICKERS)) {
+    const v = search.get(k);
+    if (v) initial[k] = { id: v, label: search.get("label") ?? v };
+  }
+  const view = tab.view ? VIEWS[tab.view] : undefined;
+  const rest = view ? tab.ops.filter((k) => !view.covers.includes(k)) : tab.ops;
+  const fixedRecord = page.record === "student_id" && (s.user.role === "PARENT" || s.user.role === "STUDENT");
+
+  return (
+    <PageProvider key={`${section}/${pageId}/${search.toString()}/${s.childId}`} initial={initial}>
+      <div className="page-head">
+        <h1>{page.label}</h1>
+        {s.user.role === "PARENT" && page.record === "student_id" && <span className="caption">About {s.children.find((c) => c.studentUserId === s.childId)?.firstName ?? "your child"} · change in the top bar</span>}
+      </div>
+      {tabs.length > 1 && (
+        <nav className="tabs" aria-label={`${page.label} tabs`}>
+          {tabs.map((t) => <Link key={t.id} to={`/${section}/${pageId}/${t.id}${search.toString() ? "?" + search.toString() : ""}`} className={t.id === tab.id ? "active" : ""} aria-current={t.id === tab.id ? "page" : undefined}>{t.label}</Link>)}
+        </nav>
+      )}
+      {page.record && !fixedRecord && <div className="record-bar"><NeedIds names={[page.record]} /></div>}
+      {view && <view.C />}
+      {rest.length > 0 && (view ? <details className="card" style={{ marginTop: 16 }}><summary><strong>More on this tab</strong></summary><div style={{ marginTop: 12 }}><OperationsTab keys={rest} /></div></details> : <OperationsTab keys={rest} />)}
+    </PageProvider>
+  );
+}

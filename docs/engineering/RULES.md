@@ -101,9 +101,28 @@ A rule may be waived only on a single line, with a reason, using
 
 ---
 
+## 7. Web UI (`web/`)
+
+The UI is a convenience, never a security boundary: the server enforces every rule above on every call. The UI must still not leak, mislead or offer doors the server will refuse.
+
+| ID | Rule | Enforcement |
+|----|------|-------------|
+| UI-01 | Every API operation in `docs/api/openapi.yaml` is placed on a UI screen in `web/src/nav.ts`, or listed in `NOT_CALLED` with a reason. Every role reaches every operation its `x-roles` allow, and no menu item is shown to a role the operation refuses. | [auto] `web/src/test/coverage.test.ts` |
+| UI-02 | Menus follow the role, the STAFF member's custom-role permissions (`GET ~/me/permissions`) and the school's module switches (`GET ~/settings`). The complaint box is never shown to teachers, accountants or the platform admin. | [auto] `coverage.test.ts`, `screens.test.tsx` |
+| UI-03 | Tokens: the access token is kept in memory and `sessionStorage` only (never `localStorage`, a script-set cookie or a URL) and sent only in the `Authorization` header. The refresh token is not stored until the server sets it as an httpOnly cookie (`docs/ui/pending-backend.md` #1). Downloads (CSV, PDF) are fetched with the header, never through a URL carrying a token. | [auto] `client.test.ts` + [review] |
+| UI-04 | Tokens from email links (`?token=`) are removed from the address bar and history as soon as the page reads them. Pages set `referrer: no-referrer`. | [auto] `screens.test.tsx` |
+| UI-05 | Show sensitive data only as the API returns it (masked Aadhaar, role-filtered DOB and medical fields). The UI never caches responses in storage and never unmasks anything itself; a reveal is always the audited API call. | [review] |
+| UI-06 | Every error shows the server's message and the `requestId` as a "reference for support". Passwords, codes and tokens are never logged or shown again after entry (recovery codes once, at creation). | [auto] `screens.test.tsx` + [review] |
+| UI-07 | Status is never shown by colour alone: every chip carries a word. Text meets 4.5:1 contrast, tap targets are at least 44px, every control has an accessible name. | [review] |
+| UI-08 | Generated files are never edited by hand: `web/src/api/catalog.gen.json` (`npm run gen`), `docs/ui/api-inventory.md` (`UPDATE_INVENTORY=1`). CI fails when they are stale. | [auto] CI `web` job |
+| UI-09 | No third-party requests from the page (no CDN fonts, scripts or analytics). | [review] |
+
+---
+
 ### Running the checks locally
 
 ```bash
 make check          # fmt + vet + test + rulecheck
 make rulecheck      # rules only
+cd web && npm run check   # UI: generated files, coverage, types, tests, build
 ```
