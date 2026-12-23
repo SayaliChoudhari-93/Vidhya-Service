@@ -198,3 +198,102 @@ describe("daily screens", () => {
     expect(within(dialog).getByLabelText(/Name/)).toBeInTheDocument();
   });
 });
+
+describe("UI v2 interactions", () => {
+  it("'keep me signed in' asks for a refresh token as a cookie and remembers only the choice", async () => {
+    const fake = fakeApi({
+      "POST /v1/auth/login": { accessToken: "at", refreshInCookie: true, user: user("TEACHER") },
+      ...base("TEACHER", { [`GET ${S}/me/classes`]: [], [`GET ${S}/me/timetable`]: [] }),
+    });
+    localStorage.clear();
+    renderAt("/");
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "t@example.test" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByLabelText("Keep me signed in on this device"));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByRole("navigation", { name: "Main menu" });
+    expect(fake.calls.find((c) => c.path === "/v1/auth/login")?.body).toMatchObject({ rememberDevice: true });
+    expect(localStorage.getItem("vidhya.keep")).toBe("1");
+    expect(JSON.stringify({ ...localStorage })).not.toContain("at\"");
+    localStorage.clear();
+  });
+
+  it("row actions: edit opens a drawer filled from the row, and the toolbar keeps only create", async () => {
+    setToken("t");
+    const fake = fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/fee-items`]: [{ id: "fi1", name: "Tuition", amount: 1500 }],
+      [`PUT ${S}/fee-items/fi1`]: { id: "fi1", name: "Tuition fee", amount: 1500 },
+    }));
+    renderAt("/fees/fee-setup/items");
+    expect(await screen.findByText("Tuition")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Update a fee item" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Tuition" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Update a fee item" }));
+    const dialog = await screen.findByRole("dialog", { name: "Update a fee item" });
+    const name = within(dialog).getByLabelText(/Name/) as HTMLInputElement;
+    expect(name.value).toBe("Tuition");
+    fireEvent.change(name, { target: { value: "Tuition fee" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(fake.calls.find((c) => c.method === "PUT")).toMatchObject({ path: `${S}/fee-items/fi1`, body: { name: "Tuition fee" } });
+  });
+
+  it("a list that needs the academic year gets it from the top bar", async () => {
+    setToken("t");
+    const fake = fakeApi(base("PRINCIPAL", { [`GET ${S}/fee-plans`]: [], [`GET ${S}/fee-plans/unbilled-divisions`]: [], [`GET ${S}/classes`]: [] }));
+    renderAt("/fees/fee-setup/plans");
+    await waitFor(() => expect(fake.calls.some((c) => c.path.startsWith(`${S}/fee-plans`) && c.method === "GET")).toBe(true));
+    await waitFor(() => expect(screen.getAllByLabelText("Academic Year")[0]).toHaveValue("y1"));
+  });
+
+  it("timetable: the week grid shows periods by day, and an empty cell opens 'Add a period' for that slot", async () => {
+    setToken("t");
+    fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/classes`]: [{ id: "c1", name: "5", section: "A" }],
+      [`GET ${S}/classes/c1/timetable`]: [{ id: "t1", classId: "c1", dayOfWeek: 1, periodNumber: 1, subjectId: "m", subjectName: "Mathematics", startTime: "08:00", endTime: "08:40" }],
+      [`GET ${S}/subjects`]: [], [`GET ${S}/teachers`]: [],
+    }));
+    renderAt("/academics/timetable/class?class_id=c1&label=5-A");
+    expect(await screen.findByText("Mathematics")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change Mathematics, Monday period 1" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add a period on Tuesday, period 1" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a period" });
+    expect(within(dialog).getByText(/Tuesday, period 1/)).toBeInTheDocument();
+  });
+
+  it("monthly register: a cell per day with P/A and each student's percentage", async () => {
+    setToken("t");
+    fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/classes`]: [{ id: "c1", name: "5", section: "A" }],
+      [`GET ${S}/classes/c1/attendance-register`]: { classId: "c1", month: "2026-12", daysInMonth: 31, markedDays: [1, 2],
+        students: [{ studentId: "s1", name: "Riya Verma", rollNumber: "1", days: { "1": "PRESENT", "2": "ABSENT" }, present: 1, absent: 1, late: 0, halfDay: 0 }] },
+    }));
+    renderAt("/attendance/attendance/monthly?class_id=c1&label=5-A");
+    expect(await screen.findByText("Riya Verma")).toBeInTheDocument();
+    expect(screen.getByTitle("1: present")).toHaveTextContent("P");
+    expect(screen.getByTitle("2: absent")).toHaveTextContent("A");
+    expect(screen.getByText("50%")).toBeInTheDocument();
+  });
+
+  it("exam calendar groups exams by date", async () => {
+    setToken("t");
+    const d = new Date(Date.now() + 10 * 86400_000).toISOString().slice(0, 10);
+    fakeApi(base("PRINCIPAL", { [`GET ${S}/exams`]: [{ id: "e1", name: "Unit test 1", className: "5-A", subjectName: "Mathematics", examDate: `${d}T00:00:00Z`, maxMarks: 50, examType: "UNIT_TEST" }] }));
+    renderAt("/exams/exams/calendar");
+    expect(await screen.findByText("Mathematics")).toBeInTheDocument();
+    expect(screen.getByText("Unit test 1 · 5-A")).toBeInTheDocument();
+  });
+
+  it("Ctrl+K opens the palette and jumps to a page", async () => {
+    setToken("t");
+    fakeApi(base("PRINCIPAL", { [`GET ${S}/analytics/dashboard`]: {}, [`GET ${S}/fee-items`]: [] }));
+    renderAt("/");
+    await screen.findByRole("navigation", { name: "Main menu" });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    const input = await screen.findByLabelText("Go to a page or student");
+    fireEvent.change(input, { target: { value: "fee setup items" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "Fee setup" })).toBeInTheDocument();
+  });
+});

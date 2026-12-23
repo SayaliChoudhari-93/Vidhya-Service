@@ -4,12 +4,42 @@
 //   - The access token lives in memory and in sessionStorage (this tab
 //     only, gone when it closes). It is never put in a URL, a cookie set by
 //     script, or localStorage, and never logged.
-//   - "Remember this device" is not offered: the API returns the refresh
-//     token in the body, and a long-lived token readable by page scripts is
-//     not acceptable. See docs/ui/pending-backend.md (httpOnly cookie).
+//   - "Keep me signed in" asks the server for a refresh token as an
+//     httpOnly, SameSite=Strict cookie (X-Refresh-Transport: cookie). Page
+//     scripts never see it; the API answers sign-in without it in the body.
+//     When the access token expires (or a new tab opens), one silent
+//     POST /v1/auth/refresh gets a new one from that cookie. Only the choice
+//     ("vidhya.keep") is kept in localStorage, never a token.
 //   - Every error shows the requestId so the user can quote it to support.
 export const API_PREFIX = "/vidhyaservice";
 const KEY = "vidhya.session";
+const KEEP = "vidhya.keep";
+// Sign-in calls that may return a refresh token: ask for it as a cookie.
+const COOKIE_TRANSPORT = /^\/v1\/auth\/(login|refresh|mfa\/verify|mfa\/enable)$/;
+
+/** Did the user ask to stay signed in on this device? (A choice, not a secret.) */
+export function keepSignedIn(): boolean {
+  try { return localStorage.getItem(KEEP) === "1"; } catch { return false; }
+}
+export function setKeepSignedIn(on: boolean) {
+  try { if (on) localStorage.setItem(KEEP, "1"); else localStorage.removeItem(KEEP); } catch { /* private mode */ }
+}
+
+let refreshing: Promise<string | null> | null = null;
+/** One silent refresh from the httpOnly cookie; concurrent callers share it. */
+export function refreshSession(): Promise<string | null> {
+  if (!keepSignedIn()) return Promise.resolve(null);
+  refreshing ??= fetch(API_PREFIX + "/v1/auth/refresh", {
+    method: "POST", credentials: "same-origin",
+    headers: { Accept: "application/json", "X-Refresh-Transport": "cookie" },
+  }).then(async (r) => {
+    if (!r.ok) { setKeepSignedIn(false); return null; }
+    const b = (await r.json()) as { accessToken?: string };
+    if (b.accessToken) setToken(b.accessToken);
+    return b.accessToken ?? null;
+  }).catch(() => null).finally(() => { refreshing = null; });
+  return refreshing;
+}
 
 export interface ApiErrorBody { error?: { code?: string; message?: string }; requestId?: string }
 
@@ -65,6 +95,7 @@ export async function api<T = unknown>(method: string, path: string, opts: Reque
   if (t) headers.Authorization = `Bearer ${t}`;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
+  if (COOKIE_TRANSPORT.test(path)) headers["X-Refresh-Transport"] = "cookie";
   const res = await fetch(url.pathname + url.search, {
     method, headers, credentials: "same-origin",
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
@@ -72,6 +103,11 @@ export async function api<T = unknown>(method: string, path: string, opts: Reque
   if (!res.ok) {
     let b: ApiErrorBody = {};
     try { b = await res.json(); } catch { /* not JSON */ }
+    // An expired access token: refresh once from the cookie and try again.
+    if (res.status === 401 && t && opts.token === undefined && !path.startsWith("/v1/auth/") && keepSignedIn()) {
+      const fresh = await refreshSession();
+      if (fresh) return api<T>(method, path, { ...opts, token: fresh });
+    }
     if (res.status === 401 && t && onUnauthorized) onUnauthorized();
     throw new ApiError(res.status, b.error?.code || String(res.status), b.error?.message || res.statusText || "Request failed", b.requestId || res.headers.get("X-Request-ID") || undefined);
   }

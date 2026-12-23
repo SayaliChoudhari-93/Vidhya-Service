@@ -30,14 +30,19 @@ function convert(p: Prop, raw: string): unknown {
   return raw;
 }
 
-export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidden = [] }: {
-  schema?: string; initial?: Values; submitLabel: string; onSubmit: (v: Values) => void; busy?: boolean; hidden?: string[];
+export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidden = [], onCancel }: {
+  schema?: string; initial?: Values; submitLabel: string; onSubmit: (v: Values) => void; busy?: boolean; hidden?: string[]; onCancel?: () => void;
 }) {
   const required = new Set(schemas[(schema ?? "").replace("[]", "")]?.required ?? []);
   const fields = fieldsOf(schema).filter(([k]) => !hidden.includes(k));
   const [raw, setRaw] = useState<Record<string, string>>(() => {
     const r: Record<string, string> = {};
-    for (const [k, v] of Object.entries(initial ?? {})) r[k] = typeof v === "object" ? JSON.stringify(v) : String(v ?? "");
+    for (const [k, v] of Object.entries(initial ?? {})) {
+      if (v === null || v === undefined) continue;
+      // Dates from the API ("2026-07-10T00:00:00Z") fill a date box as "2026-07-10".
+      r[k] = typeof v === "object" ? JSON.stringify(v) : typeof v === "string" && /^\d{4}-\d{2}-\d{2}T00:00:00Z?$/.test(v) ? v.slice(0, 10)
+        : typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) ? v.slice(0, 16) : String(v);
+    }
     return r;
   });
   const [err, setErr] = useState<string | null>(null);
@@ -64,20 +69,20 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
     <form onSubmit={submit} className="form">
       {fields.length === 0 && <p className="muted">No details needed.</p>}
       {fields.map(([k, p]) => {
-        const label = humanize(k) + (required.has(k) ? " *" : "");
+        const label = <>{humanize(k)}{required.has(k) && <span className="req" aria-hidden>*</span>}{required.has(k) && <span className="sr-only"> (required)</span>}</>;
         const param = fieldParam(k);
         if (param && p.type === "string") return <IdPicker key={k} param={param} label={humanize(k).replace(/ ID$/i, "")} value={raw[k]} onChange={(id) => set(k, id)} />;
-        if (p.type === "boolean") return <label key={k} className="check"><input type="checkbox" checked={raw[k] === "true"} onChange={(e) => set(k, String(e.target.checked))} /> {humanize(k)}</label>;
+        if (p.type === "boolean") return <label key={k} className="check"><span className="switch"><input type="checkbox" checked={raw[k] === "true"} onChange={(e) => set(k, String(e.target.checked))} /><span /></span> {humanize(k)}</label>;
         const choices = p.enum ?? (p.type === "string" ? enumFor(schema, k) : undefined);
         if (choices) return (
           <label key={k} className="field"><span>{label}</span>
             <select aria-label={humanize(k)} value={raw[k] ?? ""} onChange={(e) => set(k, e.target.value)}>
-              <option value="">Choose…</option>{choices.map((x) => <option key={x} value={x}>{humanize(x.toLowerCase())}</option>)}
+              <option value="">Choose…</option>{choices.map((x) => <option key={x} value={x}>{humanize(x.toLowerCase().replace(/_/g, " "))}</option>)}
             </select></label>
         );
         const complex = p.type === "object" || !!p.ref || (p.type === "array" && (p.items === "object" || !p.items));
         if (complex || isLong(k)) return (
-          <label key={k} className="field wide"><span>{label}{complex ? " (JSON)" : ""}</span>
+          <label key={k} className="field wide"><span>{label}{complex && <span className="hint"> · JSON</span>}</span>
             <textarea rows={complex ? 5 : 3} value={raw[k] ?? ""} onChange={(e) => set(k, e.target.value)} placeholder={complex ? (p.type === "array" ? "[ { … } ]" : "{ … }") : p.description} /></label>
         );
         return (
@@ -91,8 +96,11 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
           </label>
         );
       })}
-      {err && <div className="note bad" role="alert">{err}</div>}
-      <div className="form-actions"><Button kind="primary" type="submit" disabled={busy}>{busy ? "Saving…" : submitLabel}</Button></div>
+      {err && <div className="note bad field wide" role="alert">{err}</div>}
+      <div className="form-actions">
+        {onCancel && <Button kind="ghost" onClick={onCancel}>Cancel</Button>}
+        <Button kind="primary" type="submit" disabled={busy}>{busy ? "Saving…" : submitLabel}</Button>
+      </div>
     </form>
   );
 }

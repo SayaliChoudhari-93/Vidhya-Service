@@ -1,0 +1,88 @@
+# Vidhya: one-machine demo (staging) stack.
+#
+# Everything runs on a single server: Postgres, the database migrations
+# (Liquibase), the Go API and the web app behind Caddy, which serves the
+# UI and gets a free HTTPS certificate automatically.
+#
+# Used by devops/demo/setup.sh; the step-by-step guide is
+# docs/operations/deploy-aws-demo.md. For DEMO DATA ONLY: never put real
+# children's data on this machine (see the guide, "Before real use").
+
+name: vidhya-demo
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # No "ports:": the database is reachable only inside this stack.
+
+  # Applies sql/changelogs, then exits. Runs on every `up`; already-applied
+  # changesets are skipped.
+  migrate:
+    build: ../local/liquibase
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME}
+      DB_MASTER_USER: ${DB_USER}
+      DB_MASTER_PASS: ${DB_PASS}
+    volumes:
+      - ../../sql:/mnt/artifacts:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      target: release
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_SSLMODE: disable
+      APP_SERVER_ADDRESS: ":8080"
+      APP_SERVER_URL_PREFIX: /vidhyaservice
+      APP_TRUST_PROXY_HEADERS: "true"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Only this machine can call the API directly (the seed script does);
+    # everyone else goes through Caddy on 443.
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  web:
+    build:
+      context: ../../web
+      dockerfile: ../devops/demo/web.Dockerfile
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api

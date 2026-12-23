@@ -73,7 +73,7 @@ STAFF rows name the custom-role permission the staff member needs.
 | POST | `/v1/auth/password-reset/confirm` | Set a new password from a reset or invitation link | public | Sign-in pages |
 | POST | `/v1/auth/password-reset/request` | Email a password reset link | public | Sign-in pages |
 | POST | `/v1/auth/password/change` | Change your password | ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER | Profile menu › Profile and password |
-| POST | `/v1/auth/refresh` | Exchange a refresh token for a new session | public | Not called: The refresh token comes back in the response body; keeping a long-lived token where page scripts can read it is not safe. The UI signs in again instead, until the backend sets it as an httpOnly cookie (docs/ui/pending-backend.md #1). |
+| POST | `/v1/auth/refresh` | Exchange a refresh token for a new session | public | Sign-in pages |
 
 ## Calendar
 

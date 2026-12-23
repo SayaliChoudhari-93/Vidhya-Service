@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Shell } from "./components/Shell";
-import { Spinner } from "./components/ui";
+import { Spinner, ToastProvider } from "./components/ui";
+import { NamesProvider } from "./names";
 import { ForgotPassword, Login, SetPassword } from "./pages/Auth";
 import { PageView } from "./pages/PageView";
 import { useSession } from "./session";
@@ -22,13 +23,13 @@ export function App() {
   // A role that must use two-factor sign-in sets it up before anything else.
   if (s.mfaSetupRequired && !loc.pathname.startsWith("/account/account/two-factor")) return <Navigate to="/account/account/two-factor" replace />;
   return (
-    <Shell>
+    <NamesProvider><ToastProvider><Shell>
       <Routes>
         <Route path="/" element={<PageView />} />
         <Route path="/:section/:page" element={<PageView />} />
         <Route path="/:section/:page/:tab" element={<PageView />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </Shell>
+    </Shell></ToastProvider></NamesProvider>
   );
 }

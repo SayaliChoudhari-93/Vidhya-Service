@@ -1,10 +1,16 @@
 // One API operation on screen.
-//   GET  -> loads when its IDs are known and shows the result; rows of a
-//           list get a "Select" button that sets the ID for the next step.
+//   GET  -> loads when its IDs are known and shows the result. Required
+//           filters are filled from context (the academic year in the top
+//           bar, this month) so a list never opens on an error. Rows of a
+//           list get a "Select" button that sets the ID for the next step,
+//           and a "⋯" menu with the writes that act on that row (edit,
+//           delete, approve…), so the toolbar keeps only "create" actions.
 //   CSV/PDF -> a Download button (the token never goes into a URL).
-//   POST/PUT/DELETE -> a button that opens a form built from the request
-//           schema; DELETE asks for confirmation. Lists reload afterwards.
-import { useEffect, useState } from "react";
+//   POST/PUT/DELETE -> a drawer with a form built from the request schema;
+//           DELETE asks for confirmation. A save shows a toast and lists
+//           reload; a result worth reading (codes, links) stays on screen.
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Download, Info, MoreHorizontal, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { api, download, fillPath, newIdempotencyKey } from "../api/client";
 import { op as getOp, schemas, type Operation } from "../api/catalog";
 import { fixedFor, usePage } from "../pageContext";
@@ -13,15 +19,30 @@ import { useSession } from "../session";
 import { DataView } from "./DataView";
 import { IdPicker } from "./IdPicker";
 import { SchemaForm, toApiTimes, type Values } from "./SchemaForm";
-import { Button, Card, ErrorNote, Modal, Spinner, humanize } from "./ui";
+import { Button, Card, ErrorNote, Modal, Note, Skeleton, humanize, useToast } from "./ui";
 
 export const shortKey = (o: Operation) => o.key.replace("/v1/schools/{school_id}", "~");
 const pathParams = (o: Operation) => o.params.filter((p) => p.in === "path").map((p) => p.name);
 const queryParams = (o: Operation) => o.params.filter((p) => p.in === "query" && !["limit", "offset"].includes(p.name));
+const thisMonth = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 7);
 
-function useMissing(o: Operation) {
+/** Query values a list can start with, from what the page already knows. */
+function defaultQuery(o: Operation, values: Record<string, string | undefined>): Record<string, string> {
+  const q: Record<string, string> = {};
+  for (const p of queryParams(o)) {
+    if (p.name === "academicYearId" && values.year_id) q[p.name] = values.year_id;
+    if (p.name === "month") q[p.name] = thisMonth();
+    if (p.name === "months") q[p.name] = "6";
+  }
+  return q;
+}
+
+/** "List fee items" -> "Fee items": the panel is the list, not the verb. */
+export const panelTitle = (s: string) => s.replace(/^(List|Get|Show|View) (all |the |a |an )?/i, "").replace(/^./, (c) => c.toUpperCase());
+
+function useMissing(o: Operation, extra?: Record<string, string>) {
   const page = usePage();
-  return pathParams(o).filter((n) => !page.values[n]);
+  return pathParams(o).filter((n) => !(extra?.[n] ?? page.values[n]));
 }
 
 /** Pickers for the path IDs an operation still needs. */
@@ -30,16 +51,43 @@ export function NeedIds({ names }: { names: string[] }) {
   return (
     <div className="pickers">
       {names.map((n) => (
-        <IdPicker key={n} param={n} value={page.picked[n]?.id} onChange={(id, label) => page.pick(n, id ? { id, label } : null)} />
+        <IdPicker key={n} param={n} autoSingle value={page.picked[n]?.id} onChange={(id, label) => page.pick(n, id ? { id, label } : null)} />
       ))}
     </div>
   );
 }
 
-export function GetPanel({ o, compact }: { o: Operation; compact?: boolean }) {
+function RowMenu({ ops, param, row, id }: { ops: Operation[]; param: string; row: Row; id: string }) {
+  const [open, setOpen] = useState(false);
+  const [run, setRun] = useState<Operation | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [open]);
+  const label = String(row.name ?? row.title ?? (row.firstName ? `${row.firstName} ${row.lastName ?? ""}` : ""));
+  return (
+    <div className="dots" ref={ref}>
+      <Button kind="ghost" size="sm" icon={MoreHorizontal} aria-label={`Actions${label ? " for " + label : ""}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} />
+      {open && (
+        <div className="dots-menu" role="menu">
+          {ops.map((o) => {
+            const I = o.method === "DELETE" ? Trash2 : o.method === "PUT" || o.method === "PATCH" ? Pencil : Zap;
+            return <button key={o.key} role="menuitem" className={o.method === "DELETE" ? "danger" : ""} onClick={() => { setOpen(false); setRun(o); }}><I size={16} aria-hidden />{o.summary}</button>;
+          })}
+        </div>
+      )}
+      {run && <ActionDialog o={run} values={{ [param]: id }} initial={run.method === "PUT" || run.method === "PATCH" ? row : undefined} subtitle={label || undefined} onClose={() => setRun(null)} />}
+    </div>
+  );
+}
+
+export function GetPanel({ o, compact, rowOps = [] }: { o: Operation; compact?: boolean; rowOps?: Operation[] }) {
   const page = usePage();
   const missing = useMissing(o);
-  const [query, setQuery] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState<Record<string, string>>(() => defaultQuery(o, page.values));
   const [data, setData] = useState<unknown>(undefined);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -48,6 +96,12 @@ export function GetPanel({ o, compact }: { o: Operation; compact?: boolean }) {
   const needQuery = o.params.filter((p) => p.in === "query" && (p.required || p.name === "q") && !query[p.name]).map((p) => p.name);
   const ready = missing.length === 0 && needQuery.length === 0;
   const key = pathParams(o).map((n) => page.values[n]).join("|") + JSON.stringify(query) + offset + page.version;
+  // The year in the top bar may arrive after the panel: fill it in then.
+  useEffect(() => {
+    const d = defaultQuery(o, page.values);
+    if (Object.keys(d).some((k) => !query[k])) setQuery((q) => ({ ...d, ...Object.fromEntries(Object.entries(q).filter(([, v]) => v)) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page.values.year_id]);
 
   useEffect(() => {
     if (!ready || o.binary) return;
@@ -67,18 +121,24 @@ export function GetPanel({ o, compact }: { o: Operation; compact?: boolean }) {
   const picker = rp?.picker;
   const rows = picker ? rowsOf(data, picker) : [];
   const selectable = !!picker && rows.length > 0;
+  const myRowOps = param ? rowOps.filter((w) => pathParams(w).includes(param)) : [];
   const actions = selectable ? (r: Row) => {
     const id = picker!.id(r);
     const on = page.picked[param!]?.id === id;
-    return <Button kind={on ? "primary" : "link"} aria-pressed={on} onClick={() => page.pick(param!, on ? null : { id, label: picker!.label(r) })}>{on ? "Selected" : "Select"}</Button>;
+    return (
+      <span className="split">
+        <Button kind={on ? "primary" : "link"} size="sm" icon={on ? Check : undefined} aria-pressed={on} onClick={() => page.pick(param!, on ? null : { id, label: picker!.label(r) })}>{on ? "Selected" : "Select"}</Button>
+        {myRowOps.length > 0 && <RowMenu ops={myRowOps} param={param!} row={r} id={id} />}
+      </span>
+    );
   } : undefined;
 
   if (o.binary) {
     const ext = o.binary.includes("pdf") ? "pdf" : "csv";
     return (
-      <Card title={o.summary}>
+      <Card title={o.summary} icon={Download}>
         {missing.length ? <NeedIds names={missing} /> : (
-          <Button onClick={() => download(fillPath(o.path, page.values), `${o.summary.replace(/\W+/g, "-").toLowerCase()}.${ext}`).catch(setErr)}>
+          <Button icon={Download} onClick={() => download(fillPath(o.path, page.values), `${o.summary.replace(/\W+/g, "-").toLowerCase()}.${ext}`).catch(setErr)}>
             Download {ext.toUpperCase()}
           </Button>
         )}
@@ -87,7 +147,7 @@ export function GetPanel({ o, compact }: { o: Operation; compact?: boolean }) {
     );
   }
   return (
-    <Card title={o.summary} actions={!compact && o.description ? <details className="help"><summary>About</summary><p>{o.description}</p></details> : undefined}>
+    <Card title={panelTitle(o.summary)} actions={!compact && o.description ? <details className="help"><summary><Info size={14} aria-hidden />About</summary><p>{o.description}</p></details> : undefined}>
       {missing.length > 0 && <NeedIds names={missing} />}
       {queryParams(o).length > 0 && (
         <div className="filters">
@@ -96,20 +156,21 @@ export function GetPanel({ o, compact }: { o: Operation; compact?: boolean }) {
               onChange={(id) => { setOffset(0); setQuery((q) => ({ ...q, [p.name]: id })); }} />
           ) : (
             <label key={p.name} className="field small"><span>{humanize(p.name)}</span>
-              <input type={/(date|^from$|^to$|asOf)/i.test(p.name) ? "date" : "text"}
+              <input type={p.name === "month" ? "month" : /(date|^from$|^to$|asOf)/i.test(p.name) ? "date" : p.name === "months" ? "number" : "text"}
                 value={query[p.name] ?? ""} placeholder={p.description}
                 onChange={(e) => { setOffset(0); setQuery((q) => ({ ...q, [p.name]: e.target.value })); }} /></label>
           ))}
         </div>
       )}
       {missing.length === 0 && needQuery.length > 0 && <p className="muted">Type {needQuery.map(humanize).join(", ").toLowerCase()} to search.</p>}
-      {ready && busy && <Spinner />}
+      {ready && busy && data === undefined && <Skeleton />}
       <ErrorNote error={err} />
-      {ready && !busy && !err && <DataView data={data} actions={actions} />}
-      {paged && ready && (
+      {ready && data !== undefined && !err && <div style={{ opacity: busy ? 0.55 : 1, transition: "opacity .15s" }}><DataView data={data} actions={actions} selected={param ? (r) => page.picked[param]?.id === picker!.id(r) : undefined} /></div>}
+      {paged && ready && (Array.isArray(data) && (data.length >= 50 || offset > 0)) && (
         <div className="pager">
-          <Button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous</Button>
-          <Button disabled={!Array.isArray(data) || data.length < 50} onClick={() => setOffset(offset + 50)}>Next</Button>
+          <span className="count">Rows {offset + 1}–{offset + (Array.isArray(data) ? data.length : 0)}</span>
+          <Button size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous</Button>
+          <Button size="sm" disabled={!Array.isArray(data) || data.length < 50} onClick={() => setOffset(offset + 50)}>Next</Button>
         </div>
       )}
     </Card>
@@ -117,36 +178,25 @@ export function GetPanel({ o, compact }: { o: Operation; compact?: boolean }) {
 }
 
 const VERB: Record<string, string> = { POST: "Save", PUT: "Save changes", PATCH: "Save changes", DELETE: "Delete" };
+// A result worth reading after a save: one-time codes, links, temporary passwords.
+const KEEP = /code|token|password|link|url|secret|recovery|invite|otp|summary|created|skipped|errors|count/i;
+const worthShowing = (r: unknown) => Array.isArray(r) ? r.length > 0 : !!r && typeof r === "object" && Object.keys(r as object).some((k) => KEEP.test(k));
 
-export function ActionButton({ o, label, initial, onDone }: { o: Operation; label?: string; initial?: Values; onDone?: (r: unknown) => void }) {
+/** The drawer that runs one write. `values` sets path IDs (a row's ID). */
+export function ActionDialog({ o, label, initial, values, subtitle, onClose, onDone }: {
+  o: Operation; label?: string; initial?: Values; values?: Record<string, string>; subtitle?: string; onClose: () => void; onDone?: (r: unknown) => void;
+}) {
   const page = usePage();
   const s = useSession();
-  const [open, setOpen] = useState(false);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [result, setResult] = useState<unknown>(undefined);
-  const [query, setQuery] = useState<Record<string, string>>({});
-  const missing = useMissing(o);
+  const [query, setQuery] = useState<Record<string, string>>(() => defaultQuery(o, page.values));
+  const missing = useMissing(o, values);
   const hide = fixedFor(s.user?.role).map((p) => p.replace(/_id$/, "") + "Id")
     .concat(s.user?.role === "PARENT" || s.user?.role === "STUDENT" ? ["studentUserId", "subjectUserId"] : []);
-
-  const run = async (body?: Values) => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const r = await api(o.method, fillPath(o.path, page.values), {
-        query, body: o.body ? toApiTimes(withFixedIds(body ?? {})) : undefined,
-        idempotencyKey: o.method === "POST" ? newIdempotencyKey() : undefined,
-      });
-      setResult(r ?? { done: true });
-      page.bump();
-      onDone?.(r);
-    } catch (e) {
-      setErr(e);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const title = label ?? o.summary;
 
   // A parent or student never picks the child: it is the selected child
   // or themself. The server checks it again.
@@ -158,45 +208,119 @@ export function ActionButton({ o, label, initial, onDone }: { o: Operation; labe
     }
     return b;
   };
-  const title = label ?? o.summary;
+  const run = async (body?: Values) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api(o.method, fillPath(o.path, { ...page.values, ...values }), {
+        query, body: o.body ? toApiTimes(withFixedIds(body ?? {})) : undefined,
+        idempotencyKey: o.method === "POST" ? newIdempotencyKey() : undefined,
+      });
+      page.bump();
+      onDone?.(r);
+      toast(o.method === "DELETE" ? "Deleted." : "Saved.");
+      if (worthShowing(r)) setResult(r); else onClose();
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <>
-      <Button kind={o.method === "DELETE" ? "danger" : "secondary"} onClick={() => { setOpen(true); setResult(undefined); setErr(null); }}>{title}</Button>
-      {open && (
-        <Modal title={title} onClose={() => setOpen(false)}>
-          {o.description && <p className="caption">{o.description}</p>}
-          {missing.length > 0 && <NeedIds names={missing} />}
-          {queryParams(o).map((p) => (
-            <label key={p.name} className="field"><span>{humanize(p.name)}{p.required ? " *" : ""}</span>
-              <input value={query[p.name] ?? ""} placeholder={p.description} onChange={(e) => setQuery((q) => ({ ...q, [p.name]: e.target.value }))} /></label>
-          ))}
-          {result !== undefined ? (
-            <div><div className="note good" role="status">Done.</div><DataView data={result} /><div className="form-actions"><Button kind="primary" onClick={() => setOpen(false)}>Close</Button></div></div>
-          ) : missing.length > 0 ? null : o.body ? (
-            <SchemaForm schema={o.body} initial={initial} submitLabel={VERB[o.method] ?? "Save"} busy={busy} onSubmit={run} hidden={hide} />
-          ) : (
-            <div className="form-actions">
-              {o.method === "DELETE" && <p>This cannot be undone. Continue?</p>}
-              <Button kind={o.method === "DELETE" ? "danger" : "primary"} disabled={busy} onClick={() => run()}>{busy ? "Working…" : o.method === "DELETE" ? "Yes, delete" : "Confirm"}</Button>
+    <Modal title={title} subtitle={subtitle ?? (o.description ? o.description.split(/(?<=\.)\s/)[0] : undefined)} onClose={onClose} side={o.method !== "DELETE"}>
+      {missing.length > 0 && <NeedIds names={missing} />}
+      {result !== undefined ? (
+        <div><Note tone="good">Done. Keep anything below that you need: it may not be shown again.</Note><DataView data={result} /><div className="form-actions"><Button kind="primary" onClick={onClose}>Close</Button></div></div>
+      ) : (
+        <>
+          {queryParams(o).length > 0 && (
+            <div className="form" style={{ marginBottom: 14 }}>
+              {queryParams(o).map((p) => (
+                <label key={p.name} className="field"><span>{humanize(p.name)}{p.required && <span className="req">*</span>}</span>
+                  <input type={/(date|asOf)/i.test(p.name) ? "date" : "text"} value={query[p.name] ?? ""} placeholder={p.description} onChange={(e) => setQuery((q) => ({ ...q, [p.name]: e.target.value }))} /></label>
+              ))}
             </div>
           )}
-          <ErrorNote error={err} />
-        </Modal>
+          {missing.length > 0 ? null : o.body ? (
+            <SchemaForm schema={o.body} initial={initial} submitLabel={VERB[o.method] ?? "Save"} busy={busy} onSubmit={run} hidden={hide} onCancel={onClose} />
+          ) : (
+            <div className="form-actions" style={{ justifyContent: "space-between" }}>
+              <p style={{ margin: 0 }}>{o.method === "DELETE" ? "This cannot be undone. Continue?" : "Ready when you are."}</p>
+              <span className="split">
+                <Button kind="ghost" onClick={onClose}>Cancel</Button>
+                <Button kind={o.method === "DELETE" ? "danger" : "primary"} className={o.method === "DELETE" ? "solid" : undefined} disabled={busy} onClick={() => run()}>{busy ? "Working…" : o.method === "DELETE" ? "Yes, delete" : "Confirm"}</Button>
+              </span>
+            </div>
+          )}
+        </>
       )}
+      <ErrorNote error={err} />
+    </Modal>
+  );
+}
+
+export function ActionButton({ o, label, initial, onDone, primary }: { o: Operation; label?: string; initial?: Values; onDone?: (r: unknown) => void; primary?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const title = label ?? o.summary;
+  const icon = o.method === "DELETE" ? Trash2 : primary ? Plus : o.method === "PUT" ? Pencil : undefined;
+  return (
+    <>
+      <Button kind={o.method === "DELETE" ? "danger" : primary ? "primary" : "secondary"} icon={icon} onClick={() => setOpen(true)}>{title}</Button>
+      {open && <ActionDialog o={o} label={label} initial={initial} onClose={() => setOpen(false)} onDone={onDone} />}
     </>
   );
 }
 
-/** A generic tab: the reads it may make as panels, the writes as buttons. */
+function MoreActions({ ops }: { ops: Operation[] }) {
+  const [open, setOpen] = useState(false);
+  const [run, setRun] = useState<Operation | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [open]);
+  return (
+    <div className="dots" ref={ref}>
+      <Button aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>More actions <ChevronDown size={15} aria-hidden /></Button>
+      {open && (
+        <div className="dots-menu" role="menu" style={{ left: 0, right: "auto", minWidth: 280 }}>
+          {ops.map((o) => <button key={o.key} role="menuitem" className={o.method === "DELETE" ? "danger" : ""} onClick={() => { setOpen(false); setRun(o); }}>{o.method === "DELETE" ? <Trash2 size={16} aria-hidden /> : <Zap size={16} aria-hidden />}{o.summary}</button>)}
+        </div>
+      )}
+      {run && <ActionDialog o={run} onClose={() => setRun(null)} />}
+    </div>
+  );
+}
+
+/** A generic tab: the reads it may make as panels, the writes as buttons
+ *  (create first), or in the "⋯" menu of the row they act on. */
 export function OperationsTab({ keys }: { keys: string[] }) {
   const s = useSession();
   const ops = keys.map(getOp).filter((o) => s.user && (o.public || (o.roles.includes(s.user.role) && (s.user.role !== "STAFF" || !o.staffPermission || s.permissions.includes(o.staffPermission)))));
   const reads = ops.filter((o) => o.method === "GET");
   const writes = ops.filter((o) => o.method !== "GET");
+  // Writes whose last path ID is the ID of a list shown on this tab.
+  const listed = new Set(reads.map((o) => rowPicker(shortKey(o))?.param).filter(Boolean) as string[]);
+  const onRow = (w: Operation) => { const ps = pathParams(w).filter((p) => p !== "school_id"); return ps.length > 0 && listed.has(ps[ps.length - 1]); };
+  const rowOps = writes.filter(onRow);
+  const bar = writes.filter((w) => !onRow(w));
+  const primary = bar.find((w) => w.method === "POST" && pathParams(w).every((p) => p === "school_id")) ?? bar.find((w) => w.method === "POST");
+  const rest = bar.filter((w) => w !== primary);
+  const inline = rest.slice(0, primary ? 2 : 3);
+  const more = rest.slice(inline.length);
   return (
     <div className="ops">
-      {writes.length > 0 && <div className="toolbar">{writes.map((o) => <ActionButton key={o.key} o={o} />)}</div>}
-      {reads.map((o) => <GetPanel key={o.key} o={o} />)}
+      {bar.length > 0 && (
+        <div className="toolbar">
+          {primary && <ActionButton o={primary} primary />}
+          {inline.map((o) => <ActionButton key={o.key} o={o} />)}
+          {more.length > 0 && <MoreActions ops={more} />}
+        </div>
+      )}
+      {reads.map((o) => <GetPanel key={o.key} o={o} rowOps={rowOps} />)}
+      {reads.length === 0 && rowOps.length > 0 && <div className="toolbar">{rowOps.map((o) => <ActionButton key={o.key} o={o} />)}</div>}
     </div>
   );
 }

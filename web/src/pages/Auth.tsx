@@ -3,20 +3,36 @@
 // /reset-password?token=…; the token leaves the address bar at once).
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api } from "../api/client";
+import { CalendarCheck, IndianRupee, ShieldCheck, Users } from "lucide-react";
+import { api, setKeepSignedIn } from "../api/client";
 import { useSession } from "../session";
 import { Button, ErrorNote } from "../components/ui";
 
-interface LoginResponse { accessToken?: string; mfaRequired?: boolean; mfaToken?: string; mfaSetupRequired?: boolean; recoveryCodesRemaining?: number }
+interface LoginResponse { accessToken?: string; refreshInCookie?: boolean; mfaRequired?: boolean; mfaToken?: string; mfaSetupRequired?: boolean; recoveryCodesRemaining?: number }
 
 function Frame({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
     <main className="auth">
-      <div className="card">
-        <div className="brand" style={{ color: "var(--teal)", marginBottom: 12 }}>Vidhya</div>
-        <h1>{title}</h1>
-        {sub && <p className="caption">{sub}</p>}
-        {children}
+      <aside className="auth-art" aria-hidden>
+        <div className="brand"><span className="brand-mark">V</span>Vidhya</div>
+        <div>
+          <h2>One calm place for the whole school day.</h2>
+          <p>Attendance, marks, fees, timetables and every message to families, each person seeing only what their role allows.</p>
+          <div className="auth-points">
+            <div><CalendarCheck size={20} />Registers in a tap, parents told the same day</div>
+            <div><IndianRupee size={20} />Receipts, dues and the day book, always balanced</div>
+            <div><Users size={20} />Principals, teachers, parents and students, one login each</div>
+            <div><ShieldCheck size={20} />Children's data masked, audited and kept only as long as the law allows</div>
+          </div>
+        </div>
+        <p className="caption" style={{ color: "rgba(255,255,255,.6)" }}>Built for schools in Delhi</p>
+      </aside>
+      <div className="auth-panel">
+        <div className="card">
+          <h1>{title}</h1>
+          {sub && <p className="caption" style={{ marginBottom: 18 }}>{sub}</p>}
+          {children}
+        </div>
       </div>
     </main>
   );
@@ -33,10 +49,13 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [warn, setWarn] = useState<string | null>(null);
+  const [keep, setKeep] = useState(false);
 
   const finish = async (r: LoginResponse) => {
     if (r.mfaRequired && r.mfaToken) return setMfaToken(r.mfaToken);
     if (!r.accessToken) return;
+    // The refresh token, if any, is in an httpOnly cookie; remember only the choice.
+    setKeepSignedIn(keep && !!r.refreshInCookie);
     await s.signIn(r.accessToken);
     s.setMfaSetupRequired(!!r.mfaSetupRequired);
     if (typeof r.recoveryCodesRemaining === "number" && r.recoveryCodesRemaining <= 2) setWarn(`Only ${r.recoveryCodesRemaining} recovery codes left.`);
@@ -49,12 +68,12 @@ export function Login() {
     setErr(null);
     try {
       if (!mfaToken) {
-        // "Remember this device" is not offered: the refresh token would be
-        // readable by page scripts (docs/ui/pending-backend.md #1).
-        await finish(await api<LoginResponse>("POST", "/v1/auth/login", { body: { email, password, rememberDevice: false } }));
+        // "Keep me signed in" asks for a refresh token, which the server sets
+        // as an httpOnly cookie because the client sends X-Refresh-Transport.
+        await finish(await api<LoginResponse>("POST", "/v1/auth/login", { body: { email, password, rememberDevice: keep } }));
       } else {
         await finish(await api<LoginResponse>("POST", "/v1/auth/mfa/verify", {
-          body: useRecovery ? { mfaToken, recoveryCode: code.trim() } : { mfaToken, code: code.trim() },
+          body: useRecovery ? { mfaToken, recoveryCode: code.trim(), rememberDevice: keep } : { mfaToken, code: code.trim(), rememberDevice: keep },
         }));
       }
     } catch (x) {
@@ -85,9 +104,10 @@ export function Login() {
       <form className="form" onSubmit={submit}>
         <label className="field"><span>Email</span><input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
         <label className="field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+        <label className="check"><span className="switch"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /><span /></span>Keep me signed in on this device</label>
         <ErrorNote error={err} />
         {warn && <div className="note warn">{warn}</div>}
-        <div className="form-actions"><Link to="/forgot-password">Forgot password?</Link><Button kind="primary" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button></div>
+        <div className="form-actions" style={{ justifyContent: "space-between" }}><Link to="/forgot-password">Forgot password?</Link><Button kind="primary" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button></div>
       </form>
     </Frame>
   );

@@ -126,7 +126,7 @@ explains why it exists (`src/services/<module>/`). For the endpoints, see
 The school's screens, for every role, built from the design boards
 (top bar for who and where, side menu for sections, tabs for views).
 
-- **Every API is reachable.** All 258 operations are on a screen
+- **Every API is reachable.** All 274 operations are on a screen
   (`docs/ui/api-inventory.md`), and a test fails if a new API has no place
   or if a role is shown a page the server would refuse.
 - **Menus follow the person:** role, a STAFF member's custom-role
@@ -138,10 +138,24 @@ The school's screens, for every role, built from the design boards
   save), marks entry for a whole class, the fee counter with receipt PDF,
   the notification inbox, family-concern threads and the confidential
   complaint box.
-- **Safe by design:** the token stays in the tab (no "remember me" until
-  the server sets an httpOnly cookie), links from emails drop their token
-  from the address bar, downloads never put a token in a URL, errors show a
-  reference for support. Rules: `docs/engineering/RULES.md` §7.
+- **Clear to use (UI v2):** a calm design system (bundled Inter and Space
+  Grotesk fonts, one accent colour, icons for every page); a side menu that
+  folds into groups or an icon rail; breadcrumbs; `Ctrl K` to jump to any
+  page, tab or student; tables with names instead of IDs, a quick filter
+  and sortable columns; "create" as the one primary button and edit,
+  delete, approve in each row's ⋯ menu; forms in a side drawer with a
+  toast on save; lists that need the academic year or month take them from
+  the top bar, so no list opens on an error.
+- **Purpose-built views:** a greeting dashboard with quick links and a
+  "needs attention" list; Trends (attendance % and fees by month); the
+  week timetable (add a period by clicking an empty cell, change or delete
+  in place) and the whole school's day; the monthly attendance register;
+  the exam date sheet; each child's card with an attendance ring.
+- **Safe by design:** the access token stays in the tab; "Keep me signed
+  in" puts the refresh token only in the server's httpOnly cookie and
+  refreshes silently; links from emails drop their token from the address
+  bar, downloads never put a token in a URL, errors show a reference for
+  support. Rules: `docs/engineering/RULES.md` §7.
 - **What the backend still needs** for the UI: `docs/ui/pending-backend.md`.
 
 ## Proposed next
