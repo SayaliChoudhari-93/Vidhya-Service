@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"vidhya-service/src/services/familynotify"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -45,9 +46,10 @@ type feeRepo = repository.FeeRepository
 
 // Service implements fee management.
 type Service struct {
-	repo *repository.PilotRepository
-	fees *repository.FeeRepository
-	now  func() time.Time
+	repo    *repository.PilotRepository
+	fees    *repository.FeeRepository
+	now     func() time.Time
+	notices *familynotify.Notifier // nil: families are not told (tests)
 }
 
 // NewService creates a fees Service.

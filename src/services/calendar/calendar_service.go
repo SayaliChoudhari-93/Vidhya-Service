@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"vidhya-service/src/services/familynotify"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -39,12 +40,14 @@ type CreateHolidayRequest struct {
 
 // Service implements calendar operations.
 type Service struct {
-	repo *repository.PilotRepository
+	repo    *repository.PilotRepository
+	notices *familynotify.Notifier // nil: families are not told (tests)
+	now     func() time.Time
 }
 
 // NewService creates a calendar Service.
 func NewService(repo *repository.PilotRepository) *Service {
-	return &Service{repo: repo}
+	return &Service{repo: repo, now: time.Now}
 }
 
 // CreateAcademicYear inserts a new academic year.
@@ -159,6 +162,7 @@ func (s *Service) CreateHoliday(ctx context.Context, schoolID string, req Create
 	if err := s.repo.CreateHoliday(ctx, h); err != nil {
 		return nil, fmt.Errorf("calendar.CreateHoliday: %w", err)
 	}
+	s.noticeCreated(ctx, h)
 	return h, nil
 }
 

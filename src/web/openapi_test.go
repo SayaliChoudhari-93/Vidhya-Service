@@ -37,8 +37,10 @@ import (
 	"vidhya-service/src/services/auth"
 	"vidhya-service/src/services/calendar"
 	"vidhya-service/src/services/childprotection"
+	"vidhya-service/src/services/complaint"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/services/exam"
+	"vidhya-service/src/services/familyconcern"
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/services/grading"
 	"vidhya-service/src/services/me"
@@ -298,9 +300,9 @@ var apiDocs = map[string]apiOp{
 
 	// --------------------------------------------------------- attendance
 	"POST /v1/schools/{school_id}/attendance": {Tag: "Attendance", Summary: "Mark one student's attendance", Req: attendance.MarkRequest{}, Resp: model.Attendance{}, Status: 201,
-		Desc: "Teachers only for classes they teach."},
+		Desc: "Teachers only for classes they teach. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day."},
 	"POST /v1/schools/{school_id}/attendance/bulk": {Tag: "Attendance", Summary: "Mark a whole class", Req: attendance.BulkMarkRequest{}, Resp: []model.Attendance{}, Status: 201,
-		Desc: "Send an `Idempotency-Key` header."},
+		Desc: "Send an `Idempotency-Key` header. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day."},
 	"DELETE /v1/schools/{school_id}/attendance/{attendance_id}": {Tag: "Attendance", Summary: "Delete an attendance record", Status: 204},
 	"GET /v1/schools/{school_id}/classes/{class_id}/attendance": {Tag: "Attendance", Summary: "A class's attendance on a date", Resp: []model.Attendance{},
 		Query: []string{"date:YYYY-MM-DD (required)"}},
@@ -360,11 +362,13 @@ var apiDocs = map[string]apiOp{
 	"PUT /v1/schools/{school_id}/academic-years/{year_id}/terms/{term_id}": {Tag: "Calendar", Summary: "Update a term", Req: calendar.UpdateTermRequest{}, Resp: model.Term{},
 		Desc: "Omitted fields keep their value. 409 if another term of the year has the name."},
 	"DELETE /v1/schools/{school_id}/academic-years/{year_id}/terms/{term_id}": {Tag: "Calendar", Summary: "Delete a term", Status: 204},
-	"POST /v1/schools/{school_id}/holidays":                                   {Tag: "Calendar", Summary: "Add a holiday", Req: calendar.CreateHolidayRequest{}, Resp: model.Holiday{}, Status: 201},
-	"GET /v1/schools/{school_id}/holidays":                                    {Tag: "Calendar", Summary: "Holidays", Resp: []model.Holiday{}},
+	"POST /v1/schools/{school_id}/holidays": {Tag: "Calendar", Summary: "Add a holiday", Req: calendar.CreateHolidayRequest{}, Resp: model.Holiday{}, Status: 201,
+		Desc: "A holiday in the next 30 days is short notice: every parent of the school is told in the app and by email. Holidays further ahead are only in the calendar."},
+	"GET /v1/schools/{school_id}/holidays": {Tag: "Calendar", Summary: "Holidays", Resp: []model.Holiday{}},
 	"PUT /v1/schools/{school_id}/holidays/{holiday_id}": {Tag: "Calendar", Summary: "Update a holiday", Req: calendar.UpdateHolidayRequest{}, Resp: model.Holiday{},
-		Desc: "Omitted fields keep their value; an empty `academicYearId` clears it. 409 if another holiday is on the date."},
-	"DELETE /v1/schools/{school_id}/holidays/{holiday_id}": {Tag: "Calendar", Summary: "Delete a holiday", Status: 204},
+		Desc: "Omitted fields keep their value; an empty `academicYearId` clears it. 409 if another holiday is on the date. Moving a holiday from or to a date in the next 30 days tells every parent."},
+	"DELETE /v1/schools/{school_id}/holidays/{holiday_id}": {Tag: "Calendar", Summary: "Delete a holiday", Status: 204,
+		Desc: "Cancelling a holiday in the next 30 days tells every parent that school is open that day."},
 
 	// --------------------------------------------------------- operations
 	"POST /v1/schools/{school_id}/timetable":                   {Tag: "Timetable and homework", Summary: "Create or replace a timetable period", Req: operations.TimetableSlotRequest{}, Resp: model.TimetableSlot{}, Status: 201},
@@ -380,7 +384,7 @@ var apiDocs = map[string]apiOp{
 		Query: []string{"status:PENDING, APPROVED or REJECTED"}},
 	"POST /v1/schools/{school_id}/leave-requests/{leave_id}/review": {Tag: "Leave", Summary: "Approve or reject leave", Req: operations.ReviewLeaveRequest{}, Resp: model.LeaveRequest{}},
 	"POST /v1/schools/{school_id}/announcements": {Tag: "Announcements", Summary: "Publish an announcement", Req: operations.AnnouncementRequest{}, Resp: operations.AnnouncementResult{}, Status: 201,
-		Desc: "Addresses the whole school, one division (`classId`) or a whole standard (`gradeLevel`, including divisions opened later). With `notifyEmail`, emails the audience's students, parents and teachers."},
+		Desc: "Addresses the whole school, one division (`classId`) or a whole standard (`gradeLevel`, including divisions opened later). Every parent in the audience also gets it in the app (bell); `parentsNotified` says how many. With `notifyEmail`, it is also emailed to the audience's students, parents and teachers."},
 	"GET /v1/schools/{school_id}/announcements": {Tag: "Announcements", Summary: "Announcements", Resp: []model.Announcement{}, Paged: true,
 		Query: []string{"classId:Only announcements for this class"}},
 	"PUT /v1/schools/{school_id}/announcements/{announcement_id}": {Tag: "Announcements", Summary: "Correct an announcement", Req: operations.UpdateAnnouncementRequest{}, Resp: model.Announcement{},
@@ -431,7 +435,7 @@ var apiDocs = map[string]apiOp{
 	"GET /v1/schools/{school_id}/students/{student_id}/concessions":                    {Tag: "Fees", Summary: "A student's concessions", Resp: []model.StudentConcession{}},
 	"DELETE /v1/schools/{school_id}/students/{student_id}/concessions/{concession_id}": {Tag: "Fees", Summary: "Remove a student's concession", Status: 204},
 	"POST /v1/schools/{school_id}/students/{student_id}/payments": {Tag: "Fees", Summary: "Collect a payment", Req: fees.CollectRequest{}, Resp: model.FeePayment{}, Status: 201,
-		Desc: "Issues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice."},
+		Desc: "Issues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice. The child's parents are told at once (amount, date, mode, receipt number), in the app and by email. Separately, every morning families are reminded 3 days before an instalment falls due (with the late fee that applies) and told the day after it falls due unpaid."},
 	"GET /v1/schools/{school_id}/students/{student_id}/payments": {Tag: "Fees", Summary: "A student's payments", Resp: []model.FeePayment{}},
 	"GET /v1/schools/{school_id}/payments": {Tag: "Fees", Summary: "Day book", Resp: fees.DayBook{},
 		Query: []string{"from:First day, YYYY-MM-DD (default today)", "to:Last day, YYYY-MM-DD (default from)", "mode:Only this payment mode", "collectedBy:Only payments collected by this user"},
@@ -441,7 +445,7 @@ var apiDocs = map[string]apiOp{
 	"GET /v1/schools/{school_id}/payments/{payment_id}/receipt.pdf": {Tag: "Fees", Summary: "Receipt as PDF", Content: "application/pdf",
 		Desc: "A printable A4 receipt. Same access as the JSON receipt."},
 	"POST /v1/schools/{school_id}/payments/{payment_id}/reverse": {Tag: "Fees", Summary: "Reverse a payment", Req: fees.ReverseRequest{}, Resp: model.FeePayment{},
-		Desc: "For a bounced cheque or a wrong entry. The payment stays on record as REVERSED and the dues it settled are open again."},
+		Desc: "For a bounced cheque or a wrong entry. The payment stays on record as REVERSED and the dues it settled are open again. The child's parents are told, with the reason."},
 	"POST /v1/schools/{school_id}/student-fees/{student_fee_id}/waive": {Tag: "Fees", Summary: "Waive a fee or its late fee", Req: fees.WaiveRequest{}, Resp: model.StudentFee{}},
 	"POST /v1/schools/{school_id}/fees/late-fees/apply": {Tag: "Fees", Summary: "Update late fees", Resp: fees.LateFeeResult{},
 		Query: []string{"asOf:Day to compute late fees for, YYYY-MM-DD (default today)"},
@@ -534,6 +538,30 @@ var apiDocs = map[string]apiOp{
 		Desc: "ADMIN, PRINCIPAL and the designated officer only. Audited."},
 	"POST /v1/schools/{school_id}/child-protection-concerns/{concern_id}/status": {Tag: "Child protection", Summary: "Record the police report or close a concern", Req: childprotection.UpdateRequest{}, Resp: childprotection.Concern{},
 		Desc: "REPORTED needs `policeReportedAt` and `policeReference`; CLOSED needs a `closureNote`. A closed concern cannot change (409)."},
+	"POST /v1/schools/{school_id}/students/{student_id}/family-concerns": {Tag: "Family concerns", Summary: "Raise a concern about a child", Req: familyconcern.RaiseRequest{}, Resp: familyconcern.Concern{}, Status: 201,
+		Desc: "Opens a two-way thread between the child's parents and the school. A parent raises it about their own child (not one a court order bars them from); a teacher about a child they teach; the principal about any child. The other side is told at once in the app and by email (the child's first name and the subject only, never the message). Topics: " + strings.Join(model.FamilyConcernTopics, ", ") + ". Abuse belongs in the complaint box or a child-protection concern."},
+	"GET /v1/schools/{school_id}/family-concerns": {Tag: "Family concerns", Summary: "Family concerns I can see", Resp: []model.FamilyConcern{},
+		Query: []string{"status:OPEN or CLOSED", "studentId:Only concerns about this child"},
+		Desc:  "Principal: every concern of the school. Teacher: concerns they raised, and those about children of a division they are class teacher of. Parent: concerns about their children. Newest activity first, at most 200."},
+	"GET /v1/schools/{school_id}/family-concerns/{family_concern_id}": {Tag: "Family concerns", Summary: "One family concern, with its messages", Resp: familyconcern.Concern{},
+		Desc: "A concern the caller may not see is 404. Each read is audited."},
+	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/messages": {Tag: "Family concerns", Summary: "Reply", Req: familyconcern.MessageRequest{}, Resp: familyconcern.Concern{}, Status: 201,
+		Desc: "Adds a message (2-4000 characters) and tells the other side. 409 once the concern is closed."},
+	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/close": {Tag: "Family concerns", Summary: "Close a concern", Req: familyconcern.MessageRequest{}, Resp: familyconcern.Concern{},
+		Desc: "Either side may close it, with an optional last message; the other side is told."},
+	"POST /v1/schools/{school_id}/complaints": {Tag: "Complaint box", Summary: "File a complaint (abuse or bullying)", Req: complaint.FileRequest{}, Resp: complaint.Receipt{}, Status: 201,
+		Desc: "A STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING or OTHER. `aboutPrincipal` hides it from the principal: only trustees see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`."},
+	"GET /v1/schools/{school_id}/me/complaints": {Tag: "Complaint box", Summary: "Complaints I filed", Resp: []complaint.Complaint{},
+		Desc: "The caller's own complaints with their status and the outcome note."},
+	"GET /v1/schools/{school_id}/complaints": {Tag: "Complaint box", Summary: "The complaint box", Resp: []complaint.Complaint{},
+		Query: []string{"status:OPEN, IN_PROGRESS or RESOLVED"},
+		Desc:  "PRINCIPAL (complaints about the principal are left out) and trustees: STAFF with `complaints.handle` for all divisions (everything). Teachers, accountants and the platform admin cannot. Each read is audited. `mandatoryReport` marks sexual abuse, which must go to the police without delay (POCSO s.19)."},
+	"GET /v1/schools/{school_id}/complaints/summary": {Tag: "Complaint box", Summary: "The complaint box in numbers", Resp: repository.ComplaintCounts{},
+		Desc: "Total, pending (open + in progress), resolved, new in the last 24 hours, by category, and when the oldest pending complaint was filed. The same numbers go to the principal and trustees every day at 08:00 IST."},
+	"GET /v1/schools/{school_id}/complaints/{complaint_id}": {Tag: "Complaint box", Summary: "One complaint", Resp: complaint.Complaint{},
+		Desc: "Its filer, the principal (not if it is about the principal) or a trustee. Anyone else gets 404, so its existence does not leak. Audited."},
+	"POST /v1/schools/{school_id}/complaints/{complaint_id}/status": {Tag: "Complaint box", Summary: "Take up or resolve a complaint", Req: complaint.UpdateRequest{}, Resp: complaint.Complaint{},
+		Desc: "IN_PROGRESS (optional `note`) or RESOLVED (a `note` of 10 to 2000 characters, shown to the filer). Resolved is final (409). The filer is told there is an update, without the text in the email."},
 	"PUT /v1/schools/{school_id}/users/{user_id}/police-verification": {Tag: "People", Summary: "Record a staff member's police verification", Req: records.PoliceVerificationRequest{},
 		Desc: "For principals, teachers, accountants and STAFF. An empty `verifiedOn` clears it."},
 	"GET /v1/schools/{school_id}/police-verifications/missing": {Tag: "People", Summary: "Staff without police verification", Resp: []repository.StaffVerification{},

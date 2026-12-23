@@ -145,6 +145,7 @@ func (s *Service) Collect(ctx context.Context, schoolID, studentID, actorID stri
 		}
 		return nil, fmt.Errorf("fees.Collect: %w", err)
 	}
+	s.noticePaid(ctx, schoolID, pay)
 	return pay, nil
 }
 
@@ -278,6 +279,7 @@ func (s *Service) Reverse(ctx context.Context, schoolID, paymentID, actorID stri
 		}
 		return nil, fmt.Errorf("fees.Reverse: %w", err)
 	}
+	s.noticeReversed(ctx, schoolID, &pay)
 	return &pay, nil
 }
 

@@ -213,6 +213,14 @@ trustee cannot open:
 A reports role limited to some divisions is refused the dashboard (403). It
 would otherwise learn about divisions it does not cover.
 
+**Family concerns.** A parent can raise a concern about their own child, and a teacher about a child they teach. The thread is visible to the child's parents, the class teacher, the teacher who raised it and the principal. Other teachers, the accountant, custom roles and the student cannot see it, and a parent under a court-order block loses access.
+
+**Complaint box.** A second permission, **`complaints.handle`**, lets a
+trustee read and act on the complaint box (abuse reported by students and
+parents). It must cover all divisions. It is the only way a complaint about
+the principal reaches anyone at the school, so every school should give it
+to at least one trustee. Trustees also get the daily complaint summary.
+
 **Gap (later).** Trustees often want a monthly PDF and a term-wise fee and
 attendance trend. The data is all there, but no report endpoint has been
 built yet.

@@ -123,3 +123,42 @@ func MeetingEmail(schoolName, firstName, title, body string) Message {
 		Body:    greeting + ",\n\n" + body + signature,
 	}
 }
+
+// AbsenceEmail tells a parent about their child's attendance for a day
+// (absent, or a correction of an earlier "absent").
+func AbsenceEmail(schoolName, firstName, title, body string) Message {
+	greeting := "Dear parent"
+	if firstName != "" {
+		greeting = "Dear " + firstName
+	}
+	return Message{
+		Subject: fmt.Sprintf("[%s] %s", schoolName, title),
+		Body:    greeting + ",\n\n" + body + signature,
+	}
+}
+
+// ComplaintEmail is a complaint-box notice: it never carries the account
+// or the child's name, only that there is something to read in the app.
+func ComplaintEmail(schoolName, firstName, title, body string) Message {
+	greeting := "Dear " + firstName
+	if firstName == "" {
+		greeting = "Hello"
+	}
+	return Message{
+		Subject: fmt.Sprintf("[%s] %s", schoolName, title),
+		Body:    greeting + ",\n\n" + body + signature,
+	}
+}
+
+// NoticeEmail is a short notice to a parent or member of staff, mirroring
+// an in-app notification.
+func NoticeEmail(schoolName, firstName, title, body string) Message {
+	greeting := "Dear " + firstName
+	if firstName == "" {
+		greeting = "Hello"
+	}
+	return Message{
+		Subject: fmt.Sprintf("[%s] %s", schoolName, title),
+		Body:    greeting + ",\n\n" + body + signature,
+	}
+}

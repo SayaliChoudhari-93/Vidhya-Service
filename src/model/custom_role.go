@@ -33,6 +33,10 @@ const (
 	// school-wide totals only (students, staff, attendance rate, fees
 	// collected), never a child's name or record.
 	PermReportsRead Permission = "reports.read"
+	// PermComplaintsHandle is for trustees: read and act on the complaint
+	// box (abuse reported by students and parents), including complaints
+	// about the principal. It must cover all divisions.
+	PermComplaintsHandle Permission = "complaints.handle"
 )
 
 // PermissionInfo describes a permission for the admin screen.
@@ -55,6 +59,7 @@ var Catalogue = []PermissionInfo{
 	{PermFeesRead, "See fees, payments and receipts", nil},
 	{PermFeesCollect, "Collect fee payments", []Permission{PermFeesRead}},
 	{PermReportsRead, "See school-wide totals (for trustees): numbers of students and staff, attendance rate, fees collected; no child's name or record", nil},
+	{PermComplaintsHandle, "Read and act on the complaint box (for trustees): abuse and bullying reported by students and parents, including complaints about the principal. Give it for all divisions only", nil},
 }
 
 // KnownPermission reports whether p is in the catalogue.

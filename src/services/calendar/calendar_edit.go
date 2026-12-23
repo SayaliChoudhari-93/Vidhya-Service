@@ -116,6 +116,7 @@ func (s *Service) UpdateHoliday(ctx context.Context, schoolID, id string, req Up
 	if err := s.repo.GetInSchool(ctx, &h, id, schoolID); err != nil {
 		return nil, notFound(err, "holiday")
 	}
+	before := h
 	if req.Name != nil {
 		name := strings.TrimSpace(*req.Name)
 		if name == "" {
@@ -146,17 +147,23 @@ func (s *Service) UpdateHoliday(ctx context.Context, schoolID, id string, req Up
 	if err := s.repo.SaveRow(ctx, &h); err != nil {
 		return nil, fmt.Errorf("calendar.UpdateHoliday: %w", err)
 	}
+	s.noticeChanged(ctx, before, h)
 	return &h, nil
 }
 
 // DeleteHoliday deletes a holiday.
 func (s *Service) DeleteHoliday(ctx context.Context, schoolID, id string) error {
+	var h model.Holiday
+	found := s.repo.GetInSchool(ctx, &h, id, schoolID) == nil
 	ok, err := s.repo.DeleteInSchool(ctx, &model.Holiday{}, id, schoolID)
 	if err != nil {
 		return fmt.Errorf("calendar.DeleteHoliday: %w", err)
 	}
 	if !ok {
 		return apperrors.WithMessage(apperrors.ErrNotFound, "holiday not found")
+	}
+	if found {
+		s.noticeCancelled(ctx, h)
 	}
 	return nil
 }

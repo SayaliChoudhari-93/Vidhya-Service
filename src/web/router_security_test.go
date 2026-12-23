@@ -143,31 +143,47 @@ func observedRBAC(t *testing.T) map[string]string {
 //	GEN=1 go test ./src/web -run TestGenRBACMatrix -v
 var expectedRBAC = map[string]string{
 	// Legal compliance (DATA-10..DATA-13, legal-compliance.md).
-	"PUT /v1/schools/{school_id}/users/{user_id}/police-verification":                  "ADMIN,PRINCIPAL",
-	"GET /v1/schools/{school_id}/police-verifications/missing":                         "ADMIN,PRINCIPAL",
-	"GET /v1/schools/{school_id}/admission-register":                                   "ADMIN,PRINCIPAL",
-	"GET /v1/schools/{school_id}/fees/approvals/{year_id}":                             "ACCOUNTANT,ADMIN,PRINCIPAL",
-	"POST /v1/schools/{school_id}/fees/approvals/{year_id}":                            "ADMIN,PRINCIPAL",
-	"POST /v1/schools/{school_id}/fees/approvals/{year_id}/unlock":                     "ADMIN",
-	"POST /v1/schools/{school_id}/students/{student_id}/consents/parent":               "ADMIN,PARENT",
-	"GET /v1/schools/{school_id}/students/{student_id}/consents/history":               "ADMIN,PARENT,PRINCIPAL",
-	"POST /v1/schools/{school_id}/privacy-notices":                                     "ADMIN,PRINCIPAL",
-	"GET /v1/schools/{school_id}/privacy-notices":                                      "ADMIN,PRINCIPAL",
-	"GET /v1/schools/{school_id}/privacy-notice":                                       "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
-	"POST /v1/schools/{school_id}/data-requests":                                       "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
-	"GET /v1/schools/{school_id}/data-requests":                                        "ADMIN,PRINCIPAL",
-	"GET /v1/schools/{school_id}/me/data-requests":                                     "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
-	"GET /v1/schools/{school_id}/data-requests/{request_id}":                           "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
-	"POST /v1/schools/{school_id}/data-requests/{request_id}/status":                   "ADMIN,PRINCIPAL",
-	"POST /v1/schools/{school_id}/security-incidents":                                  "ADMIN,PRINCIPAL",
-	"GET /v1/schools/{school_id}/security-incidents":                                   "ADMIN,PRINCIPAL",
-	"GET /v1/schools/{school_id}/security-incidents/{incident_id}":                     "ADMIN,PRINCIPAL",
-	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}":                     "ADMIN,PRINCIPAL",
-	"POST /v1/schools/{school_id}/security-incidents/{incident_id}/notify-families":    "ADMIN,PRINCIPAL",
-	"POST /v1/schools/{school_id}/child-protection-concerns":                           "ACCOUNTANT,ADMIN,PRINCIPAL,STAFF,TEACHER",
-	"GET /v1/schools/{school_id}/child-protection-concerns":                            "ADMIN,PRINCIPAL,TEACHER",
-	"GET /v1/schools/{school_id}/child-protection-concerns/{concern_id}":               "ADMIN,PRINCIPAL,TEACHER",
-	"POST /v1/schools/{school_id}/child-protection-concerns/{concern_id}/status":       "ADMIN,PRINCIPAL,TEACHER",
+	"PUT /v1/schools/{school_id}/users/{user_id}/police-verification":               "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/police-verifications/missing":                      "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/admission-register":                                "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/fees/approvals/{year_id}":                          "ACCOUNTANT,ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/fees/approvals/{year_id}":                         "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/fees/approvals/{year_id}/unlock":                  "ADMIN",
+	"POST /v1/schools/{school_id}/students/{student_id}/consents/parent":            "ADMIN,PARENT",
+	"GET /v1/schools/{school_id}/students/{student_id}/consents/history":            "ADMIN,PARENT,PRINCIPAL",
+	"POST /v1/schools/{school_id}/privacy-notices":                                  "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/privacy-notices":                                   "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/privacy-notice":                                    "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"POST /v1/schools/{school_id}/data-requests":                                    "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/data-requests":                                     "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/me/data-requests":                                  "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/data-requests/{request_id}":                        "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"POST /v1/schools/{school_id}/data-requests/{request_id}/status":                "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/security-incidents":                               "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/security-incidents":                                "ADMIN,PRINCIPAL",
+	"GET /v1/schools/{school_id}/security-incidents/{incident_id}":                  "ADMIN,PRINCIPAL",
+	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}":                  "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/security-incidents/{incident_id}/notify-families": "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/child-protection-concerns":                        "ACCOUNTANT,ADMIN,PRINCIPAL,STAFF,TEACHER",
+	"GET /v1/schools/{school_id}/child-protection-concerns":                         "ADMIN,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/child-protection-concerns/{concern_id}":            "ADMIN,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/child-protection-concerns/{concern_id}/status":    "ADMIN,PRINCIPAL,TEACHER",
+	// Complaint box: never TEACHER, ACCOUNTANT or ADMIN (security review: a
+	// complaint is often about a teacher; the platform admin is outside the
+	// school). STAFF only with complaints.handle for all divisions.
+	// Family concerns: parents, teachers and the principal; the service
+	// decides which concerns each may see (class teacher, raiser, parents).
+	"POST /v1/schools/{school_id}/students/{student_id}/family-concerns":               "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/family-concerns":                                      "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"GET /v1/schools/{school_id}/family-concerns/{family_concern_id}":                  "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/messages":        "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/close":           "ADMIN,PARENT,PRINCIPAL,TEACHER",
+	"POST /v1/schools/{school_id}/complaints":                                          "PARENT,STUDENT",
+	"GET /v1/schools/{school_id}/me/complaints":                                        "PARENT,STUDENT",
+	"GET /v1/schools/{school_id}/complaints":                                           "PRINCIPAL,STAFF",
+	"GET /v1/schools/{school_id}/complaints/summary":                                   "PRINCIPAL,STAFF",
+	"GET /v1/schools/{school_id}/complaints/{complaint_id}":                            "PARENT,PRINCIPAL,STAFF,STUDENT",
+	"POST /v1/schools/{school_id}/complaints/{complaint_id}/status":                    "PRINCIPAL,STAFF",
 	"GET /v1/schools/{school_id}/audit-logs/verify":                                    "ADMIN,PRINCIPAL",
 	"GET /v1/schools/{school_id}/students/{student_id}/parents":                        "ACCOUNTANT,ADMIN,PRINCIPAL,TEACHER",
 	"GET /v1/schools/{school_id}/students/{student_id}/sensitive-profile":              "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
@@ -384,6 +400,19 @@ var expectedRBAC = map[string]string{
 	"PUT /v1/schools/{school_id}/teachers/{teacher_id}":                                "ADMIN,PRINCIPAL",
 }
 
+// adminExcluded are the only routes the platform admin may not use: the
+// complaint box, where a child or parent reports abuse in confidence. Its
+// readers are the filer, the principal and trustees; the platform operator
+// is outside the school. Adding a route here needs a security review.
+var adminExcluded = map[string]bool{
+	"POST /v1/schools/{school_id}/complaints":                       true,
+	"GET /v1/schools/{school_id}/me/complaints":                     true,
+	"GET /v1/schools/{school_id}/complaints":                        true,
+	"GET /v1/schools/{school_id}/complaints/summary":                true,
+	"GET /v1/schools/{school_id}/complaints/{complaint_id}":         true,
+	"POST /v1/schools/{school_id}/complaints/{complaint_id}/status": true,
+}
+
 func TestRBACPolicyMatrix(t *testing.T) {
 	observed := observedRBAC(t)
 	for route, roles := range observed {
@@ -395,8 +424,14 @@ func TestRBACPolicyMatrix(t *testing.T) {
 		_, ok := observed[route]
 		require.True(t, ok, "route %s in expectedRBAC no longer exists", route)
 	}
-	// ADMIN must be able to do everything for a school.
+	// ADMIN must be able to do everything for a school, except the
+	// complaint box, which by the school's own rule only the filer, the
+	// principal and trustees may open (adminExcluded).
 	for route, roles := range observed {
+		if adminExcluded[route] {
+			require.NotContains(t, roles, "ADMIN", "ADMIN must not reach %s", route)
+			continue
+		}
 		require.Contains(t, roles, "ADMIN", "ADMIN must be allowed on %s", route)
 	}
 }
