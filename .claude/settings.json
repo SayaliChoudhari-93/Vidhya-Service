@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge:*)",
+      "Bash(gh api -X PUT repos/*/pulls/*/merge*)",
+      "Bash(gh api --method PUT repos/*/pulls/*/merge*)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin master*)",
+      "Bash(git push -u origin main*)",
+      "mcp__github__merge_pull_request",
+      "mcp__github__enable_auto_merge"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/block-merge.sh" }
+        ]
+      }
+    ]
+  }
+}
