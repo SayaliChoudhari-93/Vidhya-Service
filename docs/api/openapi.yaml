@@ -4368,6 +4368,151 @@ components:
         name:
           type: string
       type: object
+    SchoolviewExamView:
+      properties:
+        classId:
+          type: string
+        className:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        examDate:
+          format: date-time
+          type: string
+        examType:
+          enum:
+            - UNIT_TEST
+            - MID_TERM
+            - FINAL
+            - QUIZ
+          type: string
+        id:
+          type: string
+        maxMarks:
+          type: number
+        name:
+          type: string
+        publishedAt:
+          format: date-time
+          type: string
+        publishedBy:
+          type: string
+        schoolId:
+          type: string
+        subjectId:
+          type: string
+        subjectName:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    SchoolviewMonthTrend:
+      properties:
+        attendanceMarks:
+          type: integer
+        attendancePercent:
+          type: number
+        feesCollected:
+          type: number
+        month:
+          type: string
+        payments:
+          type: integer
+      type: object
+    SchoolviewRegister:
+      properties:
+        classId:
+          type: string
+        daysInMonth:
+          type: integer
+        markedDays:
+          items:
+            type: integer
+          type: array
+        month:
+          type: string
+        students:
+          items:
+            $ref: '#/components/schemas/SchoolviewRegisterRow'
+          type: array
+      type: object
+    SchoolviewRegisterRow:
+      properties:
+        absent:
+          type: integer
+        admissionNumber:
+          type: string
+        days:
+          additionalProperties:
+            enum:
+              - PRESENT
+              - ABSENT
+              - LATE
+              - HALF_DAY
+            type: string
+          type: object
+        halfDay:
+          type: integer
+        late:
+          type: integer
+        name:
+          type: string
+        present:
+          type: integer
+        rollNumber:
+          type: string
+        studentId:
+          type: string
+      type: object
+    SchoolviewSlotUpdate:
+      properties:
+        dayOfWeek:
+          type: integer
+        endTime:
+          type: string
+        periodNumber:
+          type: integer
+        startTime:
+          type: string
+        subjectId:
+          type: string
+        teacherId:
+          type: string
+      type: object
+    SchoolviewSlotView:
+      properties:
+        classId:
+          type: string
+        className:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        dayOfWeek:
+          type: integer
+        endTime:
+          type: string
+        id:
+          type: string
+        periodNumber:
+          type: integer
+        schoolId:
+          type: string
+        startTime:
+          type: string
+        subjectId:
+          type: string
+        subjectName:
+          type: string
+        teacherId:
+          type: string
+        teacherName:
+          type: string
+      type: object
     SensitiveProfileView:
       properties:
         aadhaar:
@@ -7300,6 +7445,71 @@ paths:
         - PRINCIPAL
         - STAFF
       x-staff-permission: reports.read
+  /v1/schools/{school_id}/analytics/trends:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        STAFF callers need the `reports.read` custom-role permission, and reach only the divisions it is assigned for.
+      operationId: getSchoolsSchoolIdAnalyticsTrends
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: How many months up to this one, 1 to 12 (default 6)
+          in: query
+          name: months
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SchoolviewMonthTrend'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Attendance and fee collection by month
+      tags:
+        - Reports
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - STAFF
+      x-staff-permission: reports.read
   /v1/schools/{school_id}/announcements:
     get:
       description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.'
@@ -8533,6 +8743,78 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
       summary: A class's attendance on a date
+      tags:
+        - Attendance
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - STAFF
+        - TEACHER
+      x-staff-permission: attendance.read
+  /v1/schools/{school_id}/classes/{class_id}/attendance-register:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
+
+        One row per student now in the division with the daily status for each day marked, and totals. A teacher sees only divisions they teach.
+
+        STAFF callers need the `attendance.read` custom-role permission, and reach only the divisions it is assigned for.
+      operationId: getSchoolsSchoolIdClassesClassIdAttendanceRegister
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: class_id
+          required: true
+          schema:
+            type: string
+        - description: The month, YYYY-MM
+          in: query
+          name: month
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchoolviewRegister'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: A division's monthly attendance register
       tags:
         - Attendance
       x-roles:
@@ -10227,6 +10509,85 @@ paths:
         - ADMIN
         - PRINCIPAL
   /v1/schools/{school_id}/exams:
+    get:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdExams
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Page size (default 25, max 200)
+          in: query
+          name: limit
+          schema:
+            type: integer
+        - description: Rows to skip
+          in: query
+          name: offset
+          schema:
+            type: integer
+        - description: First date, YYYY-MM-DD
+          in: query
+          name: from
+          schema:
+            type: string
+        - description: Last date, YYYY-MM-DD
+          in: query
+          name: to
+          schema:
+            type: string
+        - description: Only this division
+          in: query
+          name: classId
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SchoolviewExamView'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: The school's exam calendar
+      tags:
+        - Exams and marks
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
     post:
       description: |-
         **Roles:** ADMIN, PRINCIPAL, TEACHER.
@@ -20318,6 +20679,73 @@ paths:
         - ADMIN
         - PRINCIPAL
   /v1/schools/{school_id}/timetable:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Every division's periods with class, subject and teacher names, by day and period.
+      operationId: getSchoolsSchoolIdTimetable
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: 0 (Sunday) to 6 (Saturday); all days when empty
+          in: query
+          name: dayOfWeek
+          schema:
+            type: string
+        - description: Only this teacher's periods
+          in: query
+          name: teacherId
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SchoolviewSlotView'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: The whole school's timetable
+      tags:
+        - Timetable and homework
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
     post:
       description: '**Roles:** ADMIN, PRINCIPAL.'
       operationId: postSchoolsSchoolIdTimetable
@@ -20377,6 +20805,126 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
       summary: Create or replace a timetable period
+      tags:
+        - Timetable and homework
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/timetable/{slot_id}:
+    delete:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: deleteSchoolsSchoolIdTimetableSlotId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: slot_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Remove a timetable period
+      tags:
+        - Timetable and homework
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Omitted fields keep their value; teacherId "" clears the teacher. Moving onto a period the division already uses gives 409.
+      operationId: putSchoolsSchoolIdTimetableSlotId
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: slot_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolviewSlotUpdate'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelTimetableSlot'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Change a timetable period
       tags:
         - Timetable and homework
       x-roles:

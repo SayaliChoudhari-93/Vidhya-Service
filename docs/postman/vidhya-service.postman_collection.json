@@ -32,6 +32,7 @@
           "pm.variables.set('now', new Date().toISOString().slice(0, 19) + 'Z');",
           "pm.variables.set('next_week', day(7));",
           "pm.variables.set('next_month', day(30));",
+          "pm.variables.set('this_month', day(0).slice(0, 7));",
           "pm.variables.set('soon', new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16) + ':00Z');",
           "pm.variables.set('soon_end', new Date(Date.now() + 3 * 86400000 + 3600000).toISOString().slice(0, 16) + ':00Z');"
         ],
@@ -1059,6 +1060,47 @@
                 "students"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/students"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('slot_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Create or replace a timetable period",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"classId\": \"{{class_id}}\",\n  \"dayOfWeek\": 1,\n  \"endTime\": \"09:45\",\n  \"periodNumber\": 1,\n  \"startTime\": \"09:00\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"teacherId\": \"{{teacher_id}}\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "timetable"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/timetable"
             }
           }
         },
@@ -4281,26 +4323,22 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });"
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
               }
             }
           ],
-          "name": "Create or replace a timetable period",
+          "name": "The whole school's timetable",
           "request": {
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"classId\": \"{{class_id}}\",\n  \"dayOfWeek\": 1,\n  \"endTime\": \"09:45\",\n  \"periodNumber\": 1,\n  \"startTime\": \"09:00\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"teacherId\": \"{{teacher_id}}\"\n}"
-            },
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nEvery division's periods with class, subject and teacher names, by day and period.",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
-            "method": "POST",
+            "method": "GET",
             "url": {
               "host": [
                 "{{baseUrl}}"
@@ -4310,6 +4348,20 @@
                 "schools",
                 "{{school_id}}",
                 "timetable"
+              ],
+              "query": [
+                {
+                  "description": "0 (Sunday) to 6 (Saturday); all days when empty",
+                  "disabled": true,
+                  "key": "dayOfWeek",
+                  "value": ""
+                },
+                {
+                  "description": "Only this teacher's periods",
+                  "disabled": true,
+                  "key": "teacherId",
+                  "value": ""
+                }
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/timetable"
             }
@@ -4443,6 +4495,47 @@
                 "{{homework_id}}"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/homework/{{homework_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Change a timetable period",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dayOfWeek\": 2,\n  \"endTime\": \"11:15\",\n  \"periodNumber\": 3,\n  \"startTime\": \"10:30\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nOmitted fields keep their value; teacherId \"\" clears the teacher. Moving onto a period the division already uses gives 409.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "timetable",
+                "{{slot_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/timetable/{{slot_id}}"
             }
           }
         }
@@ -4625,6 +4718,56 @@
                 }
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/classes/{{class_id}}/attendance?date={{today}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "A division's monthly attendance register",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nOne row per student now in the division with the daily status for each day marked, and totals. A teacher sees only divisions they teach.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "classes",
+                "{{class_id}}",
+                "attendance-register"
+              ],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{this_month}}"
+                },
+                {
+                  "description": "The month, YYYY-MM",
+                  "disabled": true,
+                  "key": "month!",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/classes/{{class_id}}/attendance-register?month={{this_month}}"
             }
           }
         },
@@ -4935,6 +5078,74 @@
                 "bulk"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/exams/{{exam_id}}/results/bulk"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "The school's exam calendar",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "exams"
+              ],
+              "query": [
+                {
+                  "description": "First date, YYYY-MM-DD",
+                  "disabled": true,
+                  "key": "from",
+                  "value": ""
+                },
+                {
+                  "description": "Last date, YYYY-MM-DD",
+                  "disabled": true,
+                  "key": "to",
+                  "value": ""
+                },
+                {
+                  "description": "Only this division",
+                  "disabled": true,
+                  "key": "classId",
+                  "value": ""
+                },
+                {
+                  "description": "Page size (default 25, max 200)",
+                  "disabled": true,
+                  "key": "limit",
+                  "value": ""
+                },
+                {
+                  "description": "Rows to skip",
+                  "disabled": true,
+                  "key": "offset",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/exams"
             }
           }
         },
@@ -8684,6 +8895,51 @@
               }
             }
           ],
+          "name": "Attendance and fee collection by month",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "analytics",
+                "trends"
+              ],
+              "query": [
+                {
+                  "description": "How many months up to this one, 1 to 12 (default 6)",
+                  "disabled": true,
+                  "key": "months",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/analytics/trends"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "name": "Check the audit log has not been changed",
           "request": {
             "description": "**Roles:** ADMIN, PRINCIPAL.\n\nEvery finished UTC day is sealed with a SHA-256 hash chained to the day before. This recomputes each sealed day and the chain; `problems` names any day whose rows were changed, added or deleted.",
@@ -10919,6 +11175,43 @@
               }
             }
           ],
+          "name": "Remove a timetable period",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "timetable",
+                "{{slot_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/timetable/{{slot_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 204', function () { pm.expect(pm.response.code).to.be.oneOf([204]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "name": "Delete a term",
           "request": {
             "description": "**Roles:** ADMIN, PRINCIPAL.",
@@ -12238,6 +12531,11 @@
     },
     {
       "key": "school_id",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "slot_id",
       "type": "string",
       "value": ""
     },

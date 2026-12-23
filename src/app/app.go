@@ -44,6 +44,7 @@ import (
 	"vidhya-service/src/services/records"
 	"vidhya-service/src/services/retention"
 	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/schoolview"
 	"vidhya-service/src/services/sensitive"
 	"vidhya-service/src/services/settings"
 	"vidhya-service/src/services/staff"
@@ -76,6 +77,7 @@ type App struct {
 	ExamService       *exam.Service
 	ParentService     *parent.Service
 	PeopleService     *people.Service
+	SchoolView        *schoolview.Service
 	PrincipalService  *principal.Service
 	CalendarService   *calendar.Service
 	OperationsService *operations.Service
@@ -218,6 +220,7 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.ExamService = exam.NewService(examRepo, a.GradingService)
 	a.ParentService = parent.NewService(parentRepo, userRepo, a.AuthService)
 	a.PeopleService = people.NewService(gormDB)
+	a.SchoolView = schoolview.NewService(gormDB)
 	a.PrincipalService = principal.NewService(a.SchoolService, a.AuthService)
 	a.CalendarService = calendar.NewService(pilotRepo)
 	a.OperationsService = operations.NewService(pilotRepo, studentRepo, a.StudentService, a.NotifyOutbox)

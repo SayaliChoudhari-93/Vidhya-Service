@@ -368,11 +368,12 @@ var pmOverrides = map[string]map[string]interface{}{
 		"startDate": "{{next_week}}", "endDate": "{{next_month}}", "audience": map[string]interface{}{"gradeLevels": []int{6}}},
 	sp + "/privacy-notices": {"texts": []interface{}{map[string]interface{}{"language": "en", "title": "How the school uses your family's data",
 		"body": "We keep your child's name, class, attendance, marks and fees to run the school. Write to the grievance officer named in the settings with any question or request."}}},
-	sp + "/students/{student_id}/exit":            {"reason": "WITHDRAWN", "leftOn": "{{today}}", "tcNumber": nil},
-	sp + "/users/{user_id}/exit":                  {"reason": "RESIGNED", "leftOn": "{{today}}", "tcNumber": nil},
-	sp + "/students/{student_id}/consents/parent": {"consentType": "PHOTO", "granted": true},
-	sp + "/timetable":                             {"dayOfWeek": 1, "periodNumber": 1, "startTime": "09:00", "endTime": "09:45"},
-	sp + "/data-requests/{request_id}/status":     {"status": "IN_PROGRESS"},
+	sp + "/students/{student_id}/exit":                {"reason": "WITHDRAWN", "leftOn": "{{today}}", "tcNumber": nil},
+	sp + "/users/{user_id}/exit":                      {"reason": "RESIGNED", "leftOn": "{{today}}", "tcNumber": nil},
+	sp + "/students/{student_id}/consents/parent":     {"consentType": "PHOTO", "granted": true},
+	sp + "/timetable":                                 {"dayOfWeek": 1, "periodNumber": 1, "startTime": "09:00", "endTime": "09:45"},
+	"PUT /v1/schools/{school_id}/timetable/{slot_id}": {"dayOfWeek": 2, "periodNumber": 3, "startTime": "10:30", "endTime": "11:15", "subjectId": nil, "teacherId": nil},
+	sp + "/data-requests/{request_id}/status":         {"status": "IN_PROGRESS"},
 	"POST /v1/onboarding/schools": {"school": map[string]interface{}{"name": "Onboarded School {{run}}", "code": "{{rand_code}}", "address": "Sector 9, Dwarka, New Delhi"},
 		"academicYear": map[string]interface{}{"name": "2027-28", "startDate": "2027-04-01", "endDate": "2028-03-31", "isCurrent": true},
 		"principal":    map[string]interface{}{"firstName": "Meera", "lastName": "Kapoor", "email": "principal.{{run}}@vidhya.test", "phone": "{{rand_phone}}"},
@@ -430,7 +431,8 @@ var pmExpect = map[string][]int{
 
 // pmQuery fills in query parameters the route needs ("key=value").
 var pmQuery = map[string][]string{
-	"GET /v1/schools/{school_id}/students/search": {"q=Riya"},
+	"GET /v1/schools/{school_id}/students/search":                        {"q=Riya"},
+	"GET /v1/schools/{school_id}/classes/{class_id}/attendance-register": {"month={{this_month}}"},
 }
 
 // pmSaves adds variables saved from a route's response.
@@ -447,9 +449,11 @@ var pmSaves = map[string]map[string]string{
 // approved before the approval is read). Lower runs first; the defaults
 // are POST 0, GET 1, PUT 2, POST on a record 3, DELETE 4.
 var pmRank = map[string]int{
-	sp + "/family-concerns/{family_concern_id}/messages":                  3,
-	sp + "/family-concerns/{family_concern_id}/close":                     5,
-	sp + "/profile-changes/{change_id}/reject":                            4,
+	sp + "/family-concerns/{family_concern_id}/messages": 3,
+	sp + "/family-concerns/{family_concern_id}/close":    5,
+	sp + "/profile-changes/{change_id}/reject":           4,
+	// Before the class and subject deletes, which cascade to the period.
+	"DELETE /v1/schools/{school_id}/timetable/{slot_id}":                  3,
 	"POST /v1/auth/mfa/setup":                                             -2,
 	"POST /v1/auth/mfa/enable":                                            -1,
 	"POST /v1/auth/mfa/recovery-codes":                                    0,
@@ -1035,6 +1039,7 @@ pm.variables.set('today', day(0));
 pm.variables.set('now', new Date().toISOString().slice(0, 19) + 'Z');
 pm.variables.set('next_week', day(7));
 pm.variables.set('next_month', day(30));
+pm.variables.set('this_month', day(0).slice(0, 7));
 pm.variables.set('soon', new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16) + ':00Z');
 pm.variables.set('soon_end', new Date(Date.now() + 3 * 86400000 + 3600000).toISOString().slice(0, 16) + ':00Z');`
 

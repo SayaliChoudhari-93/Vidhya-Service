@@ -55,6 +55,7 @@ import (
 	"vidhya-service/src/services/records"
 	"vidhya-service/src/services/retention"
 	"vidhya-service/src/services/school"
+	"vidhya-service/src/services/schoolview"
 	"vidhya-service/src/services/sensitive"
 	"vidhya-service/src/services/settings"
 	staffsvc "vidhya-service/src/services/staff"
@@ -305,6 +306,9 @@ var apiDocs = map[string]apiOp{
 	"POST /v1/schools/{school_id}/attendance/bulk": {Tag: "Attendance", Summary: "Mark a whole class", Req: attendance.BulkMarkRequest{}, Resp: []model.Attendance{}, Status: 201,
 		Desc: "Send an `Idempotency-Key` header. When a student newly becomes ABSENT for the whole day (no `subjectId`), for today or the two days before (IST), each active parent not barred by a court order gets an in-app notification (`ATTENDANCE_ABSENT`) and an email; correcting it later sends `ATTENDANCE_CORRECTED`. No alert when approved leave covers the day."},
 	"DELETE /v1/schools/{school_id}/attendance/{attendance_id}": {Tag: "Attendance", Summary: "Delete an attendance record", Status: 204},
+	"GET /v1/schools/{school_id}/classes/{class_id}/attendance-register": {Tag: "Attendance", Summary: "A division's monthly attendance register", Resp: schoolview.Register{},
+		Query: []string{"month!:The month, YYYY-MM"},
+		Desc:  "One row per student now in the division with the daily status for each day marked, and totals. A teacher sees only divisions they teach."},
 	"GET /v1/schools/{school_id}/classes/{class_id}/attendance": {Tag: "Attendance", Summary: "A class's attendance on a date", Resp: []model.Attendance{},
 		Query: []string{"date:YYYY-MM-DD (required)"}},
 	"GET /v1/schools/{school_id}/students/{student_id}/attendance": {Tag: "Attendance", Summary: "A student's attendance", Resp: []model.Attendance{},
@@ -317,6 +321,8 @@ var apiDocs = map[string]apiOp{
 		Query: []string{"from:YYYY-MM-DD", "to:YYYY-MM-DD"}},
 
 	// -------------------------------------------------------------- exams
+	"GET /v1/schools/{school_id}/exams": {Tag: "Exams and marks", Summary: "The school's exam calendar", Resp: []schoolview.ExamView{}, Paged: true,
+		Query: []string{"from:First date, YYYY-MM-DD", "to:Last date, YYYY-MM-DD", "classId:Only this division"}},
 	"POST /v1/schools/{school_id}/exams": {Tag: "Exams and marks", Summary: "Schedule an exam", Req: exam.CreateExamRequest{}, Resp: model.Exam{}, Status: 201,
 		Desc: "Teachers only for classes they teach. 409 if the same class, subject, type and date already has an exam."},
 	"POST /v1/schools/{school_id}/exams/standard": {Tag: "Exams and marks", Summary: "Schedule an exam for a whole standard", Req: exam.StandardExamRequest{}, Resp: exam.StandardExamResult{}, Status: 201,
@@ -372,7 +378,13 @@ var apiDocs = map[string]apiOp{
 		Desc: "Cancelling a holiday in the next 30 days tells every parent that school is open that day."},
 
 	// --------------------------------------------------------- operations
-	"POST /v1/schools/{school_id}/timetable":                   {Tag: "Timetable and homework", Summary: "Create or replace a timetable period", Req: operations.TimetableSlotRequest{}, Resp: model.TimetableSlot{}, Status: 201},
+	"POST /v1/schools/{school_id}/timetable": {Tag: "Timetable and homework", Summary: "Create or replace a timetable period", Req: operations.TimetableSlotRequest{}, Resp: model.TimetableSlot{}, Status: 201},
+	"GET /v1/schools/{school_id}/timetable": {Tag: "Timetable and homework", Summary: "The whole school's timetable", Resp: []schoolview.SlotView{},
+		Query: []string{"dayOfWeek:0 (Sunday) to 6 (Saturday); all days when empty", "teacherId:Only this teacher's periods"},
+		Desc:  "Every division's periods with class, subject and teacher names, by day and period."},
+	"PUT /v1/schools/{school_id}/timetable/{slot_id}": {Tag: "Timetable and homework", Summary: "Change a timetable period", Req: schoolview.SlotUpdate{}, Resp: model.TimetableSlot{},
+		Desc: "Omitted fields keep their value; teacherId \"\" clears the teacher. Moving onto a period the division already uses gives 409."},
+	"DELETE /v1/schools/{school_id}/timetable/{slot_id}":       {Tag: "Timetable and homework", Summary: "Remove a timetable period", Status: 204},
 	"GET /v1/schools/{school_id}/classes/{class_id}/timetable": {Tag: "Timetable and homework", Summary: "A class's weekly timetable", Resp: []model.TimetableSlot{}},
 	"POST /v1/schools/{school_id}/homework": {Tag: "Timetable and homework", Summary: "Set homework", Req: operations.HomeworkRequest{}, Resp: model.Homework{}, Status: 201,
 		Desc: "Teachers only for classes they teach."},
@@ -594,8 +606,10 @@ var apiDocs = map[string]apiOp{
 		Desc: "After the School Level Fee Regulation Committee (or the Directorate) approves the fees. From then on fee items, plans and the policy of the year cannot change (409); billing from the approved plans goes on."},
 	"POST /v1/schools/{school_id}/fees/approvals/{year_id}/unlock": {Tag: "Fees", Summary: "Unlock an approved year (platform admin)", Req: fees.UnlockRequest{}, Resp: model.FeeApproval{},
 		Desc: "Only for a revision the committee approved; the reason is kept and audited."},
-	"GET /v1/schools/{school_id}/retention-policy":    {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
-	"PUT /v1/schools/{school_id}/retention-policy":    {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
+	"GET /v1/schools/{school_id}/retention-policy": {Tag: "Data protection", Summary: "Data retention policy", Resp: model.DataRetentionPolicy{}},
+	"PUT /v1/schools/{school_id}/retention-policy": {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
+	"GET /v1/schools/{school_id}/analytics/trends": {Tag: "Reports", Summary: "Attendance and fee collection by month", Resp: []schoolview.MonthTrend{},
+		Query: []string{"months:How many months up to this one, 1 to 12 (default 6)"}},
 	"GET /v1/schools/{school_id}/analytics/dashboard": {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
 	"GET /v1/schools/{school_id}/audit-logs": {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true,
 		Desc: "ADMIN and PRINCIPAL only. Every change by any role, refused attempts, sign-ins, and reads of sensitive student data " +

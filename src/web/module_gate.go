@@ -23,7 +23,7 @@ var moduleByKey = map[string]string{
 	"exams": model.ModuleExams, "grading-bands": model.ModuleExams, "marksheet": model.ModuleExams,
 	"marks": model.ModuleExams, "remarks": model.ModuleExams,
 
-	"attendance": model.ModuleAttendance, "teacher-attendance": model.ModuleAttendance,
+	"attendance": model.ModuleAttendance, "attendance-register": model.ModuleAttendance, "teacher-attendance": model.ModuleAttendance,
 	"timetable":      model.ModuleTimetable,
 	"homework":       model.ModuleHomework,
 	"announcements":  model.ModuleAnnouncements,
