@@ -216,6 +216,7 @@ func TestParentsDirectory(t *testing.T) {
 	got := e.must(200, "PUT", base+"/parents/"+w.Parent1, w.PrincipalTok, map[string]string{"phone": "+91 99999 11111", "lastName": "Sharma"}).m()
 	require.Equal(t, "+919999911111", got["phone"])
 	require.Equal(t, "Sharma", got["lastName"])
+	require.EqualValues(t, 1, e.count(&model.AuditLog{}, "action = ? AND entity_id = ?", "CONTACT_UPDATED", w.Parent1))
 	require.Equal(t, 400, e.req("PUT", base+"/parents/"+w.Parent1, w.PrincipalTok, map[string]string{"phone": "12ab"}).Code)
 	require.Equal(t, 400, e.req("PUT", base+"/parents/"+w.Parent1, w.PrincipalTok, map[string]string{}).Code)
 	// A teacher's id is not a parent's.
@@ -291,6 +292,7 @@ func TestProfileChanges(t *testing.T) {
 	e.must(200, "POST", base+"/profile-changes/"+phone.ID+"/approve", w.PrincipalTok, map[string]string{"note": "checked by phone"})
 	require.Equal(t, "+919811122233", e.must(200, "GET", base+"/parents/"+w.Parent1, w.PrincipalTok, nil).m()["phone"])
 	require.Equal(t, 409, e.req("POST", base+"/profile-changes/"+phone.ID+"/reject", w.PrincipalTok, nil).Code)
+	require.EqualValues(t, 1, e.count(&model.AuditLog{}, "action = ? AND entity_id = ?", "PROFILE_CHANGE_APPROVED", phone.ID))
 
 	e.must(200, "POST", base+"/profile-changes/"+addr.ID+"/reject", w.PrincipalTok, nil)
 	stu := e.must(200, "GET", base+"/students/"+w.Student1, w.PrincipalTok, nil).m()

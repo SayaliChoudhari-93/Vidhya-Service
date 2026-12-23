@@ -77,6 +77,7 @@ func handleUpdateParent(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "CONTACT_UPDATED", "user", id)
 		util.WriteOK(w, v)
 	}
 }
@@ -101,6 +102,7 @@ func handleUpdateUserContact(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "CONTACT_UPDATED", "user", u.ID)
 		util.WriteOK(w, v)
 	}
 }
@@ -124,6 +126,7 @@ func handleRequestProfileChange(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "PROFILE_CHANGE_REQUESTED", "profile_change", row.ID)
 		util.WriteCreated(w, row)
 	}
 }
@@ -185,6 +188,7 @@ func handleReviewProfileChange(a *app.App, approve bool) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "PROFILE_CHANGE_"+row.Status, "profile_change", row.ID)
 		util.WriteOK(w, row)
 	}
 }
