@@ -7,6 +7,7 @@ export type Row = Record<string, unknown>;
 const s = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const name = (r: Row) => [s(r.firstName), s(r.lastName)].filter(Boolean).join(" ");
 const cls = (r: Row) => [s(r.name), s(r.section)].filter(Boolean).join("-");
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const PICKERS: Record<string, Picker> = {
   school_id: { list: "GET /v1/schools", id: (r) => s(r.id), label: (r) => s(r.name) },
@@ -37,7 +38,9 @@ export const PICKERS: Record<string, Picker> = {
   student_fee_id: { list: "GET ~/students/{student_id}/fees", id: (r) => s(r.id), label: (r) => `${s(r.period || r.feeItemId)} · ₹${s(r.outstanding)}`, needs: ["student_id"] },
   payment_id: { list: "GET ~/payments", id: (r) => s(r.id), label: (r) => `${s(r.receiptNo)} · ₹${s(r.amount)}`, rows: (d) => ((d as { payments?: Row[] })?.payments ?? []) },
   user_id: { list: "GET ~/users", id: (r) => s(r.id), label: (r) => `${name(r)} · ${s(r.role)}` },
-  parent_id: { list: "GET ~/users", id: (r) => s(r.id), label: (r) => name(r) },
+  parent_id: { list: "GET ~/parents", id: (r) => s(r.id), label: (r) => name(r) + (Array.isArray(r.children) && r.children.length ? ` (${(r.children as Row[]).map((c) => s(c.name)).join(", ")})` : "") },
+  slot_id: { list: "GET ~/timetable", id: (r) => s(r.id), label: (r) => `${s(r.className)} · ${DAYS[Number(r.dayOfWeek)] ?? s(r.dayOfWeek)} P${s(r.periodNumber)} · ${s(r.subjectName)}` },
+  change_id: { list: "GET ~/profile-changes", id: (r) => s(r.id), label: (r) => `${s(r.requestedByName)} · ${s(r.field)} · ${s(r.status)}` },
   role_id: { list: "GET ~/custom-roles", id: (r) => s(r.id), label: (r) => s(r.name) },
   assignment_id: { list: "GET ~/staff/{user_id}/assignments", id: (r) => s(r.id), label: (r) => `${s(r.customRoleId)} · from ${s(r.validFrom).slice(0, 10)}`, needs: ["user_id"] },
   notification_id: { list: "GET ~/me/notifications", id: (r) => s(r.id), label: (r) => s(r.title), rows: (d) => ((d as { notifications?: Row[] })?.notifications ?? []) },

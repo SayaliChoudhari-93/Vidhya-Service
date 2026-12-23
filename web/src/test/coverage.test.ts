@@ -18,7 +18,7 @@ describe("UI coverage of the API", () => {
   it("every API operation is on a page, or listed with a reason", () => {
     const missing = operations.map((o) => o.key).filter((k) => !placed.has(k) && !NOT_CALLED[k]);
     expect(missing).toEqual([]);
-    expect(operations.length).toBe(258);
+    expect(operations.length).toBe(274);
   });
 
   it("every role reaches every operation it may call", () => {

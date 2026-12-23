@@ -1,30 +1,35 @@
 # Backend APIs the UI still needs
 
 Building the phase 1 UI (`web/`) against all 258 operations showed what is
-missing or awkward. Every item says what the UI does today instead.
+missing or awkward. Section 1 is now done (274 operations); section 2 is
+what the backend still lacks.
 Priorities: **P1** the UI is weaker without it now; **P2** next term;
 **P3** later modules. The older role-by-role list is in
 [`docs/product/gap-analysis.md`](../product/gap-analysis.md); this file is
 what the UI work found.
 
-## 1. Found while wiring the UI (fix first)
+## 1. Found while wiring the UI: done
 
-| # | Gap | Why it matters | What the UI does today | Pri |
-|---|-----|----------------|------------------------|-----|
-| 1 | **Refresh token as an httpOnly, `SameSite=Strict` cookie** (and `POST /v1/auth/refresh` reading it) | Today the refresh token comes back in the JSON body, where any script on the page could read it | Does not offer "remember this device" and never calls `/v1/auth/refresh`; the access token lives in `sessionStorage` for the tab, so users sign in again when it expires | P1 |
-| 2 | **Names next to IDs** in list responses: exam results (`studentName`), class subjects (`subjectName`, `teacherName`), leave requests (requester name), staff assignments (`roleName`), concessions (type name) | Lists show IDs a person cannot read | Hides ID columns; the marks screen joins results to the student list itself | P1 |
-| 3 | **STAFF cannot list classes** (`GET ~/classes`), even with an attendance or marks permission | A staff member with `attendance.mark` must paste a class ID | Falls back to a "Class ID" text box for STAFF | P1 |
-| 4 | **Spec: mark `q` as required** on `GET ~/students/search` (the server already answers 400 without it) | Generated clients and forms can't know | The UI treats `q` as required | P1 |
-| 5 | **Spec: enums for string fields** (complaint category and status, concern topic, payment mode, fee frequency, data-request type, severity, RSVP) | Forms can only offer free text | `web/src/enums.ts` copies the values from `src/model/*.go` | P1 |
-| 6 | **A student's own class**: `GET ~/me/children` is parent-only and a student has no "me" call that returns their class | The student's "My classes" page cannot find the class | The student opens their record with `GET ~/students/{own id}` | P1 |
-| 7 | **List parents** (`GET ~/parents`) and **read or edit one parent** (`GET/PUT ~/parents/{id}`) | The office cannot find a parent to link or correct | Parents are picked from `GET ~/users` | P1 |
-| 8 | **List principals and accountants**, and edit them | Same | Shown inside `GET ~/users` | P2 |
-| 9 | **Users edit their own phone or address**, with office approval | Common request; today only a data-correction request exists | Profile page points to "My data requests" | P2 |
-| 10 | **School-wide exam list** (`GET ~/exams?from&to&classId`) and a date sheet | Exams can only be listed one division at a time | Pick a division, then an exam | P2 |
-| 11 | **Timetable: update and delete a period**, a school-wide view, and substitutions | A wrong period cannot be removed (seen while seeding demo data: re-adding gives 409) | Only adding is offered | P1 |
-| 12 | **Monthly register for a division** (`GET ~/classes/{id}/attendance?from&to`) | The register is one day at a time; a month view needs 30 calls | One day at a time | P2 |
-| 13 | **Dashboard trends** (attendance and fee collection by month) | Charts need a series, not totals | Shows the 30-day totals | P2 |
-| 14 | **Unread count on `GET ~/me/notifications/unread-count`** is typed as a bare `object` in the spec | Generated types can't see the `unread` field | Reads `unread` by name | P2 |
+All 14 are now in the backend, with tests for the happy path, the wrong
+role and another school. Where the UI still uses its old workaround, the
+last column says so.
+
+| # | Gap | Now | UI follow-up |
+|---|-----|-----|--------------|
+| 1 | Refresh token as an httpOnly, `SameSite=Strict` cookie | Send `X-Refresh-Transport: cookie` on sign-in: the token goes into the `vidhya_refresh` cookie (path `/v1/auth`) instead of the body, and `POST /v1/auth/refresh` with an empty body reads it; logout clears it | Offer "remember this device" and call refresh |
+| 2 | Names next to IDs | Exam results carry `studentName`, `admissionNumber`, `rollNumber`; class subjects `subjectName`, `subjectCode`, `teacherName`; leave requests `userName`, `reviewedByName`; staff assignments `roleName`; concessions `concessionName`; profile changes `requestedByName`, `subjectName`. Every lookup stays inside the school | Show the names instead of joining client-side |
+| 3 | STAFF cannot list classes | `GET ~/classes` allows STAFF and returns only the divisions their custom role covers | Drop the "Class ID" text box |
+| 4 | Spec: `q` required on student search | Marked required | Done |
+| 5 | Spec: enums for string fields | Enums on complaint, concern, fee, attendance, privacy, meeting, activity, compliance, operations, sensitive-data and profile-change fields | Read them from the catalog instead of `enums.ts` |
+| 6 | A student's own class | `GET ~/me/class`: the division, class teacher's name and subjects with teachers | Done (My classes) |
+| 7 | List, read and edit parents | `GET ~/parents?q=` (name, email or 4+ digits of a phone, with children), `GET/PUT ~/parents/{id}` (name and phone; email is the sign-in name) | Done (People → Parents → Directory; parent picker) |
+| 8 | List and edit principals and accountants | Listed with `GET ~/users?role=`; `PUT ~/users/{id}` corrects name or phone of a parent, accountant or STAFF member, and only the platform admin edits a principal | Done (Accounts tab) |
+| 9 | Users change their own phone or address, with office approval | `POST/GET ~/me/profile-changes` (PHONE for yourself; ADDRESS for a student, or a parent's own child), `GET ~/profile-changes?status=`, `POST ~/profile-changes/{id}/approve` (applies it, once) and `/reject` | Forms on My account → Change my details and Users → Profile changes |
+| 10 | School-wide exam list | `GET ~/exams?from&to&classId` with class and subject names | A date-sheet layout |
+| 11 | Timetable: update and delete a period, school-wide view | `PUT/DELETE ~/timetable/{id}` (409 on a clash), `GET ~/timetable?dayOfWeek&teacherId` with names. **Substitutions are not built yet** | Edit and delete buttons on the class timetable; a week grid |
+| 12 | Monthly register | `GET ~/classes/{id}/attendance-register?month=YYYY-MM`: one row per student, the status for each day, totals | A register grid |
+| 13 | Dashboard trends | `GET ~/analytics/trends?months=1..12`: attendance % and fees collected per month | Charts on the Trends tab |
+| 14 | Unread count typed as `object` | Typed `{ unread: integer }` | Done |
 
 ## 2. Features the backend does not have yet
 
