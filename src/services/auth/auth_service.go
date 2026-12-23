@@ -40,11 +40,11 @@ type LoginRequest struct {
 // code to /auth/mfa/verify. When MFASetupRequired is true the access token
 // only works for /auth/me and /auth/mfa/* until the user enrols.
 type LoginResponse struct {
-	AccessToken      string    `json:"accessToken,omitempty"`
-	RefreshToken     string    `json:"refreshToken,omitempty"`
+	AccessToken  string `json:"accessToken,omitempty"`
+	RefreshToken string `json:"refreshToken,omitempty"`
 	// RefreshInCookie is true when the refresh token was set as an
 	// httpOnly cookie instead (request header X-Refresh-Transport: cookie).
-	RefreshInCookie bool `json:"refreshInCookie,omitempty"`
+	RefreshInCookie  bool      `json:"refreshInCookie,omitempty"`
 	ExpiresAt        time.Time `json:"expiresAt"`
 	MFARequired      bool      `json:"mfaRequired,omitempty"`
 	MFAToken         string    `json:"mfaToken,omitempty"`
