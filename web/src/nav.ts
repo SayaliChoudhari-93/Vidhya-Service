@@ -12,7 +12,9 @@ export type View =
   | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints"
   | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends";
 
-export interface Tab { id: string; label: string; ops: string[]; view?: View; roles?: Role[] }
+// pickers: which list fills a record on this tab, when not the usual one
+// (the staff tab picks from STAFF users, not every account).
+export interface Tab { id: string; label: string; ops: string[]; view?: View; roles?: Role[]; pickers?: Record<string, string> }
 export interface Page {
   id: string; label: string; module?: string; tabs: Tab[];
   /** The page is about one record: tabs get this ID from a picker, the
@@ -181,7 +183,7 @@ export const SECTIONS: Section[] = [
     ] },
     { id: "custom-roles", label: "Custom roles and staff", tabs: [
       { id: "roles", label: "Custom roles", ops: ["GET ~/custom-roles", "GET ~/custom-roles/permissions", "POST ~/custom-roles", "GET ~/custom-roles/{role_id}", "PUT ~/custom-roles/{role_id}"] },
-      { id: "staff", label: "Staff and assignments", ops: ["GET ~/staff", "POST ~/staff", "GET ~/staff/{user_id}/assignments", "POST ~/staff/{user_id}/assignments", "DELETE ~/staff/{user_id}/assignments/{assignment_id}"] },
+      { id: "staff", label: "Staff and assignments", pickers: { user_id: "staff_user_id" }, ops: ["GET ~/staff", "POST ~/staff", "GET ~/staff/{user_id}/assignments", "POST ~/staff/{user_id}/assignments", "DELETE ~/staff/{user_id}/assignments/{assignment_id}"] },
     ] },
     { id: "settings", label: "Settings and modules", tabs: [
       { id: "settings", label: "Settings", ops: ["GET ~/settings", "PUT ~/settings"], roles: ["ADMIN", "PRINCIPAL"] },

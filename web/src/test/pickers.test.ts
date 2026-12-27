@@ -31,6 +31,10 @@ describe("ID pickers", () => {
     expect(fieldParam("studentUserId")).toBe("student_id");
     expect(fieldParam("feePlanId")).toBe("fee_plan_id");
     expect(fieldParam("teacherId")).toBe("teacher_id");
+    // A year stored by name ("2026-27") picks the name; one stored by ID, the ID.
+    expect(fieldParam("academicYear")).toBe("year_name");
+    expect(fieldParam("academicYearId")).toBe("year_id");
+    expect(fieldParam("fromAcademicYearId")).toBe("year_id");
     expect(fieldParam("name")).toBeUndefined();
   });
 

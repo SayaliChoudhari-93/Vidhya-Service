@@ -1,7 +1,7 @@
 // A drop-down of real records for an ID (class, exam, student…), filled
 // from the list operation in PICKERS. Falls back to typing the ID when the
 // caller may not list them.
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { api, fillPath } from "../api/client";
 import { allowed, op } from "../api/catalog";
 import { pickerFor, rowsOf, type Row } from "../pickers";
@@ -9,10 +9,14 @@ import { usePage } from "../pageContext";
 import { useSession } from "../session";
 import { humanize } from "./ui";
 
+/** A tab may fill a record from another list (see Tab.pickers in nav.ts). */
+export const PickerOverrides = createContext<Record<string, string>>({});
+
 export function IdPicker({ param, value, onChange, label, autoSingle }: { param: string; value?: string; onChange: (id: string, label: string) => void; label?: string; autoSingle?: boolean }) {
   const s = useSession();
   const page = usePage();
-  const p = pickerFor(param, s.user?.role);
+  const over = useContext(PickerOverrides);
+  const p = pickerFor(over[param] ?? param, s.user?.role);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [failed, setFailed] = useState(false);
   const listOp = p ? op(p.list) : undefined;
@@ -40,7 +44,7 @@ export function IdPicker({ param, value, onChange, label, autoSingle }: { param:
 
   // An academic year starts at the current one, the year most work is in.
   useEffect(() => {
-    if (param !== "year_id" || value || !rows || !p) return;
+    if (!/^year_(id|name)$/.test(param) || value || !rows || !p) return;
     const cur = rows.find((r) => r.isCurrent === true);
     if (cur) onChange(p.id(cur), p.label(cur));
     // eslint-disable-next-line react-hooks/exhaustive-deps

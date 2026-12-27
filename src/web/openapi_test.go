@@ -682,6 +682,7 @@ var requiredFields = map[reflect.Type][]string{
 	reflect.TypeOf(compliance.ConsentRequest{}):           {"studentUserId", "consentType"},
 	reflect.TypeOf(grading.CreateBandRequest{}):           {"grade"},
 	reflect.TypeOf(people.ChangeRequest{}):                {"field", "newValue"},
+	reflect.TypeOf(complaint.FileRequest{}):               {"category", "description"},
 }
 
 var enumValues = map[reflect.Type][]string{

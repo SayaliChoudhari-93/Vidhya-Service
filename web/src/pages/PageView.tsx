@@ -6,6 +6,9 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { expand } from "../api/catalog";
 import { NeedIds, OperationsTab } from "../components/OperationPanel";
+import { PickerOverrides } from "../components/IdPicker";
+
+const NONE: Record<string, string> = {};
 import { Empty } from "../components/ui";
 import { findPage, tabVisible, pageVisible, SECTIONS, type View } from "../nav";
 import { metaFor } from "../pageMeta";
@@ -71,6 +74,7 @@ export function PageView() {
 
   return (
     <PageProvider key={`${section}/${pageId}/${search.toString()}/${s.childId}`} initial={initial}>
+      <PickerOverrides.Provider value={tab.pickers ?? NONE}>
       {section !== "overview" && (
         <nav className="crumbs" aria-label="Breadcrumb">
           <span>{section === "account" ? "Account" : SECTIONS.find((x) => x.id === section)?.label}</span><ChevronRight size={13} aria-hidden />
@@ -101,6 +105,7 @@ export function PageView() {
       {page.record && !fixedRecord && <div className="record-bar"><NeedIds names={[page.record]} /></div>}
       {view && <view.C />}
       {rest.length > 0 && (view ? <details className="card more-ops"><summary><strong>More on this tab</strong><span className="caption"> · every other action here</span></summary><div style={{ marginTop: 14 }}><OperationsTab keys={rest} /></div></details> : <OperationsTab keys={rest} />)}
+      </PickerOverrides.Provider>
     </PageProvider>
   );
 }

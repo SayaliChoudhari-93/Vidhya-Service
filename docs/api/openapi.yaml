@@ -809,6 +809,9 @@ components:
           type: string
         studentId:
           type: string
+      required:
+        - category
+        - description
       type: object
     ComplaintReceipt:
       properties:

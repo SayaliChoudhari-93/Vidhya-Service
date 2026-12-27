@@ -180,7 +180,7 @@ describe("daily screens", () => {
     renderAt("/safety/complaints/box");
     expect(await screen.findByText(/Teachers cannot see it/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Category"), { target: { value: "BULLYING" } });
-    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Someone keeps taking my lunch." } });
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Someone keeps taking my lunch." } });
     fireEvent.click(screen.getByRole("button", { name: "Send in confidence" }));
     await screen.findByText(/Only the principal will read this/);
     expect(fake.calls.find((c) => c.method === "POST")?.body).toEqual({ category: "BULLYING", description: "Someone keeps taking my lunch.", aboutPrincipal: false, studentId: "u-student" });

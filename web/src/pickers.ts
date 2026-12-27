@@ -20,6 +20,9 @@ export const PICKERS: Record<string, Picker> = {
   teacher_id: { list: "GET ~/teachers", id: (r) => s(r.userId ?? r.id), label: (r) => name(r) },
   subject_id: { list: "GET ~/subjects", id: (r) => s(r.id), label: (r) => s(r.name) },
   class_subject_id: { list: "GET ~/classes/{class_id}/subjects", id: (r) => s(r.id), label: (r) => s(r.subjectId), needs: ["class_id"] },
+  // Classes, divisions and standard-wide exams store the year by name
+  // ("2026-27"), not by ID: their "academicYear" field picks the name.
+  year_name: { list: "GET ~/academic-years", id: (r) => s(r.name), label: (r) => s(r.name) },
   year_id: { list: "GET ~/academic-years", id: (r) => s(r.id), label: (r) => s(r.name) },
   term_id: { list: "GET ~/academic-years/{year_id}/terms", id: (r) => s(r.id), label: (r) => s(r.name), needs: ["year_id"] },
   exam_id: { list: "GET ~/classes/{class_id}/exams", id: (r) => s(r.id), label: (r) => `${s(r.name)} · ${s(r.examDate).slice(0, 10)}`, needs: ["class_id"] },
@@ -37,6 +40,7 @@ export const PICKERS: Record<string, Picker> = {
   concession_id: { list: "GET ~/students/{student_id}/concessions", id: (r) => s(r.id), label: (r) => `${s(r.concessionTypeId)} · ${s(r.reason)}`, needs: ["student_id"] },
   student_fee_id: { list: "GET ~/students/{student_id}/fees", id: (r) => s(r.id), label: (r) => `${s(r.period || r.feeItemId)} · ₹${s(r.outstanding)}`, needs: ["student_id"] },
   payment_id: { list: "GET ~/payments", id: (r) => s(r.id), label: (r) => `${s(r.receiptNo)} · ₹${s(r.amount)}`, rows: (d) => ((d as { payments?: Row[] })?.payments ?? []) },
+  staff_user_id: { list: "GET ~/staff", id: (r) => s(r.id), label: (r) => `${name(r)} · ${s(r.email)}` },
   user_id: { list: "GET ~/users", id: (r) => s(r.id), label: (r) => `${name(r)} · ${s(r.role)}` },
   parent_id: { list: "GET ~/parents", id: (r) => s(r.id), label: (r) => name(r) + (Array.isArray(r.children) && r.children.length ? ` (${(r.children as Row[]).map((c) => s(c.name)).join(", ")})` : "") },
   slot_id: { list: "GET ~/timetable", id: (r) => s(r.id), label: (r) => `${s(r.className)} · ${DAYS[Number(r.dayOfWeek)] ?? s(r.dayOfWeek)} P${s(r.periodNumber)} · ${s(r.subjectName)}` },
@@ -74,6 +78,7 @@ export function fieldParam(field: string): string | undefined {
     organizer: "teacher", classTeacher: "teacher", academicYear: "year", fromClass: "class", toClass: "class", feeItem: "fee_item",
     feePlan: "fee_plan", concessionType: "concession_type", studentFee: "student_fee", customRole: "role", inCharge: "teacher",
     fromAcademicYear: "year", toAcademicYear: "year", holdBack: "student", childProtectionOfficer: "user", approver: "user", reviewer: "user" };
+  if (field === "academicYear") return "year_name";
   const b = alias[base] ?? base.replace(/[A-Z]/g, (m) => "_" + m.toLowerCase());
   const p = `${b}_id`;
   return PICKERS[p] ? p : undefined;

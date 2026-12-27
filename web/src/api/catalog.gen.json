@@ -10291,7 +10291,10 @@
    }
   },
   "ComplaintFileRequest": {
-   "required": [],
+   "required": [
+    "category",
+    "description"
+   ],
    "properties": {
     "aboutPrincipal": {
      "type": "boolean"

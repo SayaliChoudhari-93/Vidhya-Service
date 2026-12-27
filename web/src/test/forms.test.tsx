@@ -71,9 +71,11 @@ describe("forms offer choices", () => {
     fireEvent.click(within(d).getByRole("button", { name: "Add another" }));
     fireEvent.change(within(d).getAllByLabelText("Section")[1], { target: { value: "B" } });
     fireEvent.change(within(d).getByLabelText("Grade Level"), { target: { value: "6" } });
+    // The year goes by name, as classes store it, and starts at the current one.
+    await waitFor(() => expect(within(d).getByLabelText("Academic Year")).toHaveValue("2026-27"));
     fireEvent.click(within(d).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(fake.calls.some((c) => c.method === "POST")).toBe(true));
-    expect(fake.calls.find((c) => c.method === "POST")?.body).toMatchObject({ gradeLevel: 6, divisions: [{ section: "A" }, { section: "B" }] });
+    expect(fake.calls.find((c) => c.method === "POST")?.body).toMatchObject({ gradeLevel: 6, academicYear: "2026-27", divisions: [{ section: "A" }, { section: "B" }] });
   });
 
   it("days of the week read Monday to Sunday and send the server's numbers (0 = Sunday)", async () => {
