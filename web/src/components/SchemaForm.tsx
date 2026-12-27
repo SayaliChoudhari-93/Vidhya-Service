@@ -12,6 +12,9 @@ export type Values = Record<string, unknown>;
 
 const isDate = (k: string, p: Prop) => p.format === "date" || /(Date|On|Day|^date|^from|^to|Until|From|DueBy|Opens|Closes)$/.test(k) && p.type === "string" && !/At$/.test(k);
 const isDateTime = (k: string, p: Prop) => p.format === "date-time" || (/At$/.test(k) && p.type === "string");
+// A time of day ("08:00"): the API takes HH:MM in 24-hour form, which is
+// exactly what a time input sends whatever the browser shows.
+const isTime = (k: string, p: Prop) => p.type === "string" && /(^t|T)ime$/.test(k);
 const isSecret = (k: string) => /password|secret|code$|token/i.test(k);
 const isLong = (k: string) => /description|body|message|reason|note|details|remarks|text|agenda|resolution|address|outcome/i.test(k);
 
@@ -88,7 +91,7 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
         return (
           <label key={k} className="field"><span>{label}</span>
             <input
-              type={isSecret(k) ? "password" : p.type === "integer" || p.type === "number" ? "number" : isDate(k, p) ? "date" : isDateTime(k, p) ? "datetime-local" : "text"}
+              type={isSecret(k) ? "password" : p.type === "integer" || p.type === "number" ? "number" : isTime(k, p) ? "time" : isDate(k, p) ? "date" : isDateTime(k, p) ? "datetime-local" : "text"}
               step={p.type === "number" ? "0.01" : undefined}
               autoComplete={isSecret(k) ? "new-password" : "off"}
               value={raw[k] ?? ""} onChange={(e) => set(k, e.target.value)}
