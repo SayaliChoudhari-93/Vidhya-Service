@@ -579,6 +579,7 @@ func generatePostmanRequests(t *testing.T) []pmRequest {
 		}
 		for _, q := range op.Query {
 			kv := strings.SplitN(q, ":", 2)
+			kv[0] = strings.TrimSuffix(kv[0], "!") // "name!" marks a required parameter
 			if !set[kv[0]] {
 				r.Query = append(r.Query, [3]string{kv[0], pmQueryValue(kv[0], kv[1]), strings.TrimSpace(kv[1])})
 			}

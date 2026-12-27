@@ -4299,12 +4299,6 @@
                 {
                   "key": "q",
                   "value": "Riya"
-                },
-                {
-                  "description": "Part of a name or admission number, or a roll number (2-100 characters)",
-                  "disabled": true,
-                  "key": "q!",
-                  "value": ""
                 }
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/students/search?q=Riya"
@@ -4759,12 +4753,6 @@
                 {
                   "key": "month",
                   "value": "{{this_month}}"
-                },
-                {
-                  "description": "The month, YYYY-MM",
-                  "disabled": true,
-                  "key": "month!",
-                  "value": ""
                 }
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/classes/{{class_id}}/attendance-register?month={{this_month}}"

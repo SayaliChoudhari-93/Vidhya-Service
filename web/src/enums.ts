@@ -11,7 +11,37 @@ export const ENUMS: Record<string, string[]> = {
   "*.severity": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
   "*.response": ["ACCEPTED", "DECLINED"],
   "*.gender": ["MALE", "FEMALE", "OTHER"],
-  "*.dayOfWeek": ["1", "2", "3", "4", "5", "6", "7"],
+  // 0 is Sunday, as the server counts (0-6); the week starts on Monday.
+  "*.dayOfWeek": ["1", "2", "3", "4", "5", "6", "0"],
+  "*.examType": ["UNIT_TEST", "MID_TERM", "FINAL", "QUIZ"],
+  "*.lateFeeType": ["NONE", "FLAT", "PER_DAY"],
+  "OperationsTeacherAttendanceRequest.status": ["PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"],
+  "*.bloodGroup": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
+  "*.dobProof": ["BIRTH_CERTIFICATE", "HOSPITAL_RECORD", "ANGANWADI_RECORD", "PARENT_DECLARATION", "OTHER"],
+  // Lists: shown as tick boxes.
+  "*.paymentModes": ["CASH", "UPI", "CARD", "CHEQUE", "NETBANKING", "DD"],
+  "*.disabledModules": ["FEES", "EXAMS", "ATTENDANCE", "TIMETABLE", "HOMEWORK", "ANNOUNCEMENTS", "LEAVE", "ACTIVITIES"],
+  // Standards: Nursery, LKG and UKG are -3, -2 and -1 (src/services/academic).
+  "*.gradeLevel": ["-3", "-2", "-1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],
+  "*.gradeLevels": ["-3", "-2", "-1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],
+};
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const STANDARDS: Record<string, string> = { "-3": "Nursery", "-2": "LKG", "-1": "UKG" };
+
+/** How a choice reads: "MID_TERM" -> "Mid term", "3" (day) -> "Wednesday". */
+export function choiceLabel(field: string, v: string): string {
+  if (field === "dayOfWeek") return DAY_NAMES[Number(v)] ?? v;
+  if (/^gradeLevels?$/.test(field)) return STANDARDS[v] ?? `Class ${v}`;
+  if (!/^[A-Z_]+$/.test(v)) return v;
+  const t = v.toLowerCase().replace(/_/g, " ");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** Suggestions for a free-text field (the person may still type another). */
+export const SUGGEST: Record<string, string[]> = {
+  section: ["A", "B", "C", "D", "E", "F"],
+  language: ["en", "hi", "mr"],
 };
 
 export function enumFor(schema: string | undefined, field: string): string[] | undefined {

@@ -37,6 +37,8 @@ function defaultQuery(o: Operation, values: Record<string, string | undefined>):
   return q;
 }
 
+const sentence = (m = "") => (m ? m.charAt(0).toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? "" : ".") : "");
+
 /** "List fee items" -> "Fee items": the panel is the list, not the verb. */
 export const panelTitle = (s: string) => s.replace(/^(List|Get|Show|View) (all |the |a |an )?/i, "").replace(/^./, (c) => c.toUpperCase());
 
@@ -164,7 +166,11 @@ export function GetPanel({ o, compact, rowOps = [] }: { o: Operation; compact?: 
       )}
       {missing.length === 0 && needQuery.length > 0 && <p className="muted">Type {needQuery.map(humanize).join(", ").toLowerCase()} to search.</p>}
       {ready && busy && data === undefined && <Skeleton />}
-      <ErrorNote error={err} />
+      {(err as { status?: number } | null)?.status === 404
+        // A record that does not exist yet (no privacy notice, fees not yet
+        // approved) is a state to explain, not an error to report.
+        ? <Note tone="info"><strong>Nothing here yet.</strong> {sentence((err as Error).message)}</Note>
+        : <ErrorNote error={err} />}
       {ready && data !== undefined && !err && <div style={{ opacity: busy ? 0.55 : 1, transition: "opacity .15s" }}><DataView data={data} actions={actions} selected={param ? (r) => page.picked[param]?.id === picker!.id(r) : undefined} /></div>}
       {paged && ready && (Array.isArray(data) && (data.length >= 50 || offset > 0)) && (
         <div className="pager">
@@ -235,7 +241,10 @@ export function ActionDialog({ o, label, initial, values, subtitle, onClose, onD
         <>
           {queryParams(o).length > 0 && (
             <div className="form" style={{ marginBottom: 14 }}>
-              {queryParams(o).map((p) => (
+              {queryParams(o).map((p) => fieldParam(p.name) ? (
+                <IdPicker key={p.name} param={fieldParam(p.name)!} label={humanize(p.name).replace(/ ID$/i, "")} value={query[p.name]}
+                  onChange={(id) => setQuery((q) => ({ ...q, [p.name]: id }))} />
+              ) : (
                 <label key={p.name} className="field"><span>{humanize(p.name)}{p.required && <span className="req">*</span>}</span>
                   <input type={/(date|asOf)/i.test(p.name) ? "date" : "text"} value={query[p.name] ?? ""} placeholder={p.description} onChange={(e) => setQuery((q) => ({ ...q, [p.name]: e.target.value }))} /></label>
               ))}

@@ -73,7 +73,7 @@ export function fieldParam(field: string): string | undefined {
   const alias: Record<string, string> = { studentUser: "student", subjectUser: "student", parentUser: "parent", teacherUser: "teacher",
     organizer: "teacher", classTeacher: "teacher", academicYear: "year", fromClass: "class", toClass: "class", feeItem: "fee_item",
     feePlan: "fee_plan", concessionType: "concession_type", studentFee: "student_fee", customRole: "role", inCharge: "teacher",
-    fromAcademicYear: "year", toAcademicYear: "year", childProtectionOfficer: "user", approver: "user", reviewer: "user" };
+    fromAcademicYear: "year", toAcademicYear: "year", holdBack: "student", childProtectionOfficer: "user", approver: "user", reviewer: "user" };
   const b = alias[base] ?? base.replace(/[A-Z]/g, (m) => "_" + m.toLowerCase());
   const p = `${b}_id`;
   return PICKERS[p] ? p : undefined;
