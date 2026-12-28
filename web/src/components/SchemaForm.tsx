@@ -1,25 +1,44 @@
 // A form built from a request schema in the API spec: text, numbers,
 // dates, yes/no, choices from enums, ID pickers for *Id fields, lists, and
 // JSON for nested objects. Required fields are marked and checked.
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { schemas, type Prop } from "../api/catalog";
 import { fieldParam } from "../pickers";
-import { enumFor } from "../enums";
-import { IdPicker } from "./IdPicker";
+import { choiceLabel, enumFor, SUGGEST } from "../enums";
+import { IdMultiPicker, IdPicker } from "./IdPicker";
 import { Button, humanize } from "./ui";
 
 export type Values = Record<string, unknown>;
 
-const isDate = (k: string, p: Prop) => p.format === "date" || /(Date|On|Day|^date|^from|^to|Until|From|DueBy|Opens|Closes)$/.test(k) && p.type === "string" && !/At$/.test(k);
+const isDate = (k: string, p: Prop) => p.format === "date" || /(Date|On|Day|Birth|^date|^from|^to|Until|From|DueBy|Opens|Closes)$/.test(k) && p.type === "string" && !/At$/.test(k);
 const isDateTime = (k: string, p: Prop) => p.format === "date-time" || (/At$/.test(k) && p.type === "string");
-const isSecret = (k: string) => /password|secret|code$|token/i.test(k);
+// A time of day ("08:00"): the API takes HH:MM in 24-hour form, which is
+// exactly what a time input sends whatever the browser shows.
+const isTime = (k: string, p: Prop) => p.type === "string" && /(^t|T)ime$/.test(k);
+// "code" is a secret only in the sign-in (MFA) forms: a subject or
+// concession code is ordinary text the person should see.
+const isSecret = (k: string, schema = "") => /password|secret|token/i.test(k) || (k === "code" && /^AuthMFA/.test(schema));
 const isLong = (k: string) => /description|body|message|reason|note|details|remarks|text|agenda|resolution|address|outcome/i.test(k);
+// Fields the server fills itself: asking for them only confuses.
+const SERVER_SET = new Set(["OperationsLeaveRequestPayload.userType"]);
+const MODEL_READONLY = new Set(["id", "schoolId", "createdAt", "updatedAt"]);
+const labelOf = (k: string) => humanize(k).replace(/ IDs?$/i, "").replace(/ User$/, "");
 
 export function fieldsOf(schema?: string): [string, Prop][] {
   if (!schema) return [];
-  const s = schemas[schema.replace("[]", "")];
-  return s ? Object.entries(s.properties) : [];
+  const name = schema.replace("[]", "");
+  const s = schemas[name];
+  if (!s) return [];
+  return Object.entries(s.properties).filter(([k]) => !SERVER_SET.has(`${name}.${k}`) && !(name.startsWith("Model") && MODEL_READONLY.has(k)));
 }
+
+const choicesFor = (schema: string | undefined, k: string, p: Prop) =>
+  p.enum ?? (["string", "integer"].includes(p.type) ? enumFor(schema, k) : undefined);
+const listChoices = (schema: string | undefined, k: string, p: Prop) =>
+  p.type === "array" && !p.ref ? enumFor(schema, k) : undefined;
+// A nested object or list of objects whose fields are all simple: shown as
+// fields (and rows), not as JSON to type.
+const flatRef = (p: Prop) => !!p.ref && fieldsOf(p.ref).length > 0 && fieldsOf(p.ref).every(([, q]) => !q.ref && q.type !== "object" && (q.type !== "array" || !!q.items));
 
 function convert(p: Prop, raw: string): unknown {
   if (raw === "") return undefined;
@@ -28,6 +47,112 @@ function convert(p: Prop, raw: string): unknown {
   if (p.type === "array" && p.items !== "object" && !p.ref) return raw.split(",").map((x) => x.trim()).filter(Boolean).map((x) => (p.items === "integer" ? parseInt(x, 10) : x));
   if (p.type === "object" || p.ref || p.type === "array") return JSON.parse(raw);
   return raw;
+}
+
+/** One object's raw field strings -> its API values. */
+function toValues(fields: [string, Prop][], raw: Record<string, string>): Values {
+  const out: Values = {};
+  for (const [k, p] of fields) {
+    const r = raw[k] ?? "";
+    const v = p.type === "boolean" ? (r === "" ? undefined : r === "true") : convert(p, r);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+const toRaw = (v: unknown): Record<string, string> => {
+  const r: Record<string, string> = {};
+  for (const [k, x] of Object.entries((v as Values) ?? {})) if (x !== null && x !== undefined) r[k] = Array.isArray(x) && x.every((y) => typeof y !== "object") ? x.join(",") : typeof x === "object" ? JSON.stringify(x) : String(x);
+  return r;
+};
+
+/** Tick boxes for a list of fixed choices; the value is "A,B". */
+function Ticks({ k, choices, value, onChange }: { k: string; choices: string[]; value: string; onChange: (v: string) => void }) {
+  const on = new Set(value.split(",").filter(Boolean));
+  return (
+    <div className="ticks" role="group" aria-label={labelOf(k)}>
+      {choices.map((c) => (
+        <label key={c} className="tick"><input type="checkbox" checked={on.has(c)} onChange={(e) => {
+          const n = new Set(on); if (e.target.checked) n.add(c); else n.delete(c);
+          onChange(choices.filter((x) => n.has(x)).join(","));
+        }} /> {choiceLabel(k, c)}</label>
+      ))}
+    </div>
+  );
+}
+
+/** One field of a form: the right control for its name and type. */
+function Field({ schema, k, p, value, onChange, required }: { schema?: string; k: string; p: Prop; value: string; onChange: (v: string) => void; required?: boolean }) {
+  const label = <>{labelOf(k)}{required && <span className="req" aria-hidden>*</span>}{required && <span className="sr-only"> (required)</span>}</>;
+  const param = fieldParam(k);
+  if (param && p.type === "string") return <IdPicker param={param} label={labelOf(k)} value={value} onChange={(id) => onChange(id)} />;
+  if (param && p.type === "array" && p.items === "string") return <IdMultiPicker param={param} label={labelOf(k)} value={value} onChange={onChange} />;
+  if (p.type === "boolean") return <label className="check"><span className="switch"><input type="checkbox" checked={value === "true"} onChange={(e) => onChange(String(e.target.checked))} /><span /></span> {labelOf(k)}</label>;
+  const choices = choicesFor(schema, k, p);
+  if (choices) return (
+    <label className="field"><span>{label}</span>
+      <select aria-label={labelOf(k)} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choose…</option>{choices.map((x) => <option key={x} value={x}>{choiceLabel(k, x)}</option>)}
+      </select></label>
+  );
+  const ticks = listChoices(schema, k, p);
+  if (ticks) return <div className="field wide"><span>{label}</span><Ticks k={k} choices={ticks} value={value} onChange={onChange} /></div>;
+  if (p.ref && flatRef(p)) return p.type === "array"
+    ? <RowsEditor k={k} item={p.ref} value={value} onChange={onChange} label={label} />
+    : <NestedEditor k={k} item={p.ref} value={value} onChange={onChange} label={label} />;
+  const complex = p.type === "object" || !!p.ref || (p.type === "array" && (p.items === "object" || !p.items));
+  if (complex || isLong(k)) return (
+    <label className="field wide"><span>{label}{complex && <span className="hint"> · JSON</span>}</span>
+      <textarea rows={complex ? 5 : 3} value={value} onChange={(e) => onChange(e.target.value)} placeholder={complex ? (p.type === "array" ? "[ { … } ]" : "{ … }") : p.description} /></label>
+  );
+  const suggest = SUGGEST[k];
+  return (
+    <label className="field"><span>{label}</span>
+      <input
+        type={isSecret(k, schema) ? "password" : p.type === "integer" || p.type === "number" ? "number" : isTime(k, p) ? "time" : isDate(k, p) ? "date" : isDateTime(k, p) ? "datetime-local" : "text"}
+        step={p.type === "number" ? "0.01" : undefined}
+        autoComplete={isSecret(k, schema) ? "new-password" : "off"}
+        list={suggest ? `suggest-${k}` : undefined}
+        value={value} onChange={(e) => onChange(e.target.value)}
+        placeholder={p.type === "array" ? "comma, separated" : p.description} />
+      {suggest && <datalist id={`suggest-${k}`}>{suggest.map((x) => <option key={x} value={x} />)}</datalist>}
+    </label>
+  );
+}
+
+/** A nested object, e.g. an activity's audience, as its own fields. */
+function NestedEditor({ item, value, onChange, label }: { k: string; item: string; value: string; onChange: (v: string) => void; label: ReactNode }) {
+  const fields = fieldsOf(item);
+  const raw = toRaw(value ? JSON.parse(value) : {});
+  const set = (f: string, v: string) => { const n = { ...raw, [f]: v }; const out = toValues(fields, n); onChange(Object.keys(out).length ? JSON.stringify(out) : ""); };
+  return (
+    <fieldset className="field wide sub"><legend>{label}</legend>
+      <div className="form">{fields.map(([f, q]) => <Field key={f} schema={item} k={f} p={q} value={raw[f] ?? ""} onChange={(v) => set(f, v)} />)}</div>
+    </fieldset>
+  );
+}
+
+/** A list of objects (divisions, moves, notice texts) as rows to add. */
+function RowsEditor({ item, value, onChange, label }: { k: string; item: string; value: string; onChange: (v: string) => void; label: ReactNode }) {
+  const fields = fieldsOf(item);
+  const [rows, setRows] = useState<Record<string, string>[]>(() => {
+    try { const r = value ? (JSON.parse(value) as unknown[]).map(toRaw) : []; return r.length ? r : [{}]; } catch { return [{}]; }
+  });
+  const save = (rs: Record<string, string>[]) => {
+    setRows(rs);
+    const out = rs.map((r) => toValues(fields, r)).filter((o) => Object.keys(o).length);
+    onChange(out.length ? JSON.stringify(out) : "");
+  };
+  return (
+    <fieldset className="field wide sub"><legend>{label}</legend>
+      {rows.map((r, i) => (
+        <div key={i} className="row-edit">
+          <div className="form">{fields.map(([f, q]) => <Field key={f} schema={item} k={f} p={q} value={r[f] ?? ""} onChange={(v) => save(rows.map((x, j) => (j === i ? { ...x, [f]: v } : x)))} />)}</div>
+          {rows.length > 1 && <Button kind="ghost" onClick={() => save(rows.filter((_, j) => j !== i))} aria-label={`Remove row ${i + 1}`}>Remove</Button>}
+        </div>
+      ))}
+      <div><Button kind="secondary" onClick={() => setRows([...rows, {}])}>Add another</Button></div>
+    </fieldset>
+  );
 }
 
 export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidden = [], onCancel }: {
@@ -40,7 +165,7 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
     for (const [k, v] of Object.entries(initial ?? {})) {
       if (v === null || v === undefined) continue;
       // Dates from the API ("2026-07-10T00:00:00Z") fill a date box as "2026-07-10".
-      r[k] = typeof v === "object" ? JSON.stringify(v) : typeof v === "string" && /^\d{4}-\d{2}-\d{2}T00:00:00Z?$/.test(v) ? v.slice(0, 10)
+      r[k] = Array.isArray(v) && v.every((y) => typeof y !== "object") ? v.join(",") : typeof v === "object" ? JSON.stringify(v) : typeof v === "string" && /^\d{4}-\d{2}-\d{2}T00:00:00Z?$/.test(v) ? v.slice(0, 10)
         : typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) ? v.slice(0, 16) : String(v);
     }
     return r;
@@ -53,12 +178,12 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
     const out: Values = {};
     for (const [k, p] of fields) {
       const r = raw[k] ?? "";
-      if (required.has(k) && r === "") return setErr(`${humanize(k)} is required`);
+      if (required.has(k) && r === "") return setErr(`${labelOf(k)} is required`);
       try {
         const v = p.type === "boolean" ? r === "true" : convert(p, r);
         if (v !== undefined) out[k] = v;
       } catch {
-        return setErr(`${humanize(k)} must be valid JSON`);
+        return setErr(`${labelOf(k)} must be valid JSON`);
       }
     }
     setErr(null);
@@ -68,34 +193,7 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
   return (
     <form onSubmit={submit} className="form">
       {fields.length === 0 && <p className="muted">No details needed.</p>}
-      {fields.map(([k, p]) => {
-        const label = <>{humanize(k)}{required.has(k) && <span className="req" aria-hidden>*</span>}{required.has(k) && <span className="sr-only"> (required)</span>}</>;
-        const param = fieldParam(k);
-        if (param && p.type === "string") return <IdPicker key={k} param={param} label={humanize(k).replace(/ ID$/i, "")} value={raw[k]} onChange={(id) => set(k, id)} />;
-        if (p.type === "boolean") return <label key={k} className="check"><span className="switch"><input type="checkbox" checked={raw[k] === "true"} onChange={(e) => set(k, String(e.target.checked))} /><span /></span> {humanize(k)}</label>;
-        const choices = p.enum ?? (p.type === "string" ? enumFor(schema, k) : undefined);
-        if (choices) return (
-          <label key={k} className="field"><span>{label}</span>
-            <select aria-label={humanize(k)} value={raw[k] ?? ""} onChange={(e) => set(k, e.target.value)}>
-              <option value="">Choose…</option>{choices.map((x) => <option key={x} value={x}>{humanize(x.toLowerCase().replace(/_/g, " "))}</option>)}
-            </select></label>
-        );
-        const complex = p.type === "object" || !!p.ref || (p.type === "array" && (p.items === "object" || !p.items));
-        if (complex || isLong(k)) return (
-          <label key={k} className="field wide"><span>{label}{complex && <span className="hint"> · JSON</span>}</span>
-            <textarea rows={complex ? 5 : 3} value={raw[k] ?? ""} onChange={(e) => set(k, e.target.value)} placeholder={complex ? (p.type === "array" ? "[ { … } ]" : "{ … }") : p.description} /></label>
-        );
-        return (
-          <label key={k} className="field"><span>{label}</span>
-            <input
-              type={isSecret(k) ? "password" : p.type === "integer" || p.type === "number" ? "number" : isDate(k, p) ? "date" : isDateTime(k, p) ? "datetime-local" : "text"}
-              step={p.type === "number" ? "0.01" : undefined}
-              autoComplete={isSecret(k) ? "new-password" : "off"}
-              value={raw[k] ?? ""} onChange={(e) => set(k, e.target.value)}
-              placeholder={p.type === "array" ? "comma, separated" : p.description} />
-          </label>
-        );
-      })}
+      {fields.map(([k, p]) => <Field key={k} schema={schema} k={k} p={p} value={raw[k] ?? ""} onChange={(v) => set(k, v)} required={required.has(k)} />)}
       {err && <div className="note bad field wide" role="alert">{err}</div>}
       <div className="form-actions">
         {onCancel && <Button kind="ghost" onClick={onCancel}>Cancel</Button>}

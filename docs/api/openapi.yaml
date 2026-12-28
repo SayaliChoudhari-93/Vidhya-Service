@@ -809,6 +809,9 @@ components:
           type: string
         studentId:
           type: string
+      required:
+        - category
+        - description
       type: object
     ComplaintReceipt:
       properties:
@@ -8701,6 +8704,7 @@ paths:
         - description: YYYY-MM-DD (required)
           in: query
           name: date
+          required: true
           schema:
             type: string
       responses:
@@ -12194,6 +12198,7 @@ paths:
         - description: The academic year (required)
           in: query
           name: academicYearId
+          required: true
           schema:
             type: string
       responses:
@@ -12255,6 +12260,7 @@ paths:
         - description: The academic year (required)
           in: query
           name: academicYearId
+          required: true
           schema:
             type: string
       requestBody:
@@ -12644,6 +12650,7 @@ paths:
         - description: Academic year (required)
           in: query
           name: academicYearId
+          required: true
           schema:
             type: string
       responses:
@@ -19633,6 +19640,7 @@ paths:
         - description: The academic year (required)
           in: query
           name: academicYearId
+          required: true
           schema:
             type: string
       requestBody:

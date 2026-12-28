@@ -1,0 +1,99 @@
+// Forms give choices, not blanks: fixed values are drop-downs, lists are
+// tick boxes, lists of records are rows, and codes are visible text.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { App } from "../App";
+import { SessionProvider } from "../session";
+import { setToken } from "../api/client";
+import { fakeApi, user } from "./fakeApi";
+
+const S = "/v1/schools/s1";
+const base = (extra: Record<string, unknown> = {}) => ({
+  "GET /v1/auth/me": user("PRINCIPAL"),
+  [`GET ${S}`]: { id: "s1", name: "Green Valley School" },
+  [`GET ${S}/settings`]: { disabledModules: [] },
+  [`GET ${S}/academic-years`]: [{ id: "y0", name: "2025-26", isCurrent: false }, { id: "y1", name: "2026-27", isCurrent: true }],
+  [`GET ${S}/me/notifications/unread-count`]: { unread: 0 },
+  [`GET ${S}/announcements`]: [],
+  [`GET ${S}/classes`]: [{ id: "c1", name: "5", section: "A" }, { id: "c2", name: "5", section: "B" }],
+  [`GET ${S}/subjects`]: [{ id: "m", name: "Mathematics" }],
+  [`GET ${S}/teachers`]: [],
+  [`GET ${S}/fee-items`]: [{ id: "fi1", name: "Tuition", amount: 1500 }],
+  [`GET ${S}/fee-plans`]: [],
+  ...extra,
+});
+const open = async (path: string, button: string) => {
+  render(<MemoryRouter initialEntries={[path]}><SessionProvider><App /></SessionProvider></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: button }));
+  return screen.findByRole("dialog", { name: button });
+};
+
+beforeEach(() => { sessionStorage.clear(); setToken("t"); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); setToken(null); });
+
+describe("forms offer choices", () => {
+  it("exam type is a drop-down with readable names, not a blank to type", async () => {
+    fakeApi(base({ [`GET ${S}/exams`]: [] }));
+    const d = await open("/exams/exams/exams", "Schedule an exam");
+    const type = within(d).getByLabelText("Exam Type");
+    expect(type.tagName).toBe("SELECT");
+    expect(within(type).getByRole("option", { name: "Mid term" })).toHaveValue("MID_TERM");
+  });
+
+  it("a fee plan picks divisions and standards with tick boxes and sends lists", async () => {
+    const fake = fakeApi(base({ [`GET ${S}/fees/unbilled-divisions`]: [], [`POST ${S}/fee-plans`]: { id: "p1" } }));
+    const d = await open("/fees/fee-setup/plans", "Create a fee plan");
+    const divisions = await within(d).findByRole("group", { name: "Class" });
+    fireEvent.click(within(divisions).getByLabelText("5-B"));
+    fireEvent.click(within(within(d).getByRole("group", { name: "Grade Levels" })).getByLabelText("UKG"));
+    fireEvent.change(within(d).getByLabelText("Fee Item"), { target: { value: "fi1" } });
+    fireEvent.change(within(d).getByLabelText("Frequency"), { target: { value: "MONTHLY" } });
+    fireEvent.change(within(d).getByLabelText(/Amount/), { target: { value: "1200" } });
+    // The academic year starts at the current one.
+    await waitFor(() => expect(within(d).getByLabelText("Academic Year")).toHaveValue("y1"));
+    fireEvent.click(within(d).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fake.calls.some((c) => c.method === "POST")).toBe(true));
+    expect(fake.calls.find((c) => c.method === "POST")?.body).toMatchObject({ classIds: ["c2"], gradeLevels: [-1], academicYearId: "y1", frequency: "MONTHLY" });
+  });
+
+  it("a subject's code is visible text, not a hidden password box", async () => {
+    fakeApi(base());
+    const d = await open("/academics/classes/subjects", "Create a subject");
+    expect(within(d).getByLabelText("Code")).toHaveAttribute("type", "text");
+  });
+
+  it("creating divisions takes rows (section and class teacher), not JSON", async () => {
+    const fake = fakeApi(base({ [`GET ${S}/grades`]: [], [`POST ${S}/classes/divisions`]: { created: [] } }));
+    const d = await open("/academics/classes/divisions", "Create several divisions of one standard");
+    expect(within(d).queryByText(/JSON/)).toBeNull();
+    fireEvent.change(within(d).getByLabelText("Section"), { target: { value: "A" } });
+    fireEvent.click(within(d).getByRole("button", { name: "Add another" }));
+    fireEvent.change(within(d).getAllByLabelText("Section")[1], { target: { value: "B" } });
+    fireEvent.change(within(d).getByLabelText("Grade Level"), { target: { value: "6" } });
+    // The year goes by name, as classes store it, and starts at the current one.
+    await waitFor(() => expect(within(d).getByLabelText("Academic Year")).toHaveValue("2026-27"));
+    fireEvent.click(within(d).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fake.calls.some((c) => c.method === "POST")).toBe(true));
+    expect(fake.calls.find((c) => c.method === "POST")?.body).toMatchObject({ gradeLevel: 6, academicYear: "2026-27", divisions: [{ section: "A" }, { section: "B" }] });
+  });
+
+  it("days of the week read Monday to Sunday and send the server's numbers (0 = Sunday)", async () => {
+    fakeApi(base({ [`GET ${S}/classes/c1/timetable`]: [] }));
+    render(<MemoryRouter initialEntries={["/academics/timetable/class?class_id=c1&label=5-A"]}><SessionProvider><App /></SessionProvider></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Add a period on Tuesday, period 1" }));
+    const d = await screen.findByRole("dialog", { name: "Add a period" });
+    const day = within(d).getByLabelText("Day Of Week");
+    expect(day).toHaveValue("2");
+    expect(within(day).getByRole("option", { name: "Tuesday" })).toHaveValue("2");
+    expect(within(day).getByRole("option", { name: "Sunday" })).toHaveValue("0");
+    expect(within(day).queryByRole("option", { name: "7" })).toBeNull();
+  });
+
+  it("a record that does not exist yet is explained, not shown as an error", async () => {
+    fakeApi(base({ [`GET ${S}/privacy-notice`]: new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: "the school has not published a privacy notice yet" }, requestId: "r1" }), { status: 404 }) }));
+    render(<MemoryRouter initialEntries={["/safety/data-protection/privacy"]}><SessionProvider><App /></SessionProvider></MemoryRouter>);
+    expect((await screen.findAllByText("Nothing here yet.")).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Reference for support/)).toBeNull();
+  });
+});

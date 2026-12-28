@@ -180,7 +180,7 @@ describe("daily screens", () => {
     renderAt("/safety/complaints/box");
     expect(await screen.findByText(/Teachers cannot see it/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Category"), { target: { value: "BULLYING" } });
-    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Someone keeps taking my lunch." } });
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Someone keeps taking my lunch." } });
     fireEvent.click(screen.getByRole("button", { name: "Send in confidence" }));
     await screen.findByText(/Only the principal will read this/);
     expect(fake.calls.find((c) => c.method === "POST")?.body).toEqual({ category: "BULLYING", description: "Someone keeps taking my lunch.", aboutPrincipal: false, studentId: "u-student" });
@@ -260,6 +260,10 @@ describe("UI v2 interactions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add a period on Tuesday, period 1" }));
     const dialog = await screen.findByRole("dialog", { name: "Add a period" });
     expect(within(dialog).getByText(/Tuesday, period 1/)).toBeInTheDocument();
+    // Start and end are time pickers, which always send HH:MM (24-hour):
+    // a free-text box let "8:00" through and the API refused it.
+    expect(within(dialog).getByLabelText(/Start Time/i)).toHaveAttribute("type", "time");
+    expect(within(dialog).getByLabelText(/End Time/i)).toHaveAttribute("type", "time");
   });
 
   it("monthly register: a cell per day with P/A and each student's percentage", async () => {

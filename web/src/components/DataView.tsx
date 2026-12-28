@@ -31,7 +31,9 @@ export function cell(k: string, v: unknown, names: Map<string, string> = NONE): 
   if (Array.isArray(v)) {
     if (v.every((x) => typeof x !== "object")) return v.map((x) => <span key={String(x)} className="tag" title={names.has(String(x)) ? String(x) : undefined}>{names.get(String(x)) ?? (isUuid(x) ? String(x).slice(0, 8) : String(x))}</span>);
     const named = v.filter((x) => x && typeof x === "object" && ("name" in x || "firstName" in x)) as Row[];
-    if (named.length === v.length) return named.map((x, i) => <span key={i} className="tag">{String(x.name ?? `${x.firstName} ${x.lastName ?? ""}`)}</span>);
+    // A division reads as its class and section ("6-A"), not just "6".
+    const tag = (x: Row) => (x.section ? [x.name, x.section].filter(Boolean).join("-") : String(x.name ?? `${x.firstName} ${x.lastName ?? ""}`));
+    if (named.length === v.length) return named.map((x, i) => <span key={i} className="tag">{tag(x)}</span>);
     return <span className="muted">{v.length} item{v.length === 1 ? "" : "s"}</span>;
   }
   return <span className="muted">…</span>;

@@ -1,7 +1,7 @@
 // A drop-down of real records for an ID (class, exam, student…), filled
 // from the list operation in PICKERS. Falls back to typing the ID when the
 // caller may not list them.
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { api, fillPath } from "../api/client";
 import { allowed, op } from "../api/catalog";
 import { pickerFor, rowsOf, type Row } from "../pickers";
@@ -9,10 +9,14 @@ import { usePage } from "../pageContext";
 import { useSession } from "../session";
 import { humanize } from "./ui";
 
+/** A tab may fill a record from another list (see Tab.pickers in nav.ts). */
+export const PickerOverrides = createContext<Record<string, string>>({});
+
 export function IdPicker({ param, value, onChange, label, autoSingle }: { param: string; value?: string; onChange: (id: string, label: string) => void; label?: string; autoSingle?: boolean }) {
   const s = useSession();
   const page = usePage();
-  const p = pickerFor(param, s.user?.role);
+  const over = useContext(PickerOverrides);
+  const p = pickerFor(over[param] ?? param, s.user?.role);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [failed, setFailed] = useState(false);
   const listOp = p ? op(p.list) : undefined;
@@ -38,6 +42,14 @@ export function IdPicker({ param, value, onChange, label, autoSingle }: { param:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, autoSingle]);
 
+  // An academic year starts at the current one, the year most work is in.
+  useEffect(() => {
+    if (!/^year_(id|name)$/.test(param) || value || !rows || !p) return;
+    const cur = rows.find((r) => r.isCurrent === true);
+    if (cur) onChange(p.id(cur), p.label(cur));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
+
   const name = label ?? humanize(param.replace(/_id$/, ""));
   if (!p || !can || failed) {
     return (
@@ -53,9 +65,53 @@ export function IdPicker({ param, value, onChange, label, autoSingle }: { param:
         const r = rows?.find((x) => p.id(x) === e.target.value);
         onChange(e.target.value, r ? p.label(r) : e.target.value);
       }}>
-        <option value="">{rows ? `Choose ${name.toLowerCase()}…` : "Loading…"}</option>
+        <option value="">{!rows ? "Loading…" : rows.length ? `Choose ${name.toLowerCase()}…` : `No ${name.toLowerCase()} yet`}</option>
         {rows?.map((r) => <option key={p.id(r)} value={p.id(r)}>{p.label(r) || p.id(r)}</option>)}
       </select>
     </label>
+  );
+}
+
+/** Several records at once (divisions of a fee plan, students of a
+ * meeting): tick boxes over the same list; the value is "id1,id2". */
+export function IdMultiPicker({ param, value, onChange, label }: { param: string; value?: string; onChange: (ids: string) => void; label?: string }) {
+  const s = useSession();
+  const page = usePage();
+  const p = pickerFor(param, s.user?.role);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState("");
+  const listOp = p ? op(p.list) : undefined;
+  const can = !!listOp && !!s.user && allowed(listOp, s.user.role, s.permissions);
+  const missing = p?.needs?.filter((n) => !page.values[n]) ?? [];
+  useEffect(() => {
+    if (!p || !can || missing.length) return;
+    let live = true;
+    api(listOp!.method, fillPath(listOp!.path, page.values), { query: listOp!.params.some((x) => x.name === "limit") ? { limit: 200 } : undefined })
+      .then((d) => live && setRows(rowsOf(d, p)))
+      .catch(() => live && setFailed(true));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [param, can, s.schoolId]);
+  const name = label ?? humanize(param.replace(/_id$/, ""));
+  const on = new Set((value ?? "").split(",").filter(Boolean));
+  if (!p || !can || failed) return (
+    <label className="field wide"><span>{name}</span>
+      <input aria-label={name} value={value ?? ""} onChange={(e) => onChange(e.target.value)} placeholder="IDs, comma separated" /></label>
+  );
+  const shown = (rows ?? []).filter((r) => !filter || p.label(r).toLowerCase().includes(filter.toLowerCase()));
+  const toggle = (id: string, yes: boolean) => { const n = new Set(on); if (yes) n.add(id); else n.delete(id); onChange([...n].join(",")); };
+  return (
+    <div className="field wide"><span>{name}{on.size > 0 && <span className="hint"> · {on.size} chosen</span>}</span>
+      {!rows ? <div className="muted">Loading…</div> : rows.length === 0 ? <div className="muted">No {name.toLowerCase()} yet</div> : (
+        <>
+          {rows.length > 8 && <input aria-label={`Search ${name.toLowerCase()}`} placeholder="Type to filter…" value={filter} onChange={(e) => setFilter(e.target.value)} />}
+          <div className="ticks" role="group" aria-label={name}>
+            {rows.length > 1 && <label className="tick"><input type="checkbox" checked={rows.every((r) => on.has(p.id(r)))} onChange={(e) => onChange(e.target.checked ? rows.map(p.id).join(",") : "")} /> <b>All</b></label>}
+            {shown.map((r) => <label key={p.id(r)} className="tick"><input type="checkbox" checked={on.has(p.id(r))} onChange={(e) => toggle(p.id(r), e.target.checked)} /> {p.label(r) || p.id(r)}</label>)}
+          </div>
+        </>
+      )}
+    </div>
   );
 }

@@ -270,7 +270,7 @@
     {
      "name": "date",
      "in": "query",
-     "required": false,
+     "required": true,
      "description": "YYYY-MM-DD (required)",
      "type": "string"
     }
@@ -4256,7 +4256,7 @@
     {
      "name": "academicYearId",
      "in": "query",
-     "required": false,
+     "required": true,
      "description": "The academic year (required)",
      "type": "string"
     }
@@ -4842,7 +4842,7 @@
     {
      "name": "academicYearId",
      "in": "query",
-     "required": false,
+     "required": true,
      "description": "The academic year (required)",
      "type": "string"
     }
@@ -4875,7 +4875,7 @@
     {
      "name": "academicYearId",
      "in": "query",
-     "required": false,
+     "required": true,
      "description": "The academic year (required)",
      "type": "string"
     }
@@ -5085,7 +5085,7 @@
     {
      "name": "academicYearId",
      "in": "query",
-     "required": false,
+     "required": true,
      "description": "Academic year (required)",
      "type": "string"
     }
@@ -10291,7 +10291,10 @@
    }
   },
   "ComplaintFileRequest": {
-   "required": [],
+   "required": [
+    "category",
+    "description"
+   ],
    "properties": {
     "aboutPrincipal": {
      "type": "boolean"
