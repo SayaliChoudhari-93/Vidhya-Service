@@ -7,6 +7,7 @@ import (
 
 	"vidhya-service/src/app"
 	"vidhya-service/src/apperrors"
+	"vidhya-service/src/model"
 	"vidhya-service/src/platform/audit"
 	"vidhya-service/src/util"
 )
@@ -42,6 +43,17 @@ func handleListAuditLogs(a *app.App) http.HandlerFunc {
 				}
 				*d.dst = &day
 			}
+		}
+		// The platform admin sees everything. The principal sees everything
+		// in their school except what touches a complaint hidden from them
+		// (one about the principal): who filed it, who read or handled it.
+		if claims := ClaimsFromContext(r.Context()); claims.Role != model.RoleAdmin {
+			hidden, err := a.ComplaintService.HiddenFrom(r.Context(), schoolID, claims.UserID, claims.Role)
+			if err != nil {
+				util.WriteError(w, r, err)
+				return
+			}
+			f.HideComplaints = hidden
 		}
 		rows, err := a.AuditRecorder.Find(r.Context(), schoolID, f, page.Limit, page.Offset)
 		if err != nil {

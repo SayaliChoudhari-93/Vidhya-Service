@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -210,13 +211,13 @@ func TestComplaintDailySummary(t *testing.T) {
 	require.NotContains(t, p["body"], "corridor")
 	tr := find(tTok)
 	require.Contains(t, tr["body"], "Total complaints: 2", "trustees count complaints about the principal too")
-	require.EqualValues(t, 1, e.count(&model.NotificationOutbox{}, "recipient = ? AND subject LIKE ?", "principal@cbd.test", "%Complaint box,%"))
+	require.EqualValues(t, 1, e.count(&model.NotificationOutbox{}, "recipient = ? AND subject LIKE ?", "principal@cbd.test", "%Complaint box · %pending%"))
 
 	// The job sends to every active school, and still once a day.
 	n, err := e.a.ComplaintService.SendDigests(ctx)
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, n, 0)
-	require.EqualValues(t, 1, e.count(&model.NotificationOutbox{}, "recipient = ? AND subject LIKE ?", "principal@cbd.test", "%Complaint box,%"))
+	require.EqualValues(t, 1, e.count(&model.NotificationOutbox{}, "recipient = ? AND subject LIKE ?", "principal@cbd.test", "%Complaint box · %pending%"))
 }
 
 const staffComplaint = "During the staff meeting he shouted at me and threatened to spoil my appraisal if I raise the timetable issue again."
@@ -339,6 +340,38 @@ func TestComplaintBox_NamingThePrincipalHidesItFromThem(t *testing.T) {
 	require.Len(t, e.must(200, "GET", base+"/complaints", e.admin, nil).list(), 1)
 	e.must(200, "GET", base+"/complaints/"+id, e.admin, nil)
 	e.must(200, "POST", base+"/complaints/"+id+"/status", tTok, map[string]string{"status": "IN_PROGRESS"})
+
+	// No back door through the logs. The principal's audit log has no row
+	// about it (filed, read in a list or alone, handled), while an ordinary
+	// complaint's rows are there; the admin sees every row. The principal's
+	// email log has none of the complaint mail sent to trustees.
+	open := e.must(201, "POST", base+"/complaints", w.Student1Tok, map[string]interface{}{
+		"category": "BULLYING", "description": complaintText, "studentId": w.Student1}).m()["id"].(string)
+	e.must(200, "GET", base+"/complaints", tTok, nil)
+	mentions := func(tok, cid string) int {
+		n := 0
+		for _, r := range e.must(200, "GET", base+"/audit-logs?limit=500", tok, nil).list() {
+			if r["entityId"] == cid || strings.Contains(fmt.Sprint(r["details"]), cid) {
+				n++
+			}
+		}
+		return n
+	}
+	require.Zero(t, mentions(w.PrincipalTok, id), "the principal must not learn of a complaint about them from the audit log")
+	require.NotZero(t, mentions(w.PrincipalTok, open))
+	require.GreaterOrEqual(t, mentions(e.admin, id), 4, "filed, list read, single read, status change")
+	for _, m := range e.must(200, "GET", base+"/notifications?limit=500", w.PrincipalTok, nil).list() {
+		require.NotContains(t, m["subject"], "about the principal")
+	}
+	adminSubjects := ""
+	for _, m := range e.must(200, "GET", base+"/notifications?limit=500", e.admin, nil).list() {
+		adminSubjects += fmt.Sprint(m["subject"]) + "|"
+	}
+	require.Contains(t, adminSubjects, "Complaint box · New complaint about the principal")
+	// Nobody but the principal and the admin reads the audit log at all.
+	for _, tok := range []string{w.Teacher1Tok, w.AccountantTok, w.Student1Tok, w.Parent1Tok, tTok} {
+		require.True(t, forbiddenByRole(e.req("GET", base+"/audit-logs", tok, nil)))
+	}
 }
 
 // Filers find whom a complaint is about by name: names and roles only.

@@ -590,6 +590,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// -------------------------------------------------------------- audit ---
 	route("/v1/schools/{school_id}/audit-logs", handleListAuditLogs(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/audit-logs/verify", handleVerifyAuditLog(a), http.MethodGet, staff...)
+	// The audit log is for the principal and the platform admin only (the
+	// owner's decision): no teacher, student, parent or staff member reads
+	// it, not even their own rows.
 
 	return router
 }

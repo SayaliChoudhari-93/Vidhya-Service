@@ -616,7 +616,7 @@ func (s *Service) tellFiler(ctx context.Context, c *model.Complaint) error {
 
 // digestText writes the summary: numbers only.
 func digestText(day time.Time, c *repository.ComplaintCounts, now time.Time) (title, body string) {
-	title = fmt.Sprintf("Complaint box, %s: %d pending, %d resolved", day.Format("2 Jan"), c.Pending, c.Resolved)
+	title = fmt.Sprintf("%s: %d pending, %d resolved", day.Format("2 Jan"), c.Pending, c.Resolved)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Complaint box summary for %s.\n\n", day.Format("Monday 2 January 2006"))
 	fmt.Fprintf(&b, "Total complaints: %d\nPending: %d (%d open, %d in progress)\nResolved: %d\nNew in the last 24 hours: %d\n",
@@ -719,4 +719,11 @@ func (s *Service) runOnce(ctx context.Context) {
 	} else if n > 0 {
 		logger.Log.InfoCtx(run, "Complaint box: daily summary sent to %d school(s)", n)
 	}
+}
+
+// HiddenFrom lists the complaints viewer may not know about: those about
+// them, and for the principal those about the principal. The audit log and
+// the email log hide everything that touches them.
+func (s *Service) HiddenFrom(ctx context.Context, schoolID, userID string, role model.Role) ([]string, error) {
+	return s.repo.HiddenFrom(ctx, schoolID, userID, role == model.RolePrincipal)
 }

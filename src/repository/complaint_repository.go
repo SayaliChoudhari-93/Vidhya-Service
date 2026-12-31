@@ -269,3 +269,18 @@ func (r *ComplaintRepository) ClaimDigest(ctx context.Context, schoolID string, 
 	}
 	return res.RowsAffected > 0, nil
 }
+
+// HiddenFrom lists the ids of the school's complaints that userID may not
+// see because they are about them (or, for the principal, about the
+// principal). The audit log and the email log hide what touches these.
+func (r *ComplaintRepository) HiddenFrom(ctx context.Context, schoolID, userID string, isPrincipal bool) ([]string, error) {
+	q := r.db.WithContext(ctx).Model(&model.Complaint{}).Where("school_id = ?", schoolID)
+	if isPrincipal {
+		q = q.Where("about_principal = ? OR about_user_id = ?", true, userID)
+	} else {
+		q = q.Where("about_user_id = ?", userID)
+	}
+	var ids []string
+	err := q.Pluck("id", &ids).Error
+	return ids, err
+}

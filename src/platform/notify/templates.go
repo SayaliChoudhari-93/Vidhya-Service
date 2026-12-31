@@ -139,13 +139,18 @@ func AbsenceEmail(schoolName, firstName, title, body string) Message {
 
 // ComplaintEmail is a complaint-box notice: it never carries the account
 // or the child's name, only that there is something to read in the app.
+// ComplaintSubjectTag starts the subject of every complaint-box email after
+// the school's name ("[School] Complaint box · ..."). The email log uses it
+// to keep complaint mail sent to others out of the principal's view.
+const ComplaintSubjectTag = "Complaint box · "
+
 func ComplaintEmail(schoolName, firstName, title, body string) Message {
 	greeting := "Dear " + firstName
 	if firstName == "" {
 		greeting = "Hello"
 	}
 	return Message{
-		Subject: fmt.Sprintf("[%s] %s", schoolName, title),
+		Subject: fmt.Sprintf("[%s] %s%s", schoolName, ComplaintSubjectTag, title),
 		Body:    greeting + ",\n\n" + body + signature,
 	}
 }

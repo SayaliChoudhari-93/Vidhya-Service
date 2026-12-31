@@ -143,6 +143,7 @@ func handleListComplaints(a *app.App) http.HandlerFunc {
 		if len(rows) > 0 {
 			det := sensitiveRead{Fields: []string{"complaint"}, Count: len(rows)}
 			for _, c := range rows {
+				det.ComplaintIDs = append(det.ComplaintIDs, c.ID)
 				if c.StudentID != "" {
 					det.StudentIDs = append(det.StudentIDs, c.StudentID)
 				}

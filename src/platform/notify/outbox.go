@@ -92,8 +92,20 @@ func MaskEmail(email string) string {
 
 // ListBySchool returns a school's notifications, newest first.
 func (o *Outbox) ListBySchool(ctx context.Context, schoolID, status string, limit, offset int) ([]model.NotificationOutbox, error) {
+	return o.ListForViewer(ctx, schoolID, status, "", limit, offset)
+}
+
+// ListForViewer is ListBySchool for a viewer who may see only their own
+// complaint-box mail (the principal): complaint emails to anyone but
+// ownEmail are left out, since a complaint can be about the principal and
+// even its subject or recipient would tell them. An empty ownEmail lists
+// everything (the platform admin).
+func (o *Outbox) ListForViewer(ctx context.Context, schoolID, status, ownEmail string, limit, offset int) ([]model.NotificationOutbox, error) {
 	var rows []model.NotificationOutbox
 	q := o.db.WithContext(ctx).Where("school_id = ?", schoolID)
+	if ownEmail != "" {
+		q = q.Where("NOT (subject LIKE ? AND LOWER(recipient) <> LOWER(?))", "%] "+ComplaintSubjectTag+"%", ownEmail)
+	}
 	if status != "" {
 		q = q.Where("status = ?", status)
 	}

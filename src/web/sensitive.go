@@ -136,6 +136,9 @@ type sensitiveRead struct {
 	Count      int      `json:"count"`
 	// Export marks a download of the full record (data export).
 	Export bool `json:"export,omitempty"`
+	// ComplaintIDs names the complaints a list read returned, so the audit
+	// log can hide the row from someone a complaint is hidden from.
+	ComplaintIDs []string `json:"complaintIds,omitempty"`
 }
 
 // recordSensitiveRead writes one SENSITIVE_READ audit row for the request
