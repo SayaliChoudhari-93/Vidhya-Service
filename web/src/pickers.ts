@@ -58,6 +58,12 @@ export const PICKERS: Record<string, Picker> = {
   complaint_meeting_id: { list: "GET ~/complaints/{complaint_id}", id: (r) => s(r.id), label: (r) => `${s(r.startsAt).slice(0, 16).replace("T", " ")} · ${s(r.location)} · ${s(r.status)}`, rows: (d) => ((d as { meetings?: Row[] })?.meetings ?? []), needs: ["complaint_id"] },
   request_id: { list: "GET ~/data-requests", id: (r) => s(r.id), label: (r) => `${s(r.requestType)} · ${s(r.status)}` },
   incident_id: { list: "GET ~/security-incidents", id: (r) => s(r.id), label: (r) => s(r.title) },
+  course_id: { list: "GET ~/learning/courses", id: (r) => s(r.id), label: (r) => [s(r.title), s(r.gradeName)].filter(Boolean).join(" · "),
+    byRole: { ADMIN: { list: "GET /v1/learning/courses", id: (r) => s(r.id), label: (r) => s(r.title) } } },
+  video_id: { list: "GET ~/learning/courses/{course_id}", needs: ["course_id"], id: (r) => s(r.id), label: (r) => `${s(r.position)}. ${s(r.title)}`,
+    rows: (d) => ((d as { lessons?: Row[] })?.lessons ?? []) },
+  enrolment_id: { list: "GET ~/learning/enrolments", id: (r) => s(r.id), label: (r) => `${s(r.studentName)} · ${s(r.courseTitle)} (${s(r.status).toLowerCase()})` },
+  syllabus_id: { list: "GET ~/syllabi", id: (r) => s(r.id), label: (r) => `${s(r.gradeName)}: ${s(r.title)}` },
 };
 
 export function pickerFor(param: string, role?: string): Picker | undefined {

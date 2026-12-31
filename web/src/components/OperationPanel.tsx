@@ -9,6 +9,7 @@
 //   POST/PUT/DELETE -> a drawer with a form built from the request schema;
 //           DELETE asks for confirmation. A save shows a toast and lists
 //           reload; a result worth reading (codes, links) stays on screen.
+import { RescheduleButton } from "./Reschedule";
 import { choiceLabel, queryChoices } from "../enums";
 import { orderKeys } from "../fieldOrder";
 import { useEffect, useRef, useState } from "react";
@@ -130,12 +131,15 @@ export function GetPanel({ o, compact, rowOps = [] }: { o: Operation; compact?: 
   const rows = picker ? rowsOf(data, picker) : [];
   const selectable = !!picker && rows.length > 0;
   const myRowOps = param ? rowOps.filter((w) => pathParams(w).includes(param)) : [];
+  // A meeting's time is changed with its own dialog, shown on the row.
+  const canReschedule = param === "meeting_id" && myRowOps.some((w) => shortKey(w) === "PUT ~/meetings/{meeting_id}");
   const actions = selectable ? (r: Row) => {
     const id = picker!.id(r);
     const on = page.picked[param!]?.id === id;
     return (
       <span className="split">
         <Button kind={on ? "primary" : "link"} size="sm" icon={on ? Check : undefined} aria-pressed={on} onClick={() => page.pick(param!, on ? null : { id, label: picker!.label(r) })}>{on ? "Selected" : "Select"}</Button>
+        {canReschedule && <RescheduleButton row={r} id={id} />}
         {myRowOps.length > 0 && <RowMenu ops={myRowOps} param={param!} row={r} id={id} />}
       </span>
     );

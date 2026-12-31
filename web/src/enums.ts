@@ -26,7 +26,7 @@ export const ENUMS: Record<string, string[]> = {
   "*.dobProof": ["BIRTH_CERTIFICATE", "HOSPITAL_RECORD", "ANGANWADI_RECORD", "PARENT_DECLARATION", "OTHER"],
   // Lists: shown as tick boxes.
   "*.paymentModes": ["CASH", "UPI", "CARD", "CHEQUE", "NETBANKING", "DD"],
-  "*.disabledModules": ["FEES", "EXAMS", "ATTENDANCE", "TIMETABLE", "HOMEWORK", "ANNOUNCEMENTS", "LEAVE", "ACTIVITIES"],
+  "*.disabledModules": ["FEES", "EXAMS", "ATTENDANCE", "TIMETABLE", "HOMEWORK", "ANNOUNCEMENTS", "LEAVE", "ACTIVITIES", "LEARNING"],
   // Standards: Nursery, LKG and UKG are -3, -2 and -1 (src/services/academic).
   "*.gradeLevel": ["-3", "-2", "-1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],
   "*.gradeLevels": ["-3", "-2", "-1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],

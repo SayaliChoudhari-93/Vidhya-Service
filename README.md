@@ -827,6 +827,8 @@ continues — **the service always runs on Postgres alone**.
 | `AUTH_INVITE_TOKEN_TTL` | `72h` | Invite link validity |
 | `APP_PUBLIC_URL` | – | Web app base URL for email links |
 | `METRICS_TOKEN` | – | Bearer token for `/metrics` scrapers |
+| `MEDIA_DIR` | `./data/media` | Where lesson videos and syllabus PDFs are stored. Back it up with the database; in the demo it is a Docker volume |
+| `LEARNING_MAX_VIDEO_MB` | `500` | Largest lesson video accepted (MP4 or WebM, checked by content) |
 | `LOG_FORMAT` / `LOG_LEVEL` | `TEXT` / `INFO` | Use `JSON` in production. Every line carries the request's `requestId` and the caller's `userId`, `role` and `schoolId`; see [docs/operations/logging-and-correlation.md](docs/operations/logging-and-correlation.md) |
 | `MAIL_DRIVER` | `log` | `smtp` required in production |
 | `MAIL_FROM` | dev value | Sender of every email, e.g. `Vidhya <no-reply@mail.yourdomain.in>`. Required in production, on a domain with SPF/DKIM/DMARC – see [docs/operations/email-domain.md](docs/operations/email-domain.md) |

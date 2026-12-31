@@ -166,12 +166,17 @@ func (r *MeetingRepository) UpdateInvite(ctx context.Context, schoolID, meetingI
 }
 
 // SetSlots rewrites every invite's slot (after a reschedule).
-func (r *MeetingRepository) SetSlots(ctx context.Context, schoolID, meetingID string, invites []model.MeetingInvite) error {
+func (r *MeetingRepository) SetSlots(ctx context.Context, schoolID, meetingID string, invites []model.MeetingInvite, resetResponses bool) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, inv := range invites {
+			set := map[string]interface{}{"slot_start": inv.SlotStart, "slot_end": inv.SlotEnd}
+			if resetResponses {
+				// Rescheduled: every family answers again for the new time.
+				set["response"], set["responded_by"], set["responded_at"] = model.InvitePending, nil, nil
+			}
 			if err := tx.Model(&model.MeetingInvite{}).
 				Where("school_id = ? AND meeting_id = ? AND student_user_id = ?", schoolID, meetingID, inv.StudentUserID).
-				Updates(map[string]interface{}{"slot_start": inv.SlotStart, "slot_end": inv.SlotEnd}).Error; err != nil {
+				Updates(set).Error; err != nil {
 				return fmt.Errorf("MeetingRepository.SetSlots: %w", err)
 			}
 		}

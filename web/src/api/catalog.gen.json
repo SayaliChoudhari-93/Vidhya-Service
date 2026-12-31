@@ -6374,6 +6374,1027 @@
    "response": "ModelFeePayment"
   },
   {
+   "key": "GET /v1/learning/courses",
+   "method": "GET",
+   "path": "/v1/learning/courses",
+   "tag": "Learning",
+   "summary": "Courses for every school",
+   "description": "The platform admin's GENERAL courses (first aid, fire safety), shown to every student of every school once published.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningCourse[]"
+  },
+  {
+   "key": "POST /v1/learning/courses",
+   "method": "POST",
+   "path": "/v1/learning/courses",
+   "tag": "Learning",
+   "summary": "Make a course for every school",
+   "description": "Admin only. Always GENERAL: no standard, no subject.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [],
+   "body": "LearningCourseRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "LearningCourse"
+  },
+  {
+   "key": "GET /v1/learning/courses/{course_id}",
+   "method": "GET",
+   "path": "/v1/learning/courses/{course_id}",
+   "tag": "Learning",
+   "summary": "One course for every school",
+   "description": "",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "course_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningCourse"
+  },
+  {
+   "key": "PUT /v1/learning/courses/{course_id}",
+   "method": "PUT",
+   "path": "/v1/learning/courses/{course_id}",
+   "tag": "Learning",
+   "summary": "Change a course for every school",
+   "description": "",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "course_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningCourseRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningCourse"
+  },
+  {
+   "key": "POST /v1/learning/courses/{course_id}/videos",
+   "method": "POST",
+   "path": "/v1/learning/courses/{course_id}/videos",
+   "tag": "Learning",
+   "summary": "Add a lesson to a course for every school",
+   "description": "",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "course_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningVideoRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "LearningLesson"
+  },
+  {
+   "key": "DELETE /v1/learning/videos/{video_id}",
+   "method": "DELETE",
+   "path": "/v1/learning/videos/{video_id}",
+   "tag": "Learning",
+   "summary": "Delete a lesson of a course for every school",
+   "description": "",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 204
+  },
+  {
+   "key": "PUT /v1/learning/videos/{video_id}",
+   "method": "PUT",
+   "path": "/v1/learning/videos/{video_id}",
+   "tag": "Learning",
+   "summary": "Change a lesson of a course for every school",
+   "description": "",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningVideoRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningLesson"
+  },
+  {
+   "key": "PUT /v1/learning/videos/{video_id}/file",
+   "method": "PUT",
+   "path": "/v1/learning/videos/{video_id}/file",
+   "tag": "Learning",
+   "summary": "Upload a lesson's video (every school)",
+   "description": "",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningLesson"
+  },
+  {
+   "key": "POST /v1/learning/videos/{video_id}/play",
+   "method": "POST",
+   "path": "/v1/learning/videos/{video_id}/play",
+   "tag": "Learning",
+   "summary": "Preview a lesson of a course for every school",
+   "description": "",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningPlay"
+  },
+  {
+   "key": "GET /v1/media/videos/{token}",
+   "method": "GET",
+   "path": "/v1/media/videos/{token}",
+   "tag": "Learning",
+   "summary": "Video bytes behind a play link",
+   "description": "No bearer token (a <video> element cannot send one): the link from .../play names one user and one video, expires in two hours, and the right to watch is checked again on every request. Supports Range for seeking. 404 for an expired, altered or revoked link.",
+   "roles": [],
+   "staffPermission": null,
+   "public": true,
+   "params": [
+    {
+     "name": "token",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "binary": "video/mp4"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/learning/courses",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/learning/courses",
+   "tag": "Learning",
+   "summary": "Courses",
+   "description": "What the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress`.",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "kind",
+     "in": "query",
+     "required": false,
+     "description": "GENERAL, SYLLABUS or PREMIUM",
+     "type": "string"
+    },
+    {
+     "name": "gradeLevel",
+     "in": "query",
+     "required": false,
+     "description": "one standard",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningCourse[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/courses",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/courses",
+   "tag": "Learning",
+   "summary": "Make a course",
+   "description": "A draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. Publish it (status PUBLISHED) once a video is ready.",
+   "roles": [
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningCourseRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "LearningCourse"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/learning/courses/{course_id}",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/learning/courses/{course_id}",
+   "tag": "Learning",
+   "summary": "One course with its lessons",
+   "description": "404 for a course of another school or standard, or a draft the caller did not make. Each lesson says whether the caller can play it; a student's lessons carry their position and completion.",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "course_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningCourse"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/learning/courses/{course_id}",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/learning/courses/{course_id}",
+   "tag": "Learning",
+   "summary": "Change a course",
+   "description": "Title, description, subject, status (DRAFT, PUBLISHED, ARCHIVED). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
+   "roles": [
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "course_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningCourseRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningCourse"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/courses/{course_id}/enrolments",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/courses/{course_id}/enrolments",
+   "tag": "Learning",
+   "summary": "Ask to enrol in a premium course",
+   "description": "A student of the course's standard asks; the principal and the student's class teacher are told. 409 when already asked or approved, or for a course that needs no enrolment. Asking again after a refusal or revoke reopens it.",
+   "roles": [
+    "STUDENT"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "course_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningEnrolRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "LearningEnrolment"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/courses/{course_id}/videos",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/courses/{course_id}/videos",
+   "tag": "Learning",
+   "summary": "Add a lesson",
+   "description": "Title (3 to 200), description, position, length. Either a YouTube link (`youtubeUrl`, https; not for PREMIUM, since anyone with a link can watch) or upload the file next with PUT .../videos/{video_id}/file.",
+   "roles": [
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "course_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningVideoRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "LearningLesson"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/learning/enrolments",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/learning/enrolments",
+   "tag": "Learning",
+   "summary": "Premium enrolments",
+   "description": "The principal and admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "required": false,
+     "description": "REQUESTED, APPROVED, REJECTED or REVOKED",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningEnrolment[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve",
+   "tag": "Learning",
+   "summary": "Approve an enrolment",
+   "description": "The principal or the student's class teacher (another teacher: 404). 409 unless waiting. The student is told and can watch at once.",
+   "roles": [
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "enrolment_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningDecideRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningEnrolment"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject",
+   "tag": "Learning",
+   "summary": "Refuse an enrolment",
+   "description": "As approve; the optional reason is shown to the student.",
+   "roles": [
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "enrolment_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningDecideRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningEnrolment"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke",
+   "tag": "Learning",
+   "summary": "Withdraw an approved enrolment",
+   "description": "Playback stops at once, even on a link already handed out.",
+   "roles": [
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "enrolment_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningDecideRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningEnrolment"
+  },
+  {
+   "key": "DELETE /v1/schools/{school_id}/learning/videos/{video_id}",
+   "method": "DELETE",
+   "path": "/v1/schools/{school_id}/learning/videos/{video_id}",
+   "tag": "Learning",
+   "summary": "Delete a lesson",
+   "description": "Deletes the file and progress too. 409 for the last ready video of a published course.",
+   "roles": [
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 204
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/learning/videos/{video_id}",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/learning/videos/{video_id}",
+   "tag": "Learning",
+   "summary": "Change a lesson",
+   "description": "Text, order or length, by whoever manages the course.",
+   "roles": [
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningVideoRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningLesson"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/learning/videos/{video_id}/file",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/learning/videos/{video_id}/file",
+   "tag": "Learning",
+   "summary": "Upload a lesson's video",
+   "description": "The raw MP4 or WebM as the body (checked by its bytes: 415 otherwise; 413 above LEARNING_MAX_VIDEO_MB, default 500). Stored on the server under a server-chosen name, never at a public URL. Replaces an earlier file.",
+   "roles": [
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningLesson"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/videos/{video_id}/play",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/videos/{video_id}/play",
+   "tag": "Learning",
+   "summary": "Get a link to play a lesson",
+   "description": "For a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved enrolment.",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningPlay"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/videos/{video_id}/progress",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/videos/{video_id}/progress",
+   "tag": "Learning",
+   "summary": "Save how far I watched",
+   "description": "Students only, on a video they may play. Complete at 90 per cent of the length (or `completed`); completion stays when rewatching.",
+   "roles": [
+    "STUDENT"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProgressRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "ModelLearningProgress"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/students/{student_id}/learning",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/students/{student_id}/learning",
+   "tag": "Learning",
+   "summary": "A student's courses and progress",
+   "description": "The courses as the student sees them, with progress. For the student, their parents, the teachers of their division, the principal and the admin.",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "student_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningCourse[]"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/syllabi",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/syllabi",
+   "tag": "Learning",
+   "summary": "Syllabi",
+   "description": "The principal and every teacher read every standard's syllabus; a student reads only their own standard's; a parent only their children's; the admin reads. Another school's: never.",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "gradeLevel",
+     "in": "query",
+     "required": false,
+     "description": "a standard: -3 Nursery, -2 LKG, -1 UKG, 1 to 12",
+     "type": "string"
+    },
+    {
+     "name": "academicYear",
+     "in": "query",
+     "required": false,
+     "description": "e.g. 2026-27",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningSyllabus[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/syllabi",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/syllabi",
+   "tag": "Learning",
+   "summary": "Publish a syllabus",
+   "description": "The principal publishes a standard's syllabus for a year: gradeLevel, academicYear, title (3 to 200), optional subject and content (up to 20,000 characters). Attach the PDF with PUT .../file.",
+   "roles": [
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningSyllabusRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "LearningSyllabus"
+  },
+  {
+   "key": "DELETE /v1/schools/{school_id}/syllabi/{syllabus_id}",
+   "method": "DELETE",
+   "path": "/v1/schools/{school_id}/syllabi/{syllabus_id}",
+   "tag": "Learning",
+   "summary": "Remove a syllabus",
+   "description": "The principal removes it and its PDF.",
+   "roles": [
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "syllabus_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 204
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/syllabi/{syllabus_id}",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/syllabi/{syllabus_id}",
+   "tag": "Learning",
+   "summary": "One syllabus",
+   "description": "404 for a standard the caller does not read.",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "syllabus_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningSyllabus"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/syllabi/{syllabus_id}",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/syllabi/{syllabus_id}",
+   "tag": "Learning",
+   "summary": "Change a syllabus",
+   "description": "The principal changes any field; omitted fields stay.",
+   "roles": [
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "syllabus_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningSyllabusRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningSyllabus"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/syllabi/{syllabus_id}/file",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/syllabi/{syllabus_id}/file",
+   "tag": "Learning",
+   "summary": "Download the syllabus PDF",
+   "description": "For whoever may read the syllabus.",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "syllabus_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "binary": "application/pdf"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/syllabi/{syllabus_id}/file",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/syllabi/{syllabus_id}/file",
+   "tag": "Learning",
+   "summary": "Attach the syllabus PDF",
+   "description": "The raw PDF as the body (at most 20 MB; checked by its bytes, 415 otherwise). Header X-File-Name gives the name shown. Replaces an earlier PDF.",
+   "roles": [
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "syllabus_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningSyllabus"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/leave-requests",
    "method": "GET",
    "path": "/v1/schools/{school_id}/leave-requests",
@@ -7004,7 +8025,7 @@
    "path": "/v1/schools/{school_id}/meetings/{meeting_id}",
    "tag": "Parent-teacher meetings",
    "summary": "Edit or reschedule a meeting",
-   "description": "Scheduled meetings only (409 otherwise). A change of time, slots, place or mode recomputes slots and notifies every invited family again.",
+   "description": "Scheduled meetings only (409 otherwise). A change of time, slots, place or mode recomputes slots and notifies every invited family again, with the optional reason (up to 500 characters). A new date or time also clears every family's answer back to PENDING so they confirm again. The audit log records MEETING_RESCHEDULED (time moved) or MEETING_EDITED, with the meeting before and after.",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
@@ -12727,6 +13748,386 @@
     }
    }
   },
+  "LearningCourse": {
+   "required": [],
+   "properties": {
+    "access": {
+     "type": "string"
+    },
+    "canEdit": {
+     "type": "boolean"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "createdBy": {
+     "type": "string"
+    },
+    "createdByName": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "enrolment": {
+     "type": "object",
+     "ref": "LearningEnrol"
+    },
+    "gradeLevel": {
+     "type": "integer"
+    },
+    "gradeName": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "lessons": {
+     "type": "array",
+     "ref": "LearningLesson"
+    },
+    "platform": {
+     "type": "boolean"
+    },
+    "progress": {
+     "type": "object",
+     "ref": "LearningProgress"
+    },
+    "readyVideos": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "subjectName": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "totalSeconds": {
+     "type": "integer"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "videos": {
+     "type": "integer"
+    }
+   }
+  },
+  "LearningCourseRequest": {
+   "required": [],
+   "properties": {
+    "description": {
+     "type": "string"
+    },
+    "gradeLevel": {
+     "type": "integer"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningDecideRequest": {
+   "required": [],
+   "properties": {
+    "reason": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningEnrol": {
+   "required": [],
+   "properties": {
+    "decidedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "id": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningEnrolRequest": {
+   "required": [],
+   "properties": {
+    "note": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningEnrolment": {
+   "required": [],
+   "properties": {
+    "courseId": {
+     "type": "string"
+    },
+    "courseTitle": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "decidedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "decidedBy": {
+     "type": "string"
+    },
+    "decidedByName": {
+     "type": "string"
+    },
+    "gradeName": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "studentId": {
+     "type": "string"
+    },
+    "studentName": {
+     "type": "string"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
+  },
+  "LearningLesson": {
+   "required": [],
+   "properties": {
+    "canPlay": {
+     "type": "boolean"
+    },
+    "completedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "courseId": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "createdBy": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "durationSeconds": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "mimeType": {
+     "type": "string"
+    },
+    "position": {
+     "type": "integer"
+    },
+    "positionSeconds": {
+     "type": "integer"
+    },
+    "sizeBytes": {
+     "type": "integer"
+    },
+    "source": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
+  },
+  "LearningPlay": {
+   "required": [],
+   "properties": {
+    "expiresAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "mimeType": {
+     "type": "string"
+    },
+    "positionSeconds": {
+     "type": "integer"
+    },
+    "source": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    },
+    "videoId": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningProgress": {
+   "required": [],
+   "properties": {
+    "done": {
+     "type": "integer"
+    },
+    "total": {
+     "type": "integer"
+    }
+   }
+  },
+  "LearningProgressRequest": {
+   "required": [],
+   "properties": {
+    "completed": {
+     "type": "boolean"
+    },
+    "durationSeconds": {
+     "type": "integer"
+    },
+    "positionSeconds": {
+     "type": "integer"
+    }
+   }
+  },
+  "LearningSyllabus": {
+   "required": [],
+   "properties": {
+    "academicYear": {
+     "type": "string"
+    },
+    "content": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "createdBy": {
+     "type": "string"
+    },
+    "fileName": {
+     "type": "string"
+    },
+    "fileSize": {
+     "type": "integer"
+    },
+    "gradeLevel": {
+     "type": "integer"
+    },
+    "gradeName": {
+     "type": "string"
+    },
+    "hasFile": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "subjectName": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updatedBy": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningSyllabusRequest": {
+   "required": [],
+   "properties": {
+    "academicYear": {
+     "type": "string"
+    },
+    "content": {
+     "type": "string"
+    },
+    "gradeLevel": {
+     "type": "integer"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningVideoRequest": {
+   "required": [],
+   "properties": {
+    "description": {
+     "type": "string"
+    },
+    "durationSeconds": {
+     "type": "integer"
+    },
+    "position": {
+     "type": "integer"
+    },
+    "title": {
+     "type": "string"
+    },
+    "youtubeUrl": {
+     "type": "string"
+    }
+   }
+  },
   "LinkStatus": {
    "required": [],
    "properties": {
@@ -13038,6 +14439,9 @@
       "ONLINE",
       "PHONE"
      ]
+    },
+    "reason": {
+     "type": "string"
     },
     "slotMinutes": {
      "type": "integer"
@@ -14161,6 +15565,28 @@
      "type": "string"
     },
     "title": {
+     "type": "string"
+    }
+   }
+  },
+  "ModelLearningProgress": {
+   "required": [],
+   "properties": {
+    "completedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "positionSeconds": {
+     "type": "integer"
+    },
+    "studentId": {
+     "type": "string"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "videoId": {
      "type": "string"
     }
    }

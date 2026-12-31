@@ -561,7 +561,7 @@ var apiDocs = map[string]apiOp{
 	"GET /v1/schools/{school_id}/meetings/{meeting_id}": {Tag: "Parent-teacher meetings", Summary: "One meeting", Resp: meeting.Meeting{},
 		Desc: "Office and the division's teachers see every invite. A parent sees only their own children's invites, a student only their own; 404 if not invited."},
 	"PUT /v1/schools/{school_id}/meetings/{meeting_id}": {Tag: "Parent-teacher meetings", Summary: "Edit or reschedule a meeting", Req: meeting.UpdateRequest{}, Resp: meeting.Meeting{},
-		Desc: "Scheduled meetings only (409 otherwise). A change of time, slots, place or mode recomputes slots and notifies every invited family again."},
+		Desc: "Scheduled meetings only (409 otherwise). A change of time, slots, place or mode recomputes slots and notifies every invited family again, with the optional reason (up to 500 characters). A new date or time also clears every family's answer back to PENDING so they confirm again. The audit log records MEETING_RESCHEDULED (time moved) or MEETING_EDITED, with the meeting before and after."},
 	"POST /v1/schools/{school_id}/meetings/{meeting_id}/cancel": {Tag: "Parent-teacher meetings", Summary: "Cancel a meeting", Req: meeting.CancelRequest{}, Resp: meeting.Meeting{},
 		Desc: "Every invited family is told, with the reason."},
 	"PUT /v1/schools/{school_id}/meetings/{meeting_id}/outcome": {Tag: "Parent-teacher meetings", Summary: "Record attendance and notes", Req: meeting.OutcomeRequest{}, Resp: meeting.Meeting{},

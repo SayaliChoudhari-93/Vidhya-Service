@@ -12,6 +12,7 @@ name: vidhya-demo
 
 volumes:
   pgdata:
+  media:          # lesson videos and syllabus PDFs (back up with pgdata)
   caddy_data:
   caddy_config:
 
@@ -62,6 +63,9 @@ services:
       APP_SERVER_ADDRESS: ":8080"
       APP_SERVER_URL_PREFIX: /vidhyaservice
       APP_TRUST_PROXY_HEADERS: "true"
+      MEDIA_DIR: /opt/app/data/media
+    volumes:
+      - media:/opt/app/data/media
     depends_on:
       migrate:
         condition: service_completed_successfully

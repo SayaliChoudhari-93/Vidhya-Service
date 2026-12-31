@@ -11,7 +11,8 @@ import { allowed, op, type Role } from "./api/catalog";
 export type View =
   | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints" | "emergency"
   | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends"
-  | "insights" | "orgchart" | "departments" | "rolepermissions";
+  | "insights" | "orgchart" | "departments" | "rolepermissions"
+  | "learning" | "learningplatform" | "enrolments" | "learningprogress" | "syllabus";
 
 // pickers: which list fills a record on this tab, when not the usual one
 // (the staff tab picks from STAFF users, not every account).
@@ -86,6 +87,28 @@ export const SECTIONS: Section[] = [
       { id: "grading", label: "Grading bands", ops: ["GET ~/grading-bands", "POST ~/grading-bands", "PUT ~/grading-bands/{band_id}", "DELETE ~/grading-bands/{band_id}"] },
     ] },
   ] },
+  { id: "learning", label: "Learning", pages: [
+    { id: "courses", label: "Courses and videos", module: "LEARNING", tabs: [
+      { id: "courses", label: "Courses", view: "learning", ops: [
+        "GET ~/learning/courses", "POST ~/learning/courses", "GET ~/learning/courses/{course_id}", "PUT ~/learning/courses/{course_id}",
+        "POST ~/learning/courses/{course_id}/videos", "PUT ~/learning/videos/{video_id}", "DELETE ~/learning/videos/{video_id}",
+        "PUT ~/learning/videos/{video_id}/file", "POST ~/learning/videos/{video_id}/play", "POST ~/learning/videos/{video_id}/progress",
+        "POST ~/learning/courses/{course_id}/enrolments"] },
+      { id: "enrolments", label: "Enrolments", view: "enrolments", ops: [
+        "GET ~/learning/enrolments", "POST ~/learning/enrolments/{enrolment_id}/approve", "POST ~/learning/enrolments/{enrolment_id}/reject", "POST ~/learning/enrolments/{enrolment_id}/revoke"] },
+    ] },
+    { id: "syllabus", label: "Syllabus", module: "LEARNING", tabs: [
+      { id: "syllabus", label: "Syllabus by standard", view: "syllabus", ops: [
+        "GET ~/syllabi", "POST ~/syllabi", "GET ~/syllabi/{syllabus_id}", "PUT ~/syllabi/{syllabus_id}", "DELETE ~/syllabi/{syllabus_id}",
+        "GET ~/syllabi/{syllabus_id}/file", "PUT ~/syllabi/{syllabus_id}/file"] },
+    ] },
+    { id: "all-schools", label: "Courses for every school", roles: ["ADMIN"], tabs: [
+      { id: "courses", label: "Courses", view: "learningplatform", ops: [
+        "GET /v1/learning/courses", "POST /v1/learning/courses", "GET /v1/learning/courses/{course_id}", "PUT /v1/learning/courses/{course_id}",
+        "POST /v1/learning/courses/{course_id}/videos", "PUT /v1/learning/videos/{video_id}", "DELETE /v1/learning/videos/{video_id}",
+        "PUT /v1/learning/videos/{video_id}/file", "POST /v1/learning/videos/{video_id}/play"] },
+    ] },
+  ] },
   { id: "people", label: "People", pages: [
     { id: "students", label: "Students", tabs: [
       { id: "directory", label: "Directory", ops: ["GET ~/students", "GET ~/students/search", "POST ~/students", "POST ~/students/bulk-import", "POST ~/students/moves"] },
@@ -97,6 +120,7 @@ export const SECTIONS: Section[] = [
       { id: "fees", label: "Fees and receipts", ops: ["GET ~/students/{student_id}/fees", "GET ~/students/{student_id}/payments", "GET ~/payments/{payment_id}/receipt", "GET ~/payments/{payment_id}/receipt.pdf", "GET ~/students/{student_id}/concessions", "POST ~/students/{student_id}/concessions", "DELETE ~/students/{student_id}/concessions/{concession_id}"] },
       { id: "activities", label: "Activities", ops: studentOps("activities") },
       { id: "meetings", label: "Meetings", ops: studentOps("meetings") },
+      { id: "learning", label: "Learning", view: "learningprogress", ops: studentOps("learning") },
       { id: "parents", label: "Parents", ops: ["GET ~/students/{student_id}/parents", "GET ~/students/{student_id}/parent-blocks", "POST ~/students/{student_id}/parent-blocks", "POST ~/students/{student_id}/parent-blocks/{block_id}/lift"] },
       { id: "sensitive", label: "Sensitive details", ops: ["GET ~/students/{student_id}/sensitive-profile", "PUT ~/students/{student_id}/sensitive-profile", "POST ~/students/{student_id}/aadhaar/reveal"] },
       { id: "consents", label: "Consents", ops: ["GET ~/students/{student_id}/consents", "GET ~/students/{student_id}/consents/history", "POST ~/students/{student_id}/consents/parent"] },
@@ -223,6 +247,8 @@ export const ACCOUNT: Page = { id: "account", label: "My account", tabs: [
 
 /** Pages outside the shell (no sign-in yet). */
 export const PUBLIC_OPS = [
+  // A lesson video streams from its signed link (the <video> element opens it).
+  "GET /v1/media/videos/{token}",
   "POST /v1/auth/login", "POST /v1/auth/mfa/verify", "POST /v1/auth/refresh",
   "POST /v1/auth/password-reset/request", "POST /v1/auth/password-reset/confirm",
 ];

@@ -94,6 +94,29 @@ and has at least one video ready.
   every video, premium included, to check the content. They see, per
   student, the progress on each course.
 
+## The screens (web)
+
+- **Learning > Courses and videos.** A student sees three shelves: For
+  everyone, My syllabus (their standard) and Premium. Each card shows the
+  kind, the standard, the number of lessons, the length and a progress bar.
+  A course opens to the player and its lesson list; a locked premium lesson
+  shows a lock, and "Ask to enrol" sends the request with an optional note.
+  A parent sees the same shelves for the child chosen in the top bar,
+  without enrolling. Staff filter by kind and standard, make a course (a
+  teacher is offered only Syllabus and Premium), add lessons by upload
+  (progress bar, the length read from the file) or YouTube link, replace a
+  video, reorder, publish, unpublish and archive.
+- **Learning > Courses and videos > Enrolments.** Waiting, approved,
+  refused and withdrawn requests; Approve in one click, Refuse or Withdraw
+  with a reason the student sees.
+- **Learning > Syllabus.** Grouped by standard. Read the units in place or
+  open the PDF (fetched with the session, never a token in a URL). The
+  principal publishes, changes, attaches a PDF and removes.
+- **People > Student profile > Learning.** Every course the student can
+  see, their access and the lessons done.
+- **Learning > Courses for every school** (admin only). General courses
+  shown to every school's students.
+
 ## Security rules (all tested)
 
 - Another school's courses, videos, syllabi, enrolments and progress are

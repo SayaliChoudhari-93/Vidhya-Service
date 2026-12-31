@@ -5,7 +5,7 @@ import {
   Activity, BadgeCheck, BookOpen, Building2, CalendarClock, CalendarDays, ClipboardCheck, DoorOpen, FileText, GraduationCap,
   HeartHandshake, History, IndianRupee, Inbox, LayoutDashboard, Library, Megaphone, MessagesSquare, NotebookPen, Plane,
   Receipt, Settings2, ShieldAlert, ShieldCheck, Siren, Trophy, UserCog, UserRound, Users, UsersRound, Wallet, Bell, Handshake,
-  Contact, Baby, UserCircle, Network, type LucideIcon,
+  Contact, Baby, UserCircle, Network, Video, ScrollText, Globe, type LucideIcon,
 } from "lucide-react";
 
 export interface PageMeta { icon: LucideIcon; blurb: string }
@@ -22,6 +22,9 @@ const M: Record<string, PageMeta> = {
   "academics/calendar": { icon: CalendarDays, blurb: "Academic years, terms and holidays" },
   "attendance/attendance": { icon: ClipboardCheck, blurb: "Daily register, monthly view and staff attendance" },
   "exams/exams": { icon: FileText, blurb: "Exam calendar, marks, results and report cards" },
+  "learning/courses": { icon: Video, blurb: "Video lessons: for everyone, by syllabus, and premium courses" },
+  "learning/syllabus": { icon: ScrollText, blurb: "What each standard studies this year" },
+  "learning/all-schools": { icon: Globe, blurb: "Courses every school's students can watch" },
   "people/students": { icon: Users, blurb: "Every student: find, add, import and move" },
   "people/student": { icon: UserRound, blurb: "One student's full record" },
   "people/my-children": { icon: Baby, blurb: "Your children at school" },
