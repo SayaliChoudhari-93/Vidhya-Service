@@ -499,3 +499,5 @@ a.btn { text-decoration: none; }
 .emergency-item:last-child { border-bottom: 0; }
 .emergency-card .btn.danger.solid { background: #C81E1E; border-color: #C81E1E; }
 .emergency-card .btn.danger.solid:hover { background: #9B1C1C; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.plain-list { list-style: none; padding: 0; margin: 0; }

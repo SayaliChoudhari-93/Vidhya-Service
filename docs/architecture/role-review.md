@@ -250,6 +250,13 @@ trustee read and act on the complaint box (abuse reported by students and
 parents). It must cover all divisions. It is the only way a complaint about
 the principal reaches anyone at the school, so every school should give it
 to at least one trustee. Trustees also get the daily complaint summary.
+A complaint is resolved by the person who filed it or by the principal (a
+trustee, for one about the principal). The principal or a trustee can set
+up a meeting with the people concerned; invitees learn only when and where.
+
+**Head of department removed.** Removing or replacing a head takes away the
+department (its teachers' attendance and leave) and nothing else: the
+teacher keeps their classes, attendance, marks, homework and own leave.
 
 **Emergency button.** Students, teachers, the accountant, staff (any
 custom role) and the principal can press it; parents cannot, and the

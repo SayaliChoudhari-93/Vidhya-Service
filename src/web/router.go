@@ -565,9 +565,6 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}", handleGetConcern(a), http.MethodGet, staffAndTeachers...)
 	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}/status", handleUpdateConcern(a), http.MethodPost, staffAndTeachers...)
 
-	// Complaint box: everyone at the school files; only the filer, the
-	// principal, trustees (STAFF with complaints.handle) and the platform
-	// admin (read only) read; never the person it is about.
 	// ------------------------------------------------- emergency button ---
 	route("/v1/schools/{school_id}/emergencies", handleRaiseEmergency(a), http.MethodPost, emergencyRaisers...)
 	route("/v1/schools/{school_id}/emergencies", handleListEmergencies(a), http.MethodGet, emergencyReaders...)
@@ -577,6 +574,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/emergencies/{emergency_id}/people", handleAddEmergencyPeople(a), http.MethodPost, emergencyRaisers...)
 	route("/v1/schools/{school_id}/emergencies/{emergency_id}/close", handleCloseEmergency(a), http.MethodPost, emergencyRaisers...)
 
+	// Complaint box: everyone at the school files; only the filer, the
+	// principal, trustees (STAFF with complaints.handle) and the platform
+	// admin (read only) read; never the person it is about.
 	route("/v1/schools/{school_id}/complaints", handleFileComplaint(a), http.MethodPost, complaintFilers...)
 	// Family concerns: a two-way thread about a child between the parents
 	// and the school (class teacher, the raiser, the principal).
@@ -589,8 +589,14 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/complaints/people", handleComplaintPeople(a), http.MethodGet, complaintFilers...)
 	permRoute("/v1/schools/{school_id}/complaints", handleListComplaints(a), http.MethodGet, model.PermComplaintsHandle, complaintOverseers...)
 	permRoute("/v1/schools/{school_id}/complaints/summary", handleComplaintSummary(a), http.MethodGet, model.PermComplaintsHandle, complaintOverseers...)
+	permRoute("/v1/schools/{school_id}/complaints/invitees", handleComplaintInvitees(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)
 	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}", handleGetComplaint(a), http.MethodGet, model.PermComplaintsHandle, complaintReaders...)
 	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/status", handleUpdateComplaint(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
+	// Resolved by the filer or by the principal (or a trustee); the principal
+	// or a trustee sets up a meeting with the people concerned.
+	route("/v1/schools/{school_id}/me/complaints/{complaint_id}/resolve", handleResolveMyComplaint(a), http.MethodPost, complaintFilers...)
+	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/meetings", handleScheduleComplaintMeeting(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
+	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel", handleCancelComplaintMeeting(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
 
 	// ---------------------------------------------------------- analytics ---
 	// Trustees and management-committee members get a custom role with

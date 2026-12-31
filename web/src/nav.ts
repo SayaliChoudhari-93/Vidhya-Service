@@ -173,7 +173,7 @@ export const SECTIONS: Section[] = [
       { id: "now", label: "Emergency", view: "emergency", ops: ["POST ~/emergencies", "GET ~/emergencies/people", "GET ~/emergencies", "GET ~/emergencies/{emergency_id}", "POST ~/emergencies/{emergency_id}/acknowledge", "POST ~/emergencies/{emergency_id}/people", "POST ~/emergencies/{emergency_id}/close"] },
     ] },
     { id: "complaints", label: "Complaint box", tabs: [
-      { id: "box", label: "Complaint box", view: "complaints", ops: ["POST ~/complaints", "GET ~/complaints/people", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
+      { id: "box", label: "Complaint box", view: "complaints", ops: ["POST ~/complaints", "GET ~/complaints/people", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status", "POST ~/me/complaints/{complaint_id}/resolve", "GET ~/complaints/invitees", "POST ~/complaints/{complaint_id}/meetings", "POST ~/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel"] },
     ] },
     { id: "child-protection", label: "Child protection", tabs: [
       { id: "concerns", label: "Concerns", ops: ["POST ~/child-protection-concerns", "GET ~/child-protection-concerns", "GET ~/child-protection-concerns/{concern_id}", "POST ~/child-protection-concerns/{concern_id}/status"] },

@@ -102,6 +102,7 @@ func (r *ComplaintRepository) Save(ctx context.Context, c *model.Complaint) erro
 		Updates(map[string]interface{}{
 			"status": c.Status, "outcome_note_enc": c.OutcomeNoteEnc, "resolved_at": c.ResolvedAt,
 			"updated_by": c.UpdatedBy, "updated_at": c.UpdatedAt,
+			"filer_note_enc": c.FilerNoteEnc, "resolved_by_filer": c.ResolvedByFiler,
 		}).Error
 	if err != nil {
 		return fmt.Errorf("ComplaintRepository.Save: %w", err)
@@ -283,4 +284,104 @@ func (r *ComplaintRepository) HiddenFrom(ctx context.Context, schoolID, userID s
 	var ids []string
 	err := q.Pluck("id", &ids).Error
 	return ids, err
+}
+
+// ------------------------------------------------------- complaint meetings ---
+
+// ComplaintMeetingPersonRef is one invitee, by name and role.
+type ComplaintMeetingPersonRef struct {
+	MeetingID string     `json:"-"`
+	UserID    string     `json:"userId"`
+	Name      string     `json:"name"`
+	Role      model.Role `json:"role"`
+}
+
+// CreateMeeting stores a meeting and its invitees in one transaction.
+func (r *ComplaintRepository) CreateMeeting(ctx context.Context, m *model.ComplaintMeeting, people []string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(m).Error; err != nil {
+			return fmt.Errorf("ComplaintRepository.CreateMeeting: %w", err)
+		}
+		rows := make([]model.ComplaintMeetingPerson, 0, len(people))
+		for _, u := range people {
+			rows = append(rows, model.ComplaintMeetingPerson{MeetingID: m.ID, UserID: u, SchoolID: m.SchoolID})
+		}
+		if len(rows) > 0 {
+			if err := tx.Create(&rows).Error; err != nil {
+				return fmt.Errorf("ComplaintRepository.CreateMeeting people: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// Meetings returns a complaint's meetings, soonest first.
+func (r *ComplaintRepository) Meetings(ctx context.Context, schoolID, complaintID string) ([]model.ComplaintMeeting, error) {
+	var out []model.ComplaintMeeting
+	err := r.db.WithContext(ctx).Where("school_id = ? AND complaint_id = ?", schoolID, complaintID).
+		Order("starts_at, id").Find(&out).Error
+	if err != nil {
+		return nil, fmt.Errorf("ComplaintRepository.Meetings: %w", err)
+	}
+	return out, nil
+}
+
+// Meeting returns one meeting of a complaint.
+func (r *ComplaintRepository) Meeting(ctx context.Context, schoolID, complaintID, id string) (*model.ComplaintMeeting, error) {
+	var m model.ComplaintMeeting
+	err := r.db.WithContext(ctx).Where("school_id = ? AND complaint_id = ? AND id = ?", schoolID, complaintID, id).Take(&m).Error
+	if err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// MeetingPeople returns the invitees of these meetings.
+func (r *ComplaintRepository) MeetingPeople(ctx context.Context, schoolID string, meetingIDs []string) ([]ComplaintMeetingPersonRef, error) {
+	if len(meetingIDs) == 0 {
+		return nil, nil
+	}
+	var rows []struct {
+		MeetingID, UserID, FirstName, LastName string
+		Role                                   model.Role
+	}
+	err := r.db.WithContext(ctx).Table("complaint_meeting_people p").
+		Select("p.meeting_id, p.user_id, u.first_name, u.last_name, u.role").
+		Joins("JOIN users u ON u.id = p.user_id").
+		Where("p.school_id = ? AND p.meeting_id IN ?", schoolID, meetingIDs).
+		Order("u.first_name, u.last_name, u.id").Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("ComplaintRepository.MeetingPeople: %w", err)
+	}
+	out := make([]ComplaintMeetingPersonRef, 0, len(rows))
+	for _, p := range rows {
+		out = append(out, ComplaintMeetingPersonRef{MeetingID: p.MeetingID, UserID: p.UserID, Name: strings.TrimSpace(p.FirstName + " " + p.LastName), Role: p.Role})
+	}
+	return out, nil
+}
+
+// MeetingRecipients returns the active invitees of a meeting, to tell them.
+func (r *ComplaintRepository) MeetingRecipients(ctx context.Context, schoolID, meetingID string) ([]Recipient, error) {
+	var out []Recipient
+	err := r.db.WithContext(ctx).Table("complaint_meeting_people p").
+		Select("u.id AS user_id, u.first_name, u.email, u.role").
+		Joins("JOIN users u ON u.id = p.user_id").
+		Where("p.school_id = ? AND p.meeting_id = ? AND u.is_active = ?", schoolID, meetingID, true).
+		Order("u.id").Scan(&out).Error
+	if err != nil {
+		return nil, fmt.Errorf("ComplaintRepository.MeetingRecipients: %w", err)
+	}
+	return out, nil
+}
+
+// CancelMeeting marks a scheduled meeting cancelled; false when it was not
+// scheduled any more.
+func (r *ComplaintRepository) CancelMeeting(ctx context.Context, m *model.ComplaintMeeting) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&model.ComplaintMeeting{}).
+		Where("school_id = ? AND id = ? AND status = ?", m.SchoolID, m.ID, model.ComplaintMeetingScheduled).
+		Updates(map[string]interface{}{"status": model.ComplaintMeetingCancelled, "cancelled_by": m.CancelledBy, "cancelled_at": m.CancelledAt, "cancel_reason": m.CancelReason})
+	if res.Error != nil {
+		return false, fmt.Errorf("ComplaintRepository.CancelMeeting: %w", res.Error)
+	}
+	return res.RowsAffected == 1, nil
 }

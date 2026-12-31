@@ -90,7 +90,8 @@ type Filter struct {
 	StudentID string
 	From, To  *time.Time
 	// HideComplaints drops every row about these complaints: writes and
-	// reads of one (entity id) and list reads naming it (details). Used for
+	// reads of one (entity id), and any row naming it in its details (list
+	// reads, writes under it such as its meetings). Used for
 	// complaints the viewer may not see, such as one about the principal.
 	HideComplaints []string
 }
@@ -117,7 +118,9 @@ func (r *Recorder) Find(ctx context.Context, schoolID string, f Filter, limit, o
 	if len(f.HideComplaints) > 0 {
 		q = q.Where("NOT (entity_type IN ? AND entity_id IN ?)", complaintEntities, f.HideComplaints)
 		for _, id := range f.HideComplaints {
-			q = q.Where("NOT (entity_type IN ? AND details LIKE ?)", complaintEntities, `%"`+id+`"%`)
+			// Any row naming the complaint, whatever its type: a write under
+			// it (a meeting set up or cancelled) carries it in its path.
+			q = q.Where("COALESCE(details, '') NOT LIKE ?", `%"`+id+`"%`)
 		}
 	}
 	if f.From != nil {

@@ -210,8 +210,114 @@ function FileComplaint() {
 }
 
 function MyComplaints() {
+  const page = usePage();
   const mine = useLoad<Row[]>("GET ~/me/complaints");
-  return <Card title="What I have filed"><ErrorNote error={mine.error} />{mine.data && <ComplaintList rows={mine.data} />}</Card>;
+  const [open, setOpen] = useState<string | null>(null);
+  const one = useLoad<Row>("GET ~/complaints/{complaint_id}", undefined, { complaint_id: open ?? undefined });
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState<unknown>(null);
+  const meetings = (one.data?.meetings as Row[] | undefined) ?? [];
+  return (
+    <Card title="What I have filed">
+      <ErrorNote error={mine.error} />
+      {mine.data && <ComplaintList rows={mine.data} onOpen={(id) => { setOpen(id); setNote(""); setErr(null); }} />}
+      {open && (
+        <Modal title="My complaint" onClose={() => setOpen(null)}>
+          {one.loading ? <Spinner /> : one.data && (
+            <>
+              <dl className="kv">
+                <dt>Filed</dt><dd>{when(one.data.filedAt)}</dd>
+                <dt>Status</dt><dd><Chip value={String(one.data.status ?? "")} /></dd>
+                {one.data.outcomeNote ? <><dt>From the school</dt><dd>{String(one.data.outcomeNote)}</dd></> : null}
+                {one.data.filerNote ? <><dt>My closing note</dt><dd>{String(one.data.filerNote)}</dd></> : null}
+              </dl>
+              {meetings.length > 0 && <><h4>Meetings I am invited to</h4><MeetingList rows={meetings} /></>}
+              {one.data.status !== "RESOLVED" && (
+                <div style={{ marginTop: 12 }}>
+                  <h4>Close this complaint</h4>
+                  <p className="caption">Close it if the matter is settled or you no longer want it pursued. The principal is told. You cannot reopen it; file a new one if it starts again.</p>
+                  <label className="field"><span>Note for the principal (optional)</span><textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+                  <Button kind="primary" onClick={async () => {
+                    setErr(null);
+                    try { await api("POST", fillPath(expand("~/me/complaints/{complaint_id}/resolve"), { ...page.values, complaint_id: open }), { body: { note: note.trim() || undefined } }); page.bump(); setOpen(null); } catch (e) { setErr(e); }
+                  }}>Mark resolved</Button>
+                </div>
+              )}
+              <ErrorNote error={err} />
+            </>
+          )}
+        </Modal>
+      )}
+    </Card>
+  );
+}
+
+function MeetingList({ rows, onCancel }: { rows: Row[]; onCancel?: (id: string) => void }) {
+  return (
+    <ul className="plain-list">{rows.map((m) => (
+      <li key={String(m.id)} style={{ marginBottom: 8 }}>
+        <strong>{when(m.startsAt)}</strong> · {String(m.location ?? "")} <Chip value={String(m.status ?? "")} />
+        {Array.isArray(m.people) && <div className="caption">With: {(m.people as Row[]).map((p) => `${String(p.name)} (${String(p.role).toLowerCase()})`).join(", ")}</div>}
+        {m.note ? <div className="caption">{String(m.note)}</div> : null}
+        {m.cancelReason ? <div className="caption">Cancelled: {String(m.cancelReason)}</div> : null}
+        {onCancel && m.status === "SCHEDULED" && <Button kind="link" onClick={() => onCancel(String(m.id))}>Cancel meeting</Button>}
+      </li>
+    ))}</ul>
+  );
+}
+
+/** The principal (or a trustee) sets up a meeting from a complaint. */
+function ScheduleMeeting({ complaintId, onDone }: { complaintId: string; onDone: () => void }) {
+  const page = usePage();
+  const [when_, setWhen] = useState("");
+  const [minutes, setMinutes] = useState(30);
+  const [location, setLocation] = useState("");
+  const [note, setNote] = useState("");
+  const [people, setPeople] = useState<PersonRef[]>([]);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<PersonRef[] | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const find = async () => {
+    setErr(null);
+    try { setFound(await api<PersonRef[]>("GET", fillPath(expand("~/complaints/invitees"), page.values), { query: { q } })); } catch (e) { setErr(e); }
+  };
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const start = new Date(when_);
+      const body = { startsAt: start.toISOString(), endsAt: new Date(start.getTime() + minutes * 60000).toISOString(), location: location.trim(), note: note.trim() || undefined, people: people.map((p) => p.userId) };
+      await api("POST", fillPath(expand("~/complaints/{complaint_id}/meetings"), { ...page.values, complaint_id: complaintId }), { body, idempotencyKey: newIdempotencyKey() });
+      setWhen(""); setLocation(""); setNote(""); setPeople([]); onDone();
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <details className="card more-ops" style={{ marginTop: 12 }}>
+      <summary><strong>Set up a meeting</strong><span className="caption"> · with the people concerned</span></summary>
+      <p className="caption">Each person is told when and where, as a confidential matter. They are never told what the complaint says or who filed it.</p>
+      <label className="field"><span>When</span><input type="datetime-local" value={when_} onChange={(e) => setWhen(e.target.value)} /></label>
+      <label className="field"><span>How long</span>
+        <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[15, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} minutes</option>)}</select>
+      </label>
+      <label className="field"><span>Where</span><input maxLength={200} value={location} placeholder="e.g. Principal's office" onChange={(e) => setLocation(e.target.value)} /></label>
+      <label className="field"><span>Note for the people invited (optional; no details of the complaint)</span><input maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <div className="field"><span>Who</span>
+        {people.length > 0 && <div className="chips">{people.map((p) => <span key={p.userId} className="chip">{p.name} <span className="caption">{p.role.toLowerCase()}</span> <Button kind="link" aria-label={`Remove ${p.name}`} onClick={() => setPeople(people.filter((x) => x.userId !== p.userId))}>×</Button></span>)}</div>}
+        <div style={{ display: "flex", gap: 8 }}>
+          <input aria-label="Name of a person to invite" placeholder="Type at least 2 letters of a name" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (q.trim().length >= 2) void find(); } }} />
+          <Button onClick={find} disabled={q.trim().length < 2}>Find</Button>
+        </div>
+        {found && (found.length === 0 ? <span className="caption">No one by that name.</span> : (
+          <ul className="pick-list">{found.filter((r) => !people.some((p) => p.userId === r.userId)).map((r) => (
+            <li key={r.userId}><Button kind="link" onClick={() => { if (people.length < 20) setPeople([...people, r]); setFound(null); setQ(""); }}>{r.name}</Button> <span className="caption">{r.role.toLowerCase()}</span></li>
+          ))}</ul>
+        ))}
+      </div>
+      <Button kind="primary" onClick={save} disabled={busy || !when_ || location.trim().length < 2 || people.length === 0}>{busy ? "Sending…" : "Send invitations"}</Button>
+      <ErrorNote error={err} />
+    </details>
+  );
 }
 
 function ComplaintList({ rows, onOpen }: { rows: Row[]; onOpen?: (id: string) => void }) {
@@ -262,6 +368,14 @@ function HandleComplaints() {
               </dl>
               {one.data.mandatoryReport ? <div className="note bad">Sexual abuse: the law (POCSO section 19) requires a report to the police or Special Juvenile Police Unit. Record it under Child protection.</div> : null}
               <h4>What happened</h4><p style={{ whiteSpace: "pre-wrap" }}>{String(one.data.description ?? "")}</p>
+              {one.data.resolvedByFiler ? <div className="note good">Closed by the person who filed it{one.data.filerNote ? <>: “{String(one.data.filerNote)}”</> : "."}</div> : null}
+              {Array.isArray(one.data.meetings) && (one.data.meetings as Row[]).length > 0 && (
+                <><h4>Meetings</h4><MeetingList rows={one.data.meetings as Row[]} onCancel={can("POST ~/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel") ? async (mid) => {
+                  setErr(null);
+                  try { await api("POST", fillPath(expand("~/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel"), { ...page.values, complaint_id: open, complaint_meeting_id: mid }), { body: {} }); one.reload(); } catch (e) { setErr(e); }
+                } : undefined} /></>
+              )}
+              {one.data.status !== "RESOLVED" && can("POST ~/complaints/{complaint_id}/meetings") && <ScheduleMeeting complaintId={open} onDone={() => { one.reload(); page.bump(); }} />}
               {can("POST ~/complaints/{complaint_id}/status") ? <SchemaForm schema="ComplaintUpdateRequest" submitLabel="Update" initial={{ status: one.data.status, note: one.data.outcomeNote ?? "" }} onSubmit={async (v) => {
                 setErr(null);
                 try { await api("POST", fillPath(expand("~/complaints/{complaint_id}/status"), { ...page.values, complaint_id: open }), { body: v }); page.bump(); setOpen(null); } catch (e) { setErr(e); }

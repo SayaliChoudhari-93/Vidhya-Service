@@ -226,3 +226,109 @@ func handleUpdateComplaint(a *app.App) http.HandlerFunc {
 		util.WriteOK(w, c)
 	}
 }
+
+// Audit actions for resolving and meetings. The entity is the complaint, so
+// a complaint hidden from the viewer hides these rows too.
+const (
+	ActionComplaintResolvedByFiler = "COMPLAINT_RESOLVED_BY_FILER"
+	ActionComplaintMeetingSet      = "COMPLAINT_MEETING_SCHEDULED"
+	ActionComplaintMeetingCanceled = "COMPLAINT_MEETING_CANCELLED"
+)
+
+// handleResolveMyComplaint handles POST .../me/complaints/{complaint_id}/resolve:
+// the person who filed a complaint closes it. Anyone else: not found.
+func handleResolveMyComplaint(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req complaint.ResolveRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		c, err := a.ComplaintService.ResolveByFiler(r.Context(), schoolID, mux.Vars(r)["complaint_id"], complaintViewer(r), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		recordAudit(r, a, ActionComplaintResolvedByFiler, "complaint", c.ID)
+		util.WriteOK(w, c)
+	}
+}
+
+// handleComplaintInvitees handles GET .../complaints/invitees?q=: whom the
+// principal or a trustee may invite to a meeting (names and roles only).
+func handleComplaintInvitees(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		rows, err := a.ComplaintService.Invitees(r.Context(), schoolID, complaintViewer(r), r.URL.Query().Get("q"))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, rows)
+	}
+}
+
+// handleScheduleComplaintMeeting handles POST .../complaints/{complaint_id}/meetings.
+func handleScheduleComplaintMeeting(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		id := mux.Vars(r)["complaint_id"]
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResComplaint, id)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req complaint.MeetingRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		m, err := a.ComplaintService.ScheduleMeeting(r.Context(), schoolID, id, complaintViewer(r), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		recordAudit(r, a, ActionComplaintMeetingSet, "complaint", id)
+		util.WriteCreated(w, m)
+	}
+}
+
+// handleCancelComplaintMeeting handles POST .../complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel.
+func handleCancelComplaintMeeting(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		id, meetingID := mux.Vars(r)["complaint_id"], mux.Vars(r)["complaint_meeting_id"]
+		if err := own(r.Context(), a, schoolID, refOf(repository.ResComplaint, id), refOf(repository.ResComplaintMeeting, meetingID)); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req complaint.CancelMeetingRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		m, err := a.ComplaintService.CancelMeeting(r.Context(), schoolID, id, meetingID, complaintViewer(r), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		recordAudit(r, a, ActionComplaintMeetingCanceled, "complaint", id)
+		util.WriteOK(w, m)
+	}
+}

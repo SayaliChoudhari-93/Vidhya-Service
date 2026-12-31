@@ -303,6 +303,7 @@ var pmTokens = map[string]string{
 	sp + "/complaints":                                          "parentToken",
 	"GET /v1/schools/{school_id}/me/complaints":                 "parentToken",
 	"GET /v1/schools/{school_id}/complaints/people":             "parentToken",
+	sp + "/me/complaints/{complaint_id}/resolve":                "parentToken",
 	sp + "/me/profile-changes":                                  "parentToken",
 	"GET /v1/schools/{school_id}/me/profile-changes":            "parentToken",
 	"GET /v1/schools/{school_id}/complaints/{complaint_id}":     "parentToken",
@@ -431,7 +432,13 @@ var pmExpect = map[string][]int{
 	sp + "/activities/{activity_id}/complete":                      {200, 409},
 	// The run signs in as the platform admin, who reads the complaint box
 	// but does not act on it: send this with the principal's token to see 200.
-	sp + "/complaints/{complaint_id}/status": {200, 403},
+	sp + "/complaints/{complaint_id}/status": {200, 403, 409},
+	// The run signs in as the admin, who reads complaints but never acts;
+	// the parent who filed the sample complaint closes it (then 409).
+	sp + "/me/complaints/{complaint_id}/resolve":                             {200, 409},
+	"GET /v1/schools/{school_id}/complaints/invitees":                        {200, 403},
+	sp + "/complaints/{complaint_id}/meetings":                               {201, 403},
+	sp + "/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel": {200, 403, 404},
 	// A head decides only pending leave; the sample leave may already be
 	// decided by the principal earlier in the run.
 	sp + "/departments/{subject_id}/leave-requests/{leave_id}/review": {200, 409},
@@ -467,6 +474,7 @@ var pmExpect = map[string][]int{
 var pmQuery = map[string][]string{
 	"GET /v1/schools/{school_id}/students/search":                        {"q=Riya"},
 	"GET /v1/schools/{school_id}/emergencies/people":                     {"q=Riya"},
+	"GET /v1/schools/{school_id}/complaints/invitees":                    {"q=Riya"},
 	"DELETE /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}": {"reason=re-check"},
 	"GET /v1/schools/{school_id}/classes/{class_id}/attendance-register": {"month={{this_month}}"},
 }
@@ -485,6 +493,8 @@ var pmSaves = map[string]map[string]string{
 // approved before the approval is read). Lower runs first; the defaults
 // are POST 0, GET 1, PUT 2, POST on a record 3, DELETE 4.
 var pmRank = map[string]int{
+	// The filer closes the sample complaint last in its folder.
+	sp + "/me/complaints/{complaint_id}/resolve":         6,
 	sp + "/family-concerns/{family_concern_id}/messages": 3,
 	sp + "/family-concerns/{family_concern_id}/close":    5,
 	sp + "/profile-changes/{change_id}/reject":           4,

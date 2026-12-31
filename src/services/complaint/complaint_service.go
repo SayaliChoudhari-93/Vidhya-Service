@@ -71,6 +71,7 @@ var ist = time.FixedZone("IST", 5*3600+1800)
 const (
 	ctxDescription = "cb-description"
 	ctxOutcome     = "cb-outcome"
+	ctxFilerNote   = "cb-filer-note"
 )
 
 // Grants returns a STAFF user's custom-role permissions.
@@ -149,20 +150,28 @@ func (s *Service) handles(ctx context.Context, v Viewer) (ok, seesAboutPrincipal
 
 // Complaint is a decrypted complaint.
 type Complaint struct {
-	ID              string     `json:"id"`
-	StudentID       string     `json:"studentId,omitempty"`
-	StudentName     string     `json:"studentName,omitempty"`
-	AboutUserID     string     `json:"aboutUserId,omitempty"`
-	AboutName       string     `json:"aboutName,omitempty"`
-	AboutRole       string     `json:"aboutRole,omitempty"`
-	FiledBy         *string    `json:"filedBy,omitempty"`
-	FiledByName     string     `json:"filedByName,omitempty"`
-	FilerRole       string     `json:"filerRole"`
-	Category        string     `json:"category"`
-	AboutPrincipal  bool       `json:"aboutPrincipal"`
-	Description     string     `json:"description"`
-	Status          string     `json:"status"`
-	OutcomeNote     string     `json:"outcomeNote,omitempty"`
+	ID             string  `json:"id"`
+	StudentID      string  `json:"studentId,omitempty"`
+	StudentName    string  `json:"studentName,omitempty"`
+	AboutUserID    string  `json:"aboutUserId,omitempty"`
+	AboutName      string  `json:"aboutName,omitempty"`
+	AboutRole      string  `json:"aboutRole,omitempty"`
+	FiledBy        *string `json:"filedBy,omitempty"`
+	FiledByName    string  `json:"filedByName,omitempty"`
+	FilerRole      string  `json:"filerRole"`
+	Category       string  `json:"category"`
+	AboutPrincipal bool    `json:"aboutPrincipal"`
+	Description    string  `json:"description"`
+	Status         string  `json:"status"`
+	OutcomeNote    string  `json:"outcomeNote,omitempty"`
+	// ResolvedByFiler is true when the person who filed it closed it;
+	// FilerNote is their closing note.
+	ResolvedByFiler bool   `json:"resolvedByFiler"`
+	FilerNote       string `json:"filerNote,omitempty"`
+	// Meetings set up from this complaint (on the single-complaint read
+	// only). The filer sees only meetings they are invited to, without the
+	// list of other invitees.
+	Meetings        []Meeting  `json:"meetings,omitempty"`
 	MandatoryReport bool       `json:"mandatoryReport"`
 	FiledAt         time.Time  `json:"filedAt"`
 	ResolvedAt      *time.Time `json:"resolvedAt,omitempty"`
@@ -405,6 +414,7 @@ func (s *Service) decrypt(row *repository.ComplaintRow) (*Complaint, error) {
 		FilerRole: row.FilerRole, Category: row.Category, AboutPrincipal: row.AboutPrincipal, Status: row.Status,
 		MandatoryReport: row.Category == model.ComplaintSexualAbuse,
 		FiledAt:         row.FiledAt, ResolvedAt: row.ResolvedAt, UpdatedAt: row.UpdatedAt,
+		ResolvedByFiler: row.ResolvedByFiler,
 	}
 	if row.StudentUserID != nil {
 		c.StudentID = *row.StudentUserID
@@ -418,6 +428,9 @@ func (s *Service) decrypt(row *repository.ComplaintRow) (*Complaint, error) {
 		return nil, err
 	}
 	if c.OutcomeNote, err = s.open(row.OutcomeNoteEnc, ctxOutcome, row.ID); err != nil {
+		return nil, err
+	}
+	if c.FilerNote, err = s.open(row.FilerNoteEnc, ctxFilerNote, row.ID); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -444,19 +457,28 @@ func (s *Service) Get(ctx context.Context, schoolID, id string, v Viewer) (*Comp
 		return nil, err
 	}
 	if c.FiledBy != nil && *c.FiledBy == v.UserID {
-		return c, nil
+		return c, s.attachMeetings(ctx, schoolID, c, v.UserID)
 	}
 	if c.AboutUserID != "" && c.AboutUserID == v.UserID {
 		return nil, errNotFound
 	}
-	ok, seesAboutPrincipal, err := s.handles(ctx, v)
-	if err != nil {
+	if err := s.mayHandle(ctx, c, v); err != nil {
 		return nil, err
 	}
-	if !ok || (c.AboutPrincipal && !seesAboutPrincipal) {
-		return nil, errNotFound
+	return c, s.attachMeetings(ctx, schoolID, c, "")
+}
+
+// mayHandle answers not found unless the viewer handles this complaint
+// (principal, trustee or admin; never about the principal for the principal).
+func (s *Service) mayHandle(ctx context.Context, c *Complaint, v Viewer) error {
+	ok, seesAboutPrincipal, err := s.handles(ctx, v)
+	if err != nil {
+		return err
 	}
-	return c, nil
+	if !ok || (c.AboutPrincipal && !seesAboutPrincipal) {
+		return errNotFound
+	}
+	return nil
 }
 
 func checkStatus(status string) (string, error) {

@@ -757,6 +757,11 @@ components:
         status:
           type: string
       type: object
+    ComplaintCancelMeetingRequest:
+      properties:
+        reason:
+          type: string
+      type: object
     ComplaintComplaint:
       properties:
         aboutName:
@@ -778,17 +783,25 @@ components:
           type: string
         filedByName:
           type: string
+        filerNote:
+          type: string
         filerRole:
           type: string
         id:
           type: string
         mandatoryReport:
           type: boolean
+        meetings:
+          items:
+            $ref: '#/components/schemas/ComplaintMeeting'
+          type: array
         outcomeNote:
           type: string
         resolvedAt:
           format: date-time
           type: string
+        resolvedByFiler:
+          type: boolean
         status:
           type: string
         studentId:
@@ -823,6 +836,58 @@ components:
         - category
         - description
       type: object
+    ComplaintMeeting:
+      properties:
+        cancelReason:
+          type: string
+        cancelledAt:
+          format: date-time
+          type: string
+        cancelledBy:
+          type: string
+        complaintId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        createdByName:
+          type: string
+        endsAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        location:
+          type: string
+        note:
+          type: string
+        people:
+          items:
+            $ref: '#/components/schemas/RepositoryComplaintMeetingPersonRef'
+          type: array
+        startsAt:
+          format: date-time
+          type: string
+        status:
+          type: string
+      type: object
+    ComplaintMeetingRequest:
+      properties:
+        endsAt:
+          type: string
+        location:
+          type: string
+        note:
+          type: string
+        people:
+          items:
+            type: string
+          type: array
+        startsAt:
+          type: string
+      type: object
     ComplaintReceipt:
       properties:
         aboutName:
@@ -844,6 +909,8 @@ components:
           type: string
         filedByName:
           type: string
+        filerNote:
+          type: string
         filerRole:
           type: string
         help:
@@ -852,6 +919,10 @@ components:
           type: string
         mandatoryReport:
           type: boolean
+        meetings:
+          items:
+            $ref: '#/components/schemas/ComplaintMeeting'
+          type: array
         notice:
           type: string
         outcomeNote:
@@ -859,6 +930,8 @@ components:
         resolvedAt:
           format: date-time
           type: string
+        resolvedByFiler:
+          type: boolean
         status:
           type: string
         studentId:
@@ -867,6 +940,11 @@ components:
           type: string
         updatedAt:
           format: date-time
+          type: string
+      type: object
+    ComplaintResolveRequest:
+      properties:
+        note:
           type: string
       type: object
     ComplaintUpdateRequest:
@@ -4452,6 +4530,22 @@ components:
           type: integer
         total:
           type: integer
+      type: object
+    RepositoryComplaintMeetingPersonRef:
+      properties:
+        name:
+          type: string
+        role:
+          enum:
+            - ADMIN
+            - PRINCIPAL
+            - TEACHER
+            - STUDENT
+            - PARENT
+            - ACCOUNTANT
+          type: string
+        userId:
+          type: string
       type: object
     RepositoryInChargeRow:
       properties:
@@ -10077,6 +10171,163 @@ paths:
         - STUDENT
         - TEACHER
       x-staff-permission: complaints.handle
+  /v1/schools/{school_id}/complaints/{complaint_id}/meetings:
+    post:
+      description: |-
+        **Roles:** PRINCIPAL, STAFF.
+
+        After reading a complaint, the principal (or a trustee, for a complaint about the principal) meets the people concerned: 1 to 20 members of the school (`people`, user ids; not the caller, not the admin). `startsAt` (RFC 3339, in the future, within 180 days), optional `endsAt` (default 30 minutes later, at most 4 hours), `location` (2 to 200), optional `note` for the invitees (up to 400). Each invitee is told when and where in the app and by email (complaint-box tagged), as a confidential matter: never the complaint, its category or who filed it, and the notice links to nothing. An open complaint moves to IN_PROGRESS and the filer is told. 409 once resolved. The admin reads but does not act (403). Audited against the complaint.
+
+        STAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.
+      operationId: postSchoolsSchoolIdComplaintsComplaintIdMeetings
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: complaint_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComplaintMeetingRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplaintMeeting'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Set up a meeting from a complaint
+      tags:
+        - Complaint box
+      x-roles:
+        - PRINCIPAL
+        - STAFF
+      x-staff-permission: complaints.handle
+  /v1/schools/{school_id}/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel:
+    post:
+      description: |-
+        **Roles:** PRINCIPAL, STAFF.
+
+        The principal or a trustee cancels a scheduled meeting, with an optional reason (up to 400) sent to the invitees. 409 when already cancelled; 404 for a meeting of another complaint. Audited against the complaint.
+
+        STAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.
+      operationId: postSchoolsSchoolIdComplaintsComplaintIdMeetingsComplaintMeetingIdCancel
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: complaint_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: complaint_meeting_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComplaintCancelMeetingRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplaintMeeting'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Cancel a complaint meeting
+      tags:
+        - Complaint box
+      x-roles:
+        - PRINCIPAL
+        - STAFF
+      x-staff-permission: complaints.handle
   /v1/schools/{school_id}/complaints/{complaint_id}/status:
     post:
       description: |-
@@ -10147,6 +10398,72 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
       summary: Take up or resolve a complaint
+      tags:
+        - Complaint box
+      x-roles:
+        - PRINCIPAL
+        - STAFF
+      x-staff-permission: complaints.handle
+  /v1/schools/{school_id}/complaints/invitees:
+    get:
+      description: |-
+        **Roles:** PRINCIPAL, STAFF.
+
+        For the principal or a trustee setting up a meeting from a complaint: at most 20 active members of the school by name, with their role (anyone but the platform admin and the caller). No contact details. The admin only reads (403).
+
+        STAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.
+      operationId: getSchoolsSchoolIdComplaintsInvitees
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: 2 to 60 characters of a name (required)
+          in: query
+          name: q
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/RepositoryPersonRef'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Find people to meet
       tags:
         - Complaint box
       x-roles:
@@ -15437,6 +15754,82 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
       summary: Complaints I filed
+      tags:
+        - Complaint box
+      x-roles:
+        - ACCOUNTANT
+        - PARENT
+        - STAFF
+        - STUDENT
+        - TEACHER
+  /v1/schools/{school_id}/me/complaints/{complaint_id}/resolve:
+    post:
+      description: |-
+        **Roles:** ACCOUNTANT, PARENT, STAFF, STUDENT, TEACHER.
+
+        The person who filed a complaint marks it resolved (they are satisfied, or no longer want it pursued), with an optional note (up to 2000 characters, encrypted) that the principal and trustees read. It is then final (409 after). Anyone else gets 404, the principal and admin included: the principal resolves through the status route. The principal and trustees are told (category only).
+      operationId: postSchoolsSchoolIdMeComplaintsComplaintIdResolve
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: complaint_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComplaintResolveRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplaintComplaint'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Close my complaint
       tags:
         - Complaint box
       x-roles:

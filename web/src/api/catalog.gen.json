@@ -2364,6 +2364,81 @@
    "response": "ComplaintComplaint"
   },
   {
+   "key": "POST /v1/schools/{school_id}/complaints/{complaint_id}/meetings",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/complaints/{complaint_id}/meetings",
+   "tag": "Complaint box",
+   "summary": "Set up a meeting from a complaint",
+   "description": "After reading a complaint, the principal (or a trustee, for a complaint about the principal) meets the people concerned: 1 to 20 members of the school (`people`, user ids; not the caller, not the admin). `startsAt` (RFC 3339, in the future, within 180 days), optional `endsAt` (default 30 minutes later, at most 4 hours), `location` (2 to 200), optional `note` for the invitees (up to 400). Each invitee is told when and where in the app and by email (complaint-box tagged), as a confidential matter: never the complaint, its category or who filed it, and the notice links to nothing. An open complaint moves to IN_PROGRESS and the filer is told. 409 once resolved. The admin reads but does not act (403). Audited against the complaint.\n\nSTAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.",
+   "roles": [
+    "PRINCIPAL",
+    "STAFF"
+   ],
+   "staffPermission": "complaints.handle",
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "complaint_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "ComplaintMeetingRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "ComplaintMeeting"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel",
+   "tag": "Complaint box",
+   "summary": "Cancel a complaint meeting",
+   "description": "The principal or a trustee cancels a scheduled meeting, with an optional reason (up to 400) sent to the invitees. 409 when already cancelled; 404 for a meeting of another complaint. Audited against the complaint.\n\nSTAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.",
+   "roles": [
+    "PRINCIPAL",
+    "STAFF"
+   ],
+   "staffPermission": "complaints.handle",
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "complaint_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "complaint_meeting_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "ComplaintCancelMeetingRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "ComplaintMeeting"
+  },
+  {
    "key": "POST /v1/schools/{school_id}/complaints/{complaint_id}/status",
    "method": "POST",
    "path": "/v1/schools/{school_id}/complaints/{complaint_id}/status",
@@ -2396,6 +2471,39 @@
    "bodyRequired": true,
    "status": 200,
    "response": "ComplaintComplaint"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/complaints/invitees",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/complaints/invitees",
+   "tag": "Complaint box",
+   "summary": "Find people to meet",
+   "description": "For the principal or a trustee setting up a meeting from a complaint: at most 20 active members of the school by name, with their role (anyone but the platform admin and the caller). No contact details. The admin only reads (403).\n\nSTAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.",
+   "roles": [
+    "PRINCIPAL",
+    "STAFF"
+   ],
+   "staffPermission": "complaints.handle",
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "q",
+     "in": "query",
+     "required": false,
+     "description": "2 to 60 characters of a name (required)",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "RepositoryPersonRef[]"
   },
   {
    "key": "GET /v1/schools/{school_id}/complaints/people",
@@ -2488,6 +2596,43 @@
    "bodyRequired": false,
    "status": 200,
    "response": "ComplaintComplaint[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/me/complaints/{complaint_id}/resolve",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/me/complaints/{complaint_id}/resolve",
+   "tag": "Complaint box",
+   "summary": "Close my complaint",
+   "description": "The person who filed a complaint marks it resolved (they are satisfied, or no longer want it pursued), with an optional note (up to 2000 characters, encrypted) that the principal and trustees read. It is then final (409 after). Anyone else gets 404, the principal and admin included: the principal resolves through the status route. The principal and trustees are told (category only).",
+   "roles": [
+    "ACCOUNTANT",
+    "PARENT",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "complaint_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "ComplaintResolveRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "ComplaintComplaint"
   },
   {
    "key": "GET /v1/schools/{school_id}/custom-roles",
@@ -11078,6 +11223,14 @@
     }
    }
   },
+  "ComplaintCancelMeetingRequest": {
+   "required": [],
+   "properties": {
+    "reason": {
+     "type": "string"
+    }
+   }
+  },
   "ComplaintComplaint": {
    "required": [],
    "properties": {
@@ -11109,6 +11262,9 @@
     "filedByName": {
      "type": "string"
     },
+    "filerNote": {
+     "type": "string"
+    },
     "filerRole": {
      "type": "string"
     },
@@ -11118,12 +11274,19 @@
     "mandatoryReport": {
      "type": "boolean"
     },
+    "meetings": {
+     "type": "array",
+     "ref": "ComplaintMeeting"
+    },
     "outcomeNote": {
      "type": "string"
     },
     "resolvedAt": {
      "type": "string",
      "format": "date-time"
+    },
+    "resolvedByFiler": {
+     "type": "boolean"
     },
     "status": {
      "type": "string"
@@ -11172,6 +11335,79 @@
     }
    }
   },
+  "ComplaintMeeting": {
+   "required": [],
+   "properties": {
+    "cancelReason": {
+     "type": "string"
+    },
+    "cancelledAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "cancelledBy": {
+     "type": "string"
+    },
+    "complaintId": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "createdBy": {
+     "type": "string"
+    },
+    "createdByName": {
+     "type": "string"
+    },
+    "endsAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "id": {
+     "type": "string"
+    },
+    "location": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "people": {
+     "type": "array",
+     "ref": "RepositoryComplaintMeetingPersonRef"
+    },
+    "startsAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "status": {
+     "type": "string"
+    }
+   }
+  },
+  "ComplaintMeetingRequest": {
+   "required": [],
+   "properties": {
+    "endsAt": {
+     "type": "string"
+    },
+    "location": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "people": {
+     "type": "array",
+     "items": "string"
+    },
+    "startsAt": {
+     "type": "string"
+    }
+   }
+  },
   "ComplaintReceipt": {
    "required": [],
    "properties": {
@@ -11203,6 +11439,9 @@
     "filedByName": {
      "type": "string"
     },
+    "filerNote": {
+     "type": "string"
+    },
     "filerRole": {
      "type": "string"
     },
@@ -11215,6 +11454,10 @@
     "mandatoryReport": {
      "type": "boolean"
     },
+    "meetings": {
+     "type": "array",
+     "ref": "ComplaintMeeting"
+    },
     "notice": {
      "type": "string"
     },
@@ -11224,6 +11467,9 @@
     "resolvedAt": {
      "type": "string",
      "format": "date-time"
+    },
+    "resolvedByFiler": {
+     "type": "boolean"
     },
     "status": {
      "type": "string"
@@ -11237,6 +11483,14 @@
     "updatedAt": {
      "type": "string",
      "format": "date-time"
+    }
+   }
+  },
+  "ComplaintResolveRequest": {
+   "required": [],
+   "properties": {
+    "note": {
+     "type": "string"
     }
    }
   },
@@ -16368,6 +16622,28 @@
     },
     "total": {
      "type": "integer"
+    }
+   }
+  },
+  "RepositoryComplaintMeetingPersonRef": {
+   "required": [],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string",
+     "enum": [
+      "ADMIN",
+      "PRINCIPAL",
+      "TEACHER",
+      "STUDENT",
+      "PARENT",
+      "ACCOUNTANT"
+     ]
+    },
+    "userId": {
+     "type": "string"
     }
    }
   },

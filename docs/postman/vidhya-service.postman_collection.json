@@ -1806,6 +1806,49 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 201 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([201, 403]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('complaint_meeting_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Set up a meeting from a complaint",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endsAt\": \"{{soon_end}}\",\n  \"location\": \"Postman sample location\",\n  \"note\": \"Postman sample note\",\n  \"people\": [\n    \"Postman sample people\"\n  ],\n  \"startsAt\": \"{{soon}}\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, STAFF.\n\nAfter reading a complaint, the principal (or a trustee, for a complaint about the principal) meets the people concerned: 1 to 20 members of the school (`people`, user ids; not the caller, not the admin). `startsAt` (RFC 3339, in the future, within 180 days), optional `endsAt` (default 30 minutes later, at most 4 hours), `location` (2 to 200), optional `note` for the invitees (up to 400). Each invitee is told when and where in the app and by email (complaint-box tagged), as a confidential matter: never the complaint, its category or who filed it, and the notice links to nothing. An open complaint moves to IN_PROGRESS and the filer is told. 409 once resolved. The admin reads but does not act (403). Audited against the complaint.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "complaints",
+                "{{complaint_id}}",
+                "meetings"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints/{{complaint_id}}/meetings"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
                   "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || (j.payment \u0026\u0026 j.payment.id); if (v) pm.collectionVariables.set('payment_id', v); } catch (e) {} }"
                 ],
@@ -10724,7 +10767,7 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                  "pm.test('status is 200 or 403 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 409]); });"
                 ],
                 "type": "text/javascript"
               }
@@ -10801,6 +10844,49 @@
                 }
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Find people to meet",
+          "request": {
+            "description": "**Roles:** PRINCIPAL, STAFF.\n\nFor the principal or a trustee setting up a meeting from a complaint: at most 20 active members of the school by name, with their role (anyone but the platform admin and the caller). No contact details. The admin only reads (403).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "complaints",
+                "invitees"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Riya"
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints/invitees?q=Riya"
             }
           }
         },
@@ -10986,6 +11072,59 @@
                 "complaints"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/me/complaints"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Close my complaint",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{parentToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Postman sample note\"\n}"
+            },
+            "description": "**Roles:** ACCOUNTANT, PARENT, STAFF, STUDENT, TEACHER.\n\nThe person who filed a complaint marks it resolved (they are satisfied, or no longer want it pursued), with an optional note (up to 2000 characters, encrypted) that the principal and trustees read. It is then final (409 after). Anyone else gets 404, the principal and admin included: the principal resolves through the status route. The principal and trustees are told (category only).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "me",
+                "complaints",
+                "{{complaint_id}}",
+                "resolve"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/me/complaints/{{complaint_id}}/resolve"
             }
           }
         }
@@ -12080,6 +12219,50 @@
                 "cancel"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/activities/{{activity_id}}/cancel"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Cancel a complaint meeting",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, STAFF.\n\nThe principal or a trustee cancels a scheduled meeting, with an optional reason (up to 400) sent to the invitees. 409 when already cancelled; 404 for a meeting of another complaint. Audited against the complaint.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "complaints",
+                "{{complaint_id}}",
+                "meetings",
+                "{{complaint_meeting_id}}",
+                "cancel"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints/{{complaint_id}}/meetings/{{complaint_meeting_id}}/cancel"
             }
           }
         },
@@ -13417,6 +13600,11 @@
     },
     {
       "key": "complaint_id",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "complaint_meeting_id",
       "type": "string",
       "value": ""
     },

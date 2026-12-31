@@ -504,3 +504,68 @@ func TestTeacherAttendance_RemarkReplaces(t *testing.T) {
 	require.Equal(t, w.Teacher1, again["markedBy"])
 	require.EqualValues(t, 1, e.count(&model.TeacherAttendance{}, "teacher_user_id = ?", w.Teacher3))
 }
+
+// Removing (or replacing) a head of department takes away the department
+// only. The old head stays a normal teacher: their classes, attendance,
+// marks, homework and their own leave work exactly as before, and they are
+// back under the department like any other teacher.
+func TestHOD_RemovedHeadKeepsNormalTeacherAccess(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedDepartments("HDR")
+	base := "/v1/schools/" + w.SchoolID
+	P := w.PrincipalTok
+	today := istToday(0)
+
+	teacherWorks := func(when string) {
+		t.Helper()
+		classes := e.must(200, "GET", base+"/me/classes", w.Teacher1Tok, nil).list()
+		require.NotEmpty(t, classes, when)
+		e.must(200, "GET", base+"/classes/"+w.Class1+"/attendance?date="+today, w.Teacher1Tok, nil)
+		e.must(201, "POST", base+"/attendance", w.Teacher1Tok, map[string]string{
+			"studentId": w.Student1, "classId": w.Class1, "date": today, "status": "PRESENT"})
+		e.must(201, "POST", base+"/exams/"+w.Exam1+"/results", w.Teacher1Tok, map[string]interface{}{"studentId": w.Student1, "marksObtained": 40})
+		e.must(200, "GET", base+"/exams/"+w.Exam1+"/results", w.Teacher1Tok, nil)
+		e.must(200, "GET", base+"/me/leave-requests", w.Teacher1Tok, nil)
+		// Still only their own division: never Class2, which Teacher2 teaches.
+		require.Contains(t, []int{403, 404}, e.req("GET", base+"/classes/"+w.Class2+"/attendance?date="+today, w.Teacher1Tok, nil).Code, when)
+	}
+
+	teacherWorks("before being head")
+	e.must(200, "PUT", base+"/subjects/"+w.Maths+"/hod", P, map[string]string{"teacherId": w.Teacher1})
+	teacherWorks("while head")
+	pending := e.must(201, "POST", base+"/leave-requests", w.Teacher1Tok, map[string]string{"fromDate": dateIn(7), "toDate": dateIn(7)}).m()["id"].(string)
+
+	// Removed: the department goes, nothing else.
+	e.must(200, "PUT", base+"/subjects/"+w.Maths+"/hod", P, map[string]string{"teacherId": ""})
+	teacherWorks("after removal")
+	require.Empty(t, e.must(200, "GET", base+"/departments", w.Teacher1Tok, nil).list())
+	e.must(403, "GET", base+"/departments/"+w.Maths+"/leave-requests", w.Teacher1Tok, nil)
+	e.must(403, "POST", base+"/departments/"+w.Maths+"/teacher-attendance", w.Teacher1Tok, map[string]string{"teacherUserId": w.Teacher3, "date": today, "status": "PRESENT"})
+	// Their own leave, asked for while head, is still theirs and still
+	// waits for whoever now decides it.
+	mine := e.must(200, "GET", base+"/me/leave-requests", w.Teacher1Tok, nil).list()
+	require.Equal(t, pending, mine[0]["id"])
+	require.Equal(t, "PENDING", mine[0]["status"])
+	e.must(201, "POST", base+"/leave-requests", w.Teacher1Tok, map[string]string{"fromDate": dateIn(9), "toDate": dateIn(9)})
+	// Still a teacher, still a Maths expert, still on the department list.
+	for _, tr := range e.must(200, "GET", base+"/departments", P, nil).list() {
+		if tr["subjectId"] != w.Maths {
+			continue
+		}
+		require.Nil(t, tr["hod"])
+		found := false
+		for _, x := range tr["teachers"].([]interface{}) {
+			found = found || x.(map[string]interface{})["userId"] == w.Teacher1
+		}
+		require.True(t, found, "the old head is listed as a Maths teacher")
+	}
+	// The new head (Teacher3) now decides the old head's leave.
+	e.must(200, "PUT", base+"/subjects/"+w.Maths+"/hod", P, map[string]string{"teacherId": w.Teacher3})
+	e.must(200, "POST", base+"/departments/"+w.Maths+"/leave-requests/"+pending+"/review", w.Teacher3Tok, map[string]string{"status": "APPROVED"})
+	teacherWorks("under the new head")
+	// The account itself is untouched: same role, still signs in.
+	var u model.User
+	require.NoError(t, e.a.DB.Where("id = ?", w.Teacher1).First(&u).Error)
+	require.Equal(t, model.RoleTeacher, u.Role)
+	require.True(t, u.IsActive)
+}
