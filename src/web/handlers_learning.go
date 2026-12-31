@@ -11,7 +11,9 @@ import (
 
 	"vidhya-service/src/app"
 	"vidhya-service/src/apperrors"
+	"vidhya-service/src/logger"
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/media"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/learning"
 	"vidhya-service/src/util"
@@ -254,7 +256,7 @@ func handleSyllabusFile(a *app.App) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/pdf")
 		w.Header().Set("Content-Disposition", `inline; filename="`+name+`"`)
 		w.Header().Set("Cache-Control", "private, no-store")
-		http.ServeContent(w, r, "", st.ModTime(), f)
+		http.ServeContent(w, r, "", st, f)
 	}
 }
 
@@ -494,7 +496,20 @@ func handleStreamVideo(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		f, info, err := a.LearningService.Store().Open(st.Key)
+		if media.IsRemote(st.Key) {
+			// In S3: send the browser to a short-lived signed S3 address.
+			// The user's right to watch was checked just above.
+			u, err := a.LearningService.Store().RemoteURL(r.Context(), st.Key, st.MimeType, 5*time.Minute)
+			if err != nil {
+				logger.Log.ErrorCtx(r.Context(), "MEDIA_S3_SIGN_FAILED", "could not sign an S3 address for a video: %v", err)
+				util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrNotFound, "video not found"))
+				return
+			}
+			w.Header().Set("Cache-Control", "private, no-store")
+			http.Redirect(w, r, u, http.StatusFound)
+			return
+		}
+		f, mod, err := a.LearningService.Store().Open(r.Context(), st.Key)
 		if err != nil {
 			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrNotFound, "video not found"))
 			return
@@ -506,7 +521,7 @@ func handleStreamVideo(a *app.App) http.HandlerFunc {
 		h.Set("Content-Disposition", "inline")
 		h.Set("Cache-Control", "private, no-store")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
-		http.ServeContent(w, r, "", info.ModTime(), f)
+		http.ServeContent(w, r, "", mod, f)
 	}
 }
 
@@ -746,5 +761,130 @@ func handlePlayPlatformVideo(a *app.App) http.HandlerFunc {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		util.WriteOK(w, out)
+	}
+}
+
+// ------------------------------------------------- fees and certificates ---
+
+// Audit actions of course fees.
+const (
+	ActionCoursePaymentRecorded = "COURSE_PAYMENT_RECORDED"
+	ActionCoursePaidOnline      = "COURSE_PAID_ONLINE"
+)
+
+// paymentAudit is what the audit log keeps of a course fee: no names.
+type paymentAudit struct {
+	CourseID    string  `json:"courseId"`
+	AmountPaise int     `json:"amountPaise"`
+	Mode        *string `json:"mode,omitempty"`
+	ReceiptNo   *string `json:"receiptNo,omitempty"`
+}
+
+// handleRecordCoursePayment handles POST .../learning/enrolments/{enrolment_id}/payment:
+// the principal or the accountant records a fee paid at the school office.
+func handleRecordCoursePayment(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		id := mux.Vars(r)["enrolment_id"]
+		if err := own(r.Context(), a, schoolID, ref{repository.ResLearningEnrolment, id}); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req learning.RecordPaymentRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		out, err := a.LearningService.RecordPayment(r.Context(), schoolID, id, learningViewer(r), req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		recordAuditChange(r, a, ActionCoursePaymentRecorded, "learning_enrolment", id, nil,
+			paymentAudit{CourseID: out.CourseID, AmountPaise: out.AmountPaise, Mode: out.PaymentMode, ReceiptNo: out.ReceiptNo})
+		util.WriteOK(w, out)
+	}
+}
+
+// handlePayCourse handles POST .../learning/enrolments/{enrolment_id}/pay:
+// the student or a parent pays online (when a payment gateway is set up).
+func handlePayCourse(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		id := mux.Vars(r)["enrolment_id"]
+		if err := own(r.Context(), a, schoolID, ref{repository.ResLearningEnrolment, id}); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		out, err := a.LearningService.PayOnline(r.Context(), schoolID, id, learningViewer(r))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		recordAuditChange(r, a, ActionCoursePaidOnline, "learning_enrolment", id, nil,
+			paymentAudit{CourseID: out.CourseID, AmountPaise: out.AmountPaise, Mode: out.PaymentMode, ReceiptNo: out.ReceiptNo})
+		util.WriteOK(w, out)
+	}
+}
+
+// handleStudentCertificates handles GET .../students/{student_id}/certificates.
+func handleStudentCertificates(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, id, err := studentScope(r, a)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		rows, err := a.LearningService.StudentCertificates(r.Context(), schoolID, id)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, rows)
+	}
+}
+
+// handleCertificatePDF handles GET .../learning/certificates/{certificate_id}/pdf.
+// Whoever may see the student (the student, their parents, their teachers,
+// the principal, the admin) may download it.
+func handleCertificatePDF(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		id := mux.Vars(r)["certificate_id"]
+		if err := own(r.Context(), a, schoolID, ref{repository.ResLearningCertificate, id}); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		c, err := a.LearningService.LoadCertificate(r.Context(), schoolID, id)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		if err := CanAccessStudent(r.Context(), a, ClaimsFromContext(r.Context()), c.StudentID); err != nil {
+			// Not found rather than forbidden: do not confirm it exists.
+			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrNotFound, "certificate not found"))
+			return
+		}
+		b, err := a.LearningService.CertificatePDF(r.Context(), c)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", `attachment; filename="certificate-`+c.Serial+`.pdf"`)
+		w.Header().Set("Cache-Control", "private, no-store")
+		_, _ = w.Write(b)
 	}
 }

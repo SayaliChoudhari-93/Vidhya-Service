@@ -89,7 +89,7 @@ func (r *StudentRepository) ListBySchool(ctx context.Context, schoolID string, c
 func (r *StudentRepository) ExistsByAdmissionNumber(ctx context.Context, schoolID, admissionNumber string) (bool, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Model(&model.Student{}).
-		Where("school_id = ? AND admission_number = ?", schoolID, admissionNumber).
+		Where("school_id = ? AND upper(admission_number) = upper(?)", schoolID, admissionNumber).
 		Count(&count).Error
 	if err != nil {
 		return false, fmt.Errorf("StudentRepository.ExistsByAdmissionNumber: %w", err)
@@ -121,4 +121,18 @@ func (r *StudentRepository) ExistsByClassRollNumber(ctx context.Context, classID
 		return false, fmt.Errorf("StudentRepository.ExistsByClassRollNumber: %w", err)
 	}
 	return count > 0, nil
+}
+
+// ClassLevel is the grade level and year of a division of the school
+// (level nil when the division has none); ok is false when it is not the
+// school's.
+func (r *StudentRepository) ClassLevel(ctx context.Context, classID, schoolID string) (level *int, year string, ok bool, err error) {
+	var rows []model.Class
+	if err = r.db.WithContext(ctx).Select("id, grade_level, academic_year").Where("id = ? AND school_id = ?", classID, schoolID).Limit(1).Find(&rows).Error; err != nil {
+		return nil, "", false, err
+	}
+	if len(rows) == 0 {
+		return nil, "", false, nil
+	}
+	return rows[0].GradeLevel, rows[0].AcademicYear, true, nil
 }

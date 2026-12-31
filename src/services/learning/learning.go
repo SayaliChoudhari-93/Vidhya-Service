@@ -44,8 +44,9 @@ const (
 	MaxVideoBytesDefault = 500 << 20
 	MaxSyllabusPDFBytes  = 20 << 20
 	PlayLinkTTL          = 2 * time.Hour
-	// CompleteAt is the share of a video that counts as watched.
-	CompleteAt = 0.9
+	// CompleteAt is the share of a video that counts as watched: played
+	// to the end (the last few seconds of credits may be skipped).
+	CompleteAt = 0.95
 )
 
 // Notifier delivers in-app notices and email.
@@ -60,6 +61,7 @@ type Service struct {
 	signer   *media.Signer
 	notify   Notifier
 	maxVideo int64
+	gateway  string
 	now      func() time.Time
 }
 
@@ -186,6 +188,9 @@ type CourseRequest struct {
 	Title       *string `json:"title,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Status      *string `json:"status,omitempty"`
+	// PricePaise is a premium course's fee in paise (₹10 = 1000), set by
+	// the principal. A new premium course costs ₹10 unless given.
+	PricePaise *int `json:"pricePaise,omitempty"`
 }
 
 // Progress is how much of a course a student has watched.
@@ -207,19 +212,27 @@ type Course struct {
 	// Access: OPEN (watch now), ENROL (premium, may ask), REQUESTED,
 	// APPROVED, REJECTED, REVOKED (premium, by enrolment), VIEW (a parent
 	// sees a premium course but does not play it), STAFF (school staff).
+	// PAYMENT_DUE: approved, the fee is not paid yet.
 	Access    string    `json:"access"`
 	Enrolment *Enrol    `json:"enrolment,omitempty"`
 	Progress  *Progress `json:"progress,omitempty"`
 	CanEdit   bool      `json:"canEdit"`
 	Lessons   []Lesson  `json:"lessons,omitempty"`
+	// PayOnline: the fee can be paid online (otherwise at the office).
+	PayOnline bool `json:"payOnline,omitempty"`
+	// CertificateID is set once the student has completed the course.
+	CertificateID *string `json:"certificateId,omitempty"`
 }
 
 // Enrol is a student's enrolment as shown on a course.
 type Enrol struct {
-	ID        string     `json:"id"`
-	Status    string     `json:"status"`
-	Reason    string     `json:"reason,omitempty"`
-	DecidedAt *time.Time `json:"decidedAt,omitempty"`
+	ID          string     `json:"id"`
+	Status      string     `json:"status"`
+	Reason      string     `json:"reason,omitempty"`
+	DecidedAt   *time.Time `json:"decidedAt,omitempty"`
+	AmountPaise int        `json:"amountPaise"`
+	PaidAt      *time.Time `json:"paidAt,omitempty"`
+	ReceiptNo   *string    `json:"receiptNo,omitempty"`
 }
 
 // Lesson is a video as a viewer sees it.
@@ -348,6 +361,11 @@ func (s *Service) CreateCourse(ctx context.Context, schoolID string, v Viewer, r
 		sid := schoolID
 		c.SchoolID = &sid
 	}
+	// A platform course is always free (GENERAL; applyCourse refuses a
+	// price); in a school only the principal sends a price.
+	if req.PricePaise != nil && schoolID != "" && v.Role != model.RolePrincipal {
+		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "only the principal sets a course's price")
+	}
 	if err := s.applyCourse(ctx, schoolID, &c, req, true); err != nil {
 		return nil, err
 	}
@@ -398,6 +416,18 @@ func (s *Service) applyCourse(ctx context.Context, schoolID string, c *model.Lea
 			return err
 		}
 		c.Description = d
+	}
+	if req.PricePaise != nil {
+		p := *req.PricePaise
+		if p < 0 || p > MaxPricePaise {
+			return bad("pricePaise must be 0 to 10000000 (₹1,00,000)")
+		}
+		if c.Kind != model.CoursePremium && p != 0 {
+			return bad("only a premium course has a price")
+		}
+		c.PricePaise = p
+	} else if create && c.Kind == model.CoursePremium {
+		c.PricePaise = model.DefaultPremiumPricePaise
 	}
 	if create {
 		if c.Kind == model.CourseGeneral {
@@ -474,6 +504,9 @@ func (s *Service) UpdateCourse(ctx context.Context, schoolID, id string, v Viewe
 	}
 	if c.SchoolID == nil && req.SubjectID != nil {
 		return nil, bad("a course for every school has no subject")
+	}
+	if req.PricePaise != nil && *req.PricePaise != c.PricePaise && v.Role != model.RolePrincipal {
+		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "only the principal sets a course's price")
 	}
 	if err := s.applyCourse(ctx, schoolID, c, req, false); err != nil {
 		return nil, err
@@ -602,6 +635,16 @@ func (s *Service) views(ctx context.Context, schoolID string, v Viewer, a *audie
 			return nil, err
 		}
 	}
+	certs := map[string]string{}
+	if a.student != nil && schoolID != "" {
+		cs, err := s.repo.Certificates(ctx, schoolID, []string{v.UserID})
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cs {
+			certs[c.CourseID] = c.ID
+		}
+	}
 	out := make([]Course, 0, len(rows))
 	for i := range rows {
 		c := rows[i]
@@ -615,9 +658,14 @@ func (s *Service) views(ctx context.Context, schoolID string, v Viewer, a *audie
 		var e *model.LearningEnrolment
 		if x, ok := enrol[c.ID]; ok {
 			e = &x
-			view.Enrolment = &Enrol{ID: x.ID, Status: x.Status, Reason: x.Reason, DecidedAt: x.DecidedAt}
+			view.Enrolment = &Enrol{ID: x.ID, Status: x.Status, Reason: x.Reason, DecidedAt: x.DecidedAt,
+				AmountPaise: x.AmountPaise, PaidAt: x.PaidAt, ReceiptNo: x.ReceiptNo}
 		}
 		view.Access = accessOf(&c, a, e)
+		view.PayOnline = view.Access == "PAYMENT_DUE" && s.PaysOnline()
+		if id, ok := certs[c.ID]; ok {
+			view.CertificateID = &id
+		}
 		if view.CanEdit, err = s.canManage(ctx, schoolID, &c, v); err != nil {
 			return nil, err
 		}
@@ -669,6 +717,9 @@ func accessOf(c *model.LearningCourse, a *audience, e *model.LearningEnrolment) 
 	}
 	if e == nil {
 		return "ENROL"
+	}
+	if e.Status == model.EnrolmentApproved && !e.Paid() {
+		return "PAYMENT_DUE"
 	}
 	return e.Status
 }
@@ -930,7 +981,7 @@ func (s *Service) mayPlay(ctx context.Context, schoolID string, c *model.Learnin
 	if err != nil {
 		return false, err
 	}
-	return e != nil && e.Status == model.EnrolmentApproved, nil
+	return e != nil && e.Status == model.EnrolmentApproved && e.Paid(), nil
 }
 
 // Play returns a link to play the video. An uploaded file gets a link
@@ -950,6 +1001,9 @@ func (s *Service) Play(ctx context.Context, schoolID, id string, v Viewer, strea
 	}
 	if !ok {
 		if c.Kind == model.CoursePremium && a.student != nil {
+			if e, _ := s.repo.EnrolmentOf(ctx, schoolID, c.ID, v.UserID); e != nil && e.Status == model.EnrolmentApproved && !e.Paid() {
+				return nil, apperrors.WithMessage(apperrors.ErrForbidden, "pay the course fee to start watching")
+			}
 			return nil, apperrors.WithMessage(apperrors.ErrForbidden, "enrol in this course and wait for approval to watch")
 		}
 		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "you cannot play this video")
@@ -1047,12 +1101,20 @@ func (s *Service) RecordProgress(ctx context.Context, schoolID, id string, v Vie
 		length = *vd.DurationSeconds
 	}
 	p := &model.LearningProgress{VideoID: vd.ID, StudentID: v.UserID, SchoolID: schoolID, PositionSeconds: req.PositionSeconds}
-	if req.Completed || (length > 0 && float64(req.PositionSeconds) >= CompleteAt*float64(length)) {
+	// Done when played to the end: the position must reach CompleteAt of
+	// the length. The player's "ended" flag counts only when the length is
+	// unknown (a YouTube lesson).
+	if (length > 0 && float64(req.PositionSeconds) >= CompleteAt*float64(length)) || (length == 0 && req.Completed) {
 		now := s.now().UTC()
 		p.CompletedAt = &now
 	}
 	if err := s.repo.SaveProgress(ctx, p); err != nil {
 		return nil, err
+	}
+	if p.CompletedAt != nil {
+		if _, err := s.certify(ctx, schoolID, c, v.UserID); err != nil {
+			return nil, err
+		}
 	}
 	got, err := s.repo.Progress(ctx, schoolID, v.UserID, []string{vd.ID})
 	if err != nil {

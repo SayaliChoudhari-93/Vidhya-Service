@@ -376,7 +376,13 @@ func (r *LearningRepository) Enrolments(ctx context.Context, schoolID string, st
 		}
 		q = q.Where("course_id IN ?", courseIDs)
 	}
-	if status != "" {
+	switch status {
+	case "":
+	case "PAYMENT_DUE": // approved, fee not yet paid
+		q = q.Where("status = ? AND amount_paise > 0 AND paid_at IS NULL", model.EnrolmentApproved)
+	case "PAID":
+		q = q.Where("status = ? AND paid_at IS NOT NULL", model.EnrolmentApproved)
+	default:
 		q = q.Where("status = ?", status)
 	}
 	var out []model.LearningEnrolment
@@ -458,4 +464,83 @@ func (r *LearningRepository) SaveProgress(ctx context.Context, p *model.Learning
 		return fmt.Errorf("LearningRepository.SaveProgress: %w", err)
 	}
 	return nil
+}
+
+// ---------------------------------------------------------- certificates ---
+
+// CertificateOf is a student's certificate for a course, or nil.
+func (r *LearningRepository) CertificateOf(ctx context.Context, schoolID, courseID, studentID string) (*model.LearningCertificate, error) {
+	var out []model.LearningCertificate
+	if err := r.db.WithContext(ctx).Where("school_id = ? AND course_id = ? AND student_id = ?", schoolID, courseID, studentID).Limit(1).Find(&out).Error; err != nil {
+		return nil, fmt.Errorf("LearningRepository.CertificateOf: %w", err)
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return &out[0], nil
+}
+
+// SaveCertificate stores a new certificate; a second one for the same
+// course and student is ignored (the first stays).
+func (r *LearningRepository) SaveCertificate(ctx context.Context, c *model.LearningCertificate) error {
+	if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(c).Error; err != nil {
+		return fmt.Errorf("LearningRepository.SaveCertificate: %w", err)
+	}
+	return nil
+}
+
+// Certificates lists the certificates of students of a school (all of
+// them when studentIDs is nil), newest first.
+func (r *LearningRepository) Certificates(ctx context.Context, schoolID string, studentIDs []string) ([]model.LearningCertificate, error) {
+	q := r.db.WithContext(ctx).Where("school_id = ?", schoolID)
+	if studentIDs != nil {
+		if len(studentIDs) == 0 {
+			return []model.LearningCertificate{}, nil
+		}
+		q = q.Where("student_id IN ?", studentIDs)
+	}
+	var out []model.LearningCertificate
+	if err := q.Order("completed_at DESC, id").Limit(1000).Find(&out).Error; err != nil {
+		return nil, fmt.Errorf("LearningRepository.Certificates: %w", err)
+	}
+	return out, nil
+}
+
+// Certificate is one certificate of a school.
+func (r *LearningRepository) Certificate(ctx context.Context, schoolID, id string) (*model.LearningCertificate, error) {
+	var c model.LearningCertificate
+	if err := r.db.WithContext(ctx).Where("id = ? AND school_id = ?", id, schoolID).First(&c).Error; err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// SchoolName is the school's name, for a certificate.
+func (r *LearningRepository) SchoolName(ctx context.Context, schoolID string) (string, error) {
+	var names []string
+	if err := r.db.WithContext(ctx).Model(&model.School{}).Where("id = ?", schoolID).Limit(1).Pluck("name", &names).Error; err != nil {
+		return "", fmt.Errorf("LearningRepository.SchoolName: %w", err)
+	}
+	if len(names) == 0 {
+		return "", nil
+	}
+	return names[0], nil
+}
+
+// ParentsOf returns a student's active parents (linked or on the student
+// record), leaving out a parent barred by a court order.
+func (r *LearningRepository) ParentsOf(ctx context.Context, schoolID, studentID string) ([]Recipient, error) {
+	linked := r.db.Model(&model.ParentStudent{}).Select("parent_user_id").Where("student_user_id = ?", studentID).
+		Where("NOT EXISTS (SELECT 1 FROM parent_access_blocks b WHERE b.parent_user_id = parent_students.parent_user_id " +
+			"AND b.student_user_id = parent_students.student_user_id AND b.lifted_at IS NULL)")
+	direct := r.db.Model(&model.Student{}).Select("parent_id").Where("user_id = ? AND school_id = ? AND parent_id IS NOT NULL", studentID, schoolID).
+		Where("NOT EXISTS (SELECT 1 FROM parent_access_blocks b WHERE b.parent_user_id = students.parent_id AND b.student_user_id = students.user_id AND b.lifted_at IS NULL)")
+	var out []Recipient
+	err := r.db.WithContext(ctx).Model(&model.User{}).Select("id AS user_id, first_name, email, role").
+		Where("school_id = ? AND is_active = ? AND role = ?", schoolID, true, model.RoleParent).
+		Where("id IN (?) OR id IN (?)", linked, direct).Order("id").Scan(&out).Error
+	if err != nil {
+		return nil, fmt.Errorf("LearningRepository.ParentsOf: %w", err)
+	}
+	return out, nil
 }

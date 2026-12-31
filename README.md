@@ -828,6 +828,10 @@ continues — **the service always runs on Postgres alone**.
 | `APP_PUBLIC_URL` | – | Web app base URL for email links |
 | `METRICS_TOKEN` | – | Bearer token for `/metrics` scrapers |
 | `MEDIA_DIR` | `./data/media` | Where lesson videos and syllabus PDFs are stored. Back it up with the database; in the demo it is a Docker volume |
+| `MEDIA_S3_URL` | *(empty)* | Empty: new uploads stay on the server's disk (`MEDIA_DIR`). Set (`s3://bucket/prefix` or `https://bucket.s3.ap-south-1.amazonaws.com/prefix`): new lesson videos and syllabus PDFs go to that bucket, encrypted (SSE-S3), and play from 5-minute presigned links. Files already on disk keep playing from disk, so it can be switched on and off. Credentials come only from the AWS default chain (the EC2 instance's IAM role), never from settings; the role needs `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on the prefix |
+| `MEDIA_S3_REGION` | `ap-south-1` | The bucket's region |
+| `MEDIA_S3_ENDPOINT` | *(empty)* | Only for an S3-compatible store such as MinIO |
+| `LEARNING_PAYMENT_GATEWAY` | *(empty)* | Empty: premium course fees are paid at the school office and recorded by the principal or the accountant (students see "pay at the office"). `demo`: students and parents can press Pay and it succeeds at once, for trying the flow; refused outside `APP_ENV=local`/`test` |
 | `LEARNING_MAX_VIDEO_MB` | `500` | Largest lesson video accepted (MP4 or WebM, checked by content) |
 | `LOG_FORMAT` / `LOG_LEVEL` | `TEXT` / `INFO` | Use `JSON` in production. Every line carries the request's `requestId` and the caller's `userId`, `role` and `schoolId`; see [docs/operations/logging-and-correlation.md](docs/operations/logging-and-correlation.md) |
 | `MAIL_DRIVER` | `log` | `smtp` required in production |

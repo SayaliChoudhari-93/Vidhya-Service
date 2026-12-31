@@ -171,16 +171,16 @@ func TestListsCarryNames(t *testing.T) {
 	e.must(201, "POST", base+"/exams/"+w.Exam1+"/results", w.Teacher1Tok, map[string]interface{}{"studentId": w.Student1, "marksObtained": 40})
 	res := e.must(200, "GET", base+"/exams/"+w.Exam1+"/results", w.Teacher1Tok, nil).list()
 	require.Len(t, res, 1)
-	require.Equal(t, "Stu 1LCN", res[0]["studentName"])
+	require.Equal(t, "Stu BLCN", res[0]["studentName"])
 	require.Equal(t, "ADM-1", res[0]["admissionNumber"])
 	require.Equal(t, "1", res[0]["rollNumber"])
 
 	e.must(201, "POST", base+"/leave-requests", w.Parent1Tok, map[string]string{
 		"userId": w.Student1, "fromDate": "2026-12-21", "toDate": "2026-12-22", "reason": "fever"})
 	leave := e.must(200, "GET", base+"/leave-requests", w.PrincipalTok, nil).list()
-	require.Equal(t, "Stu 1LCN", leave[0]["userName"])
+	require.Equal(t, "Stu BLCN", leave[0]["userName"])
 	mine := e.must(200, "GET", base+"/me/leave-requests", w.Parent1Tok, nil).list()
-	require.Equal(t, "Stu 1LCN", mine[0]["userName"])
+	require.Equal(t, "Stu BLCN", mine[0]["userName"])
 
 	role := e.customRole(w, "Librarian", model.PermStudentsDirectory)
 	staffID := e.staffUser(w, "Lib")
@@ -208,7 +208,7 @@ func TestParentsDirectory(t *testing.T) {
 	require.Equal(t, w.Parent1, rows[0]["id"])
 	kids := rows[0]["children"].([]interface{})
 	require.Len(t, kids, 1)
-	require.Equal(t, "Stu 1PDR", kids[0].(map[string]interface{})["name"])
+	require.Equal(t, "Stu BPDR", kids[0].(map[string]interface{})["name"])
 	require.Equal(t, "10-A", kids[0].(map[string]interface{})["className"])
 	require.Empty(t, e.must(200, "GET", base+"/parents?q=nobody", w.PrincipalTok, nil).list())
 

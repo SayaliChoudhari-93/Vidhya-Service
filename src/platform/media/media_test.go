@@ -2,7 +2,9 @@ package media
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -24,9 +26,10 @@ func TestStore_PutOpenDelete(t *testing.T) {
 	require.Equal(t, "videos/abcdefgh-1234.mp4", key)
 	require.Equal(t, "video/mp4", kind.Mime)
 	require.EqualValues(t, 4000, size)
-	f, st, err := s.Open(key)
+	f, _, err := s.Open(context.Background(), key)
 	require.NoError(t, err)
-	require.EqualValues(t, 4000, st.Size())
+	n, _ := f.Seek(0, io.SeekEnd)
+	require.EqualValues(t, 4000, n)
 	_ = f.Close()
 	require.NoError(t, s.Delete(key))
 	require.NoError(t, s.Delete(key))
@@ -37,7 +40,7 @@ func TestStore_PutOpenDelete(t *testing.T) {
 	require.True(t, errors.Is(err, ErrBadType))
 	_, _, _, err = s.Put("videos", "../../etc", bytes.NewReader(mp4(100)), 10_000, SniffVideo)
 	require.Error(t, err)
-	_, _, err = s.Open("../x.mp4")
+	_, _, err = s.Open(context.Background(), "../x.mp4")
 	require.Error(t, err)
 }
 

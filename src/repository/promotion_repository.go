@@ -110,3 +110,30 @@ func (r *PilotRepository) ApplyMoves(ctx context.Context, schoolID string, rows 
 		return nil
 	})
 }
+
+// DivisionInfo is a division's standard and year.
+type DivisionInfo struct {
+	ID           string
+	Name         string
+	Section      string
+	GradeLevel   *int
+	AcademicYear string
+}
+
+// DivisionsOf returns the divisions of the school among ids, by ID.
+func (r *PilotRepository) DivisionsOf(ctx context.Context, schoolID string, ids []string) (map[string]DivisionInfo, error) {
+	out := map[string]DivisionInfo{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []DivisionInfo
+	err := r.db.WithContext(ctx).Model(&model.Class{}).Select("id, name, section, grade_level, academic_year").
+		Where("school_id = ? AND id IN ?", schoolID, ids).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("PilotRepository.DivisionsOf: %w", err)
+	}
+	for _, d := range rows {
+		out[d.ID] = d
+	}
+	return out, nil
+}

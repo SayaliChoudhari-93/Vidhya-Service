@@ -582,6 +582,8 @@ func (s *Service) MoveStudents(ctx context.Context, schoolID, movedBy string, re
 	now := time.Now().UTC()
 	rows := make([]model.ClassPromotion, 0, len(req.Moves))
 	rolls := map[string]string{}
+	currents := map[string]*string{}
+	divIDs := append([]string{}, targets...)
 	for i, m := range req.Moves {
 		current, err := s.repo.CurrentClassOf(ctx, schoolID, m.StudentID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -590,8 +592,39 @@ func (s *Service) MoveStudents(ctx context.Context, schoolID, movedBy string, re
 		if err != nil {
 			return nil, fmt.Errorf("operations.MoveStudents: %w", err)
 		}
+		currents[m.StudentID] = current
+		if current != nil {
+			divIDs = append(divIDs, *current)
+		}
+	}
+	divs, err := s.repo.DivisionsOf(ctx, schoolID, divIDs)
+	if err != nil {
+		return nil, fmt.Errorf("operations.MoveStudents: %w", err)
+	}
+	for i, m := range req.Moves {
+		current := currents[m.StudentID]
 		if current != nil && *current == m.ToClassID {
 			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, fmt.Sprintf("move %d: the student is already in that division", i+1))
+		}
+		// A move is between divisions of one standard in one year (5-A to
+		// 5-B). Another standard is a promotion, not a move.
+		to, ok := divs[m.ToClassID]
+		if !ok {
+			return nil, apperrors.WithMessage(apperrors.ErrNotFound, fmt.Sprintf("move %d: division not found", i+1))
+		}
+		if current == nil {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload,
+				fmt.Sprintf("move %d: the student has no division yet; set it on the student's record", i+1))
+		}
+		from := divs[*current]
+		if from.GradeLevel == nil || to.GradeLevel == nil || *from.GradeLevel != *to.GradeLevel {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload,
+				fmt.Sprintf("move %d: a student moves only between divisions of the same standard (from %s-%s, not to %s-%s); use promotion to change the standard",
+					i+1, from.Name, from.Section, to.Name, to.Section))
+		}
+		if from.AcademicYear != to.AcademicYear {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload,
+				fmt.Sprintf("move %d: both divisions must be of the same academic year (%s, not %s)", i+1, from.AcademicYear, to.AcademicYear))
 		}
 		if m.RollNumber != "" {
 			key := m.ToClassID + "|" + m.RollNumber
@@ -602,10 +635,10 @@ func (s *Service) MoveStudents(ctx context.Context, schoolID, movedBy string, re
 			given[key] = true
 			rolls[m.StudentID] = m.RollNumber
 		}
-		to := m.ToClassID
+		toID := m.ToClassID
 		rows = append(rows, model.ClassPromotion{
 			ID: uuid.NewString(), SchoolID: schoolID, StudentUserID: m.StudentID,
-			FromClassID: current, ToClassID: &to,
+			FromClassID: current, ToClassID: &toID,
 			FromAcademicYearID: req.FromAcademicYearID, ToAcademicYearID: req.ToAcademicYearID,
 			PromotedBy: &movedBy, PromotedAt: now,
 		})

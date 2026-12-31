@@ -1827,12 +1827,45 @@ components:
         status:
           type: string
       type: object
+    LearningCertificate:
+      properties:
+        completedAt:
+          format: date-time
+          type: string
+        courseId:
+          type: string
+        courseKind:
+          type: string
+        courseTitle:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        gradeLevel:
+          type: integer
+        gradeName:
+          type: string
+        id:
+          type: string
+        kindName:
+          type: string
+        lessons:
+          type: integer
+        serial:
+          type: string
+        studentId:
+          type: string
+        studentName:
+          type: string
+      type: object
     LearningCourse:
       properties:
         access:
           type: string
         canEdit:
           type: boolean
+        certificateId:
+          type: string
         createdAt:
           format: date-time
           type: string
@@ -1856,8 +1889,12 @@ components:
           items:
             $ref: '#/components/schemas/LearningLesson'
           type: array
+        payOnline:
+          type: boolean
         platform:
           type: boolean
+        pricePaise:
+          type: integer
         progress:
           $ref: '#/components/schemas/LearningProgress'
         readyVideos:
@@ -1886,6 +1923,8 @@ components:
           type: integer
         kind:
           type: string
+        pricePaise:
+          type: integer
         status:
           type: string
         subjectId:
@@ -1900,12 +1939,19 @@ components:
       type: object
     LearningEnrol:
       properties:
+        amountPaise:
+          type: integer
         decidedAt:
           format: date-time
           type: string
         id:
           type: string
+        paidAt:
+          format: date-time
+          type: string
         reason:
+          type: string
+        receiptNo:
           type: string
         status:
           type: string
@@ -1917,6 +1963,8 @@ components:
       type: object
     LearningEnrolment:
       properties:
+        amountPaise:
+          type: integer
         courseId:
           type: string
         courseTitle:
@@ -1937,7 +1985,22 @@ components:
           type: string
         note:
           type: string
+        paidAt:
+          format: date-time
+          type: string
+        paidRecordedBy:
+          type: string
+        payOnline:
+          type: boolean
+        paymentDue:
+          type: boolean
+        paymentMode:
+          type: string
+        paymentRef:
+          type: string
         reason:
+          type: string
+        receiptNo:
           type: string
         status:
           type: string
@@ -2018,6 +2081,13 @@ components:
           type: integer
         positionSeconds:
           type: integer
+      type: object
+    LearningRecordPaymentRequest:
+      properties:
+        mode:
+          type: string
+        reference:
+          type: string
       type: object
     LearningSyllabus:
       properties:
@@ -9899,7 +9969,10 @@ paths:
         - STAFF
         - TEACHER
     post:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        name is the standard: Nursery, LKG, UKG or 1 to 12 ("4th standard", "Class IV" are stored as 4); section is one or two letters, stored in capitals, so the division reads 4-A; academicYear is like 2026-27. gradeLevel follows the standard (400 if it differs). 409 if that division already exists, however it is written.
       operationId: postSchoolsSchoolIdClasses
       parameters:
         - in: path
@@ -10074,7 +10147,10 @@ paths:
         - STUDENT
         - TEACHER
     put:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Same formats as creating one. A division with students keeps its standard (409): promote the students instead.
       operationId: putSchoolsSchoolIdClassesClassId
       parameters:
         - in: path
@@ -10124,6 +10200,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
         "429":
           content:
             application/json:
@@ -10673,7 +10755,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        Creates every listed division (e.g. 6-A to 6-J) in one transaction: if any section is duplicated or already exists, none is created. At most 30 divisions.
+        Creates every listed division (e.g. 6-A to 6-J) in one transaction: if any section is duplicated or already exists, none is created. At most 30 divisions. Same formats as one class: the standard 1 to 12 (or Nursery, LKG, UKG), sections A, B, C.
       operationId: postSchoolsSchoolIdClassesDivisions
       parameters:
         - in: path
@@ -16066,12 +16148,71 @@ paths:
         - ADMIN
         - PRINCIPAL
         - TEACHER
+  /v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+
+        The certificate as an A4 PDF, for whoever may see the student (anyone else: 404).
+      operationId: getSchoolsSchoolIdLearningCertificatesCertificateIdPdf
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: certificate_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/pdf:
+              schema:
+                format: binary
+                type: string
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Download a course certificate
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STUDENT
+        - TEACHER
   /v1/schools/{school_id}/learning/courses:
     get:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        What the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress`.
+        What the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, PAYMENT_DUE, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a premium course's fee (₹10 = 1000); `payOnline` says the fee can be paid online.
       operationId: getSchoolsSchoolIdLearningCourses
       parameters:
         - in: path
@@ -16141,7 +16282,7 @@ paths:
       description: |-
         **Roles:** PRINCIPAL, TEACHER.
 
-        A draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. Publish it (status PUBLISHED) once a video is ready.
+        A draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. A PREMIUM course costs ₹10 (`pricePaise` 1000) unless the principal sets another price (0 to 10000000); only the principal sends `pricePaise` (a teacher: 403), and other kinds are free. Publish it (status PUBLISHED) once a video is ready.
       operationId: postSchoolsSchoolIdLearningCourses
       parameters:
         - in: path
@@ -16266,7 +16407,7 @@ paths:
       description: |-
         **Roles:** PRINCIPAL, TEACHER.
 
-        Title, description, subject, status (DRAFT, PUBLISHED, ARCHIVED). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.
+        Title, description, subject, status (DRAFT, PUBLISHED, ARCHIVED), and for PREMIUM the price `pricePaise` (the principal only; an approved enrolment keeps the fee fixed when it was approved). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.
       operationId: putSchoolsSchoolIdLearningCoursesCourseId
       parameters:
         - in: path
@@ -16476,9 +16617,9 @@ paths:
   /v1/schools/{school_id}/learning/enrolments:
     get:
       description: |-
-        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+        **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        The principal and admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.
+        The principal, the accountant and the admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.
       operationId: getSchoolsSchoolIdLearningEnrolments
       parameters:
         - in: path
@@ -16486,7 +16627,7 @@ paths:
           required: true
           schema:
             type: string
-        - description: REQUESTED, APPROVED, REJECTED or REVOKED
+        - description: REQUESTED, APPROVED, PAYMENT_DUE (approved, fee unpaid), PAID, REJECTED or REVOKED
           in: query
           name: status
           schema:
@@ -16534,6 +16675,7 @@ paths:
       tags:
         - Learning
       x-roles:
+        - ACCOUNTANT
         - ADMIN
         - PARENT
         - PRINCIPAL
@@ -16544,7 +16686,7 @@ paths:
       description: |-
         **Roles:** PRINCIPAL, TEACHER.
 
-        The principal or the student's class teacher (another teacher: 404). 409 unless waiting. The student is told and can watch at once.
+        The principal or the student's class teacher (another teacher: 404). 409 unless waiting. The fee is fixed at the course's price now; the student is told to pay it, or can watch at once for a free one.
       operationId: postSchoolsSchoolIdLearningEnrolmentsEnrolmentIdApprove
       parameters:
         - in: path
@@ -16612,6 +16754,140 @@ paths:
       x-roles:
         - PRINCIPAL
         - TEACHER
+  /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay:
+    post:
+      description: |-
+        **Roles:** PARENT, STUDENT.
+
+        The student, or their own parent (404 for anyone else). 409 PAY_AT_OFFICE while no payment gateway is set up (LEARNING_PAYMENT_GATEWAY empty); 409 when already paid. Audited as COURSE_PAID_ONLINE.
+      operationId: postSchoolsSchoolIdLearningEnrolmentsEnrolmentIdPay
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: enrolment_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningEnrolment'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Pay a course fee online
+      tags:
+        - Learning
+      x-roles:
+        - PARENT
+        - STUDENT
+  /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment:
+    post:
+      description: |-
+        **Roles:** ACCOUNTANT, PRINCIPAL.
+
+        The principal or the accountant: mode CASH, UPI, CARD, CHEQUE or BANK_TRANSFER, with a reference for anything but cash. 409 unless approved and unpaid. Issues a receipt number, opens the course and tells the student and parents. Audited as COURSE_PAYMENT_RECORDED.
+      operationId: postSchoolsSchoolIdLearningEnrolmentsEnrolmentIdPayment
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: enrolment_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningRecordPaymentRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningEnrolment'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Record a course fee paid at the office
+      tags:
+        - Learning
+      x-roles:
+        - ACCOUNTANT
+        - PRINCIPAL
   /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject:
     post:
       description: |-
@@ -16941,7 +17217,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        For a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved enrolment.
+        For a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved and paid enrolment. A file kept in S3 (MEDIA_S3_URL set) is served by a redirect to a five-minute signed S3 address after the same checks.
       operationId: postSchoolsSchoolIdLearningVideosVideoIdPlay
       parameters:
         - in: path
@@ -16999,7 +17275,7 @@ paths:
       description: |-
         **Roles:** STUDENT.
 
-        Students only, on a video they may play. Complete at 90 per cent of the length (or `completed`); completion stays when rewatching.
+        Students only, on a video they may play. Complete when played to the end: 95 per cent of the length (`completed` counts only for a lesson of unknown length, such as YouTube); completion stays when rewatching. When the last lesson of a course is completed, a certificate is issued at once and the student and parents are told.
       operationId: postSchoolsSchoolIdLearningVideosVideoIdProgress
       parameters:
         - in: path
@@ -21639,7 +21915,10 @@ paths:
         - TEACHER
       x-staff-permission: students.directory
     post:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Formats: admissionNumber is letters, digits, / and - (up to 30, stored in capitals, unique in the school in any case); rollNumber is 1 to 999, unique in the division; gender MALE, FEMALE or OTHER; bloodGroup A+ to O-; names hold letters, spaces, . ' and - only.
       operationId: postSchoolsSchoolIdStudents
       parameters:
         - in: path
@@ -21813,7 +22092,10 @@ paths:
         - TEACHER
       x-staff-permission: students.directory
     put:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Partial update. classId may change only to another division of the same standard and year (400 otherwise; use promotion). Formats: admissionNumber is letters, digits, / and - (up to 30, stored in capitals, unique in the school in any case); rollNumber is 1 to 999, unique in the division; gender MALE, FEMALE or OTHER; bloodGroup A+ to O-; names hold letters, spaces, . ' and - only.
       operationId: putSchoolsSchoolIdStudentsStudentId
       parameters:
         - in: path
@@ -22213,6 +22495,66 @@ paths:
         - STUDENT
         - TEACHER
       x-staff-permission: attendance.read
+  /v1/schools/{school_id}/students/{student_id}/certificates:
+    get:
+      description: |-
+        **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
+
+        Issued automatically when every lesson of a course is watched to the end: the student's name, the course and the date, kept as they were. For the student, their parents, the teachers of their division, the principal and the admin.
+      operationId: getSchoolsSchoolIdStudentsStudentIdCertificates
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: student_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/LearningCertificate'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: A student's course certificates
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+        - PARENT
+        - PRINCIPAL
+        - STUDENT
+        - TEACHER
   /v1/schools/{school_id}/students/{student_id}/concessions:
     get:
       description: '**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.'
@@ -23963,7 +24305,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        Up to 500 moves, all or nothing, each with an optional new roll number. 409 if a roll number is taken in the target division by a student who stays, or given twice. Each move is kept in the promotion history and audited. Send an `Idempotency-Key` header.
+        Up to 500 moves, all or nothing, each with an optional new roll number. 409 if a roll number is taken in the target division by a student who stays, or given twice. Each move is between divisions of the same standard and academic year (5-A to 5-B); a move to another standard is refused with 400 (use promotion). Each move is kept in the promotion history and audited. Send an `Idempotency-Key` header.
       operationId: postSchoolsSchoolIdStudentsMoves
       parameters:
         - in: path

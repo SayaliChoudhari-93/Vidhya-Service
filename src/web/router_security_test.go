@@ -213,7 +213,11 @@ var expectedRBAC = map[string]string{
 	"PUT /v1/schools/{school_id}/learning/videos/{video_id}/file":                                   "PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/learning/videos/{video_id}/play":                                  "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
 	"POST /v1/schools/{school_id}/learning/videos/{video_id}/progress":                              "STUDENT",
-	"GET /v1/schools/{school_id}/learning/enrolments":                                               "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/learning/enrolments":                                               "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment":                       "ACCOUNTANT,PRINCIPAL",
+	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay":                           "PARENT,STUDENT",
+	"GET /v1/schools/{school_id}/students/{student_id}/certificates":                                "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf":                        "ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
 	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve":                       "PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject":                        "PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke":                        "PRINCIPAL,TEACHER",
@@ -520,6 +524,8 @@ var adminExcluded = map[string]bool{
 	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve": true,
 	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject":  true,
 	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke":  true,
+	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment": true,
+	"POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay":     true,
 }
 
 func TestRBACPolicyMatrix(t *testing.T) {

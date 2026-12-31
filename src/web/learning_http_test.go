@@ -38,7 +38,7 @@ func (e *testEnv) seedLearning(code string) learningWorld {
 		UserID string `json:"userId"`
 	}
 	e.must(201, "POST", base+"/students", w.PrincipalTok, map[string]interface{}{
-		"firstName": "Seven", "lastName": "Stu" + code, "email": "s7@" + lc + ".test", "phone": nextPhone(),
+		"firstName": "Seven", "lastName": "Stu" + nm(code), "email": "s7@" + lc + ".test", "phone": nextPhone(),
 		"password": testPass, "admissionNumber": "ADM-7", "rollNumber": "7", "classId": c7}).json(&s)
 	return learningWorld{world: *w, Class7: c7, Student7: s.UserID, Student7Tok: e.tokenFor(s.UserID)}
 }
@@ -236,7 +236,32 @@ func TestLearning_ThreeKindsOfCourse(t *testing.T) {
 	require.Contains(t, e.inboxKinds(base, w.Student1Tok), model.NotifyEnrolmentDecided)
 	require.Equal(t, "REJECTED", e.must(200, "GET", base+"/learning/courses/"+prem, w.Student2Tok, nil).m()["access"])
 
-	// Approved: plays. A link is for its own user only, and expires.
+	// Approved, but the fee (₹10 by default) is not paid: no play yet.
+	cv := e.must(200, "GET", base+"/learning/courses/"+prem, w.Student1Tok, nil).m()
+	require.Equal(t, "PAYMENT_DUE", cv["access"])
+	require.EqualValues(t, 1000, cv["pricePaise"])
+	require.EqualValues(t, 1000, cv["enrolment"].(map[string]interface{})["amountPaise"])
+	require.Nil(t, cv["payOnline"], "no gateway: pay at the office")
+	require.Equal(t, 403, play(prvid, w.Student1Tok).Code)
+	require.ElementsMatch(t, []string{en1}, ids(e.must(200, "GET", base+"/learning/enrolments?status=PAYMENT_DUE", w.AccountantTok, nil).list()))
+	// Online payment is off: the family is told to pay at the office.
+	require.Equal(t, 409, e.req("POST", base+"/learning/enrolments/"+en1+"/pay", w.Student1Tok, nil).Code)
+	// The office records it: principal or accountant only, own school.
+	cash := map[string]string{"mode": "CASH"}
+	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/enrolments/"+en1+"/payment", w.Teacher1Tok, cash)))
+	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/enrolments/"+en1+"/payment", w.Student1Tok, cash)))
+	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/enrolments/"+en1+"/payment", e.admin, cash)))
+	require.Contains(t, []int{403, 404}, e.req("POST", "/v1/schools/"+other.SchoolID+"/learning/enrolments/"+en1+"/payment", other.AccountantTok, cash).Code)
+	e.must(400, "POST", base+"/learning/enrolments/"+en1+"/payment", w.AccountantTok, map[string]string{"mode": "UPI"})
+	e.must(400, "POST", base+"/learning/enrolments/"+en1+"/payment", w.AccountantTok, map[string]string{"mode": "BITCOIN", "reference": "x"})
+	e.must(409, "POST", base+"/learning/enrolments/"+en2+"/payment", w.AccountantTok, cash) // rejected: nothing due
+	paid := e.must(200, "POST", base+"/learning/enrolments/"+en1+"/payment", w.AccountantTok, map[string]string{"mode": "UPI", "reference": "UPI-4471"}).m()
+	require.NotEmpty(t, paid["receiptNo"])
+	require.NotEmpty(t, paid["paidAt"])
+	e.must(409, "POST", base+"/learning/enrolments/"+en1+"/payment", w.AccountantTok, cash)
+	require.Equal(t, "APPROVED", e.must(200, "GET", base+"/learning/courses/"+prem, w.Student1Tok, nil).m()["access"])
+
+	// Approved and paid: plays. A link is for its own user only, and expires.
 	ok := play(prvid, w.Student1Tok)
 	require.Equal(t, 200, ok.Code)
 	link := playURL(ok)

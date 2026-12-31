@@ -63,6 +63,7 @@ export const PICKERS: Record<string, Picker> = {
   video_id: { list: "GET ~/learning/courses/{course_id}", needs: ["course_id"], id: (r) => s(r.id), label: (r) => `${s(r.position)}. ${s(r.title)}`,
     rows: (d) => ((d as { lessons?: Row[] })?.lessons ?? []) },
   enrolment_id: { list: "GET ~/learning/enrolments", id: (r) => s(r.id), label: (r) => `${s(r.studentName)} · ${s(r.courseTitle)} (${s(r.status).toLowerCase()})` },
+  certificate_id: { list: "GET ~/students/{student_id}/certificates", id: (r) => s(r.id), label: (r) => `${s(r.courseTitle)} · ${s(r.completedAt).slice(0, 10)}`, needs: ["student_id"] },
   syllabus_id: { list: "GET ~/syllabi", id: (r) => s(r.id), label: (r) => `${s(r.gradeName)}: ${s(r.title)}` },
 };
 

@@ -12,12 +12,15 @@ import { humanize } from "./ui";
 /** A tab may fill a record from another list (see Tab.pickers in nav.ts). */
 export const PickerOverrides = createContext<Record<string, string>>({});
 
-export function IdPicker({ param, value, onChange, label, autoSingle, query }: { param: string; value?: string; onChange: (id: string, label: string) => void; label?: string; autoSingle?: boolean; query?: Record<string, string> }) {
+export function IdPicker({ param, value, onChange, label, autoSingle, query, filter, emptyText }: { param: string; value?: string; onChange: (id: string, label: string) => void; label?: string; autoSingle?: boolean; query?: Record<string, string>;
+  /** Offer only the rows this keeps (e.g. divisions of one standard). */
+  filter?: (r: Row) => boolean; emptyText?: string }) {
   const s = useSession();
   const page = usePage();
   const over = useContext(PickerOverrides);
   const p = pickerFor(over[param] ?? param, s.user?.role);
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [allRows, setRows] = useState<Row[] | null>(null);
+  const rows = allRows && filter ? allRows.filter(filter) : allRows;
   const [failed, setFailed] = useState(false);
   const listOp = p ? op(p.list) : undefined;
   const can = !!listOp && !!s.user && allowed(listOp, s.user.role, s.permissions, s.blocked);
@@ -65,7 +68,7 @@ export function IdPicker({ param, value, onChange, label, autoSingle, query }: {
         const r = rows?.find((x) => p.id(x) === e.target.value);
         onChange(e.target.value, r ? p.label(r) : e.target.value);
       }}>
-        <option value="">{!rows ? "Loading…" : rows.length ? `Choose ${name.toLowerCase()}…` : query?.subjectId ? "No teacher is an expert in this subject yet" : `No ${name.toLowerCase()} yet`}</option>
+        <option value="">{!rows ? "Loading…" : rows.length ? `Choose ${name.toLowerCase()}…` : emptyText ? emptyText : query?.subjectId ? "No teacher is an expert in this subject yet" : `No ${name.toLowerCase()} yet`}</option>
         {rows?.map((r) => <option key={p.id(r)} value={p.id(r)}>{p.label(r) || p.id(r)}</option>)}
       </select>
     </label>

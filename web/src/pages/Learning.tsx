@@ -3,12 +3,15 @@
 //                            the admin's courses reach every school.
 //   Syllabus      (SYLLABUS) a standard's NCERT/board lessons, no enrolment.
 //   Premium       (PREMIUM)  the student asks to enrol; the class teacher or
-//                            the principal approves before they can watch.
+//                            the principal approves; then the fee is paid
+//                            (₹10 unless the principal sets another price)
+//                            before they can watch.
+// Finishing every lesson of any course issues a certificate (PDF).
 // The server decides who sees and plays what; these screens only show it.
 // A video plays from a link signed for this user and lesson (two hours),
 // never a public file address.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { BookOpen, CheckCircle2, Clock, FileText, Lock, Play, Plus, Trash2, Upload, Video } from "lucide-react";
+import { Award, BookOpen, CheckCircle2, Clock, FileText, IndianRupee, Lock, Play, Plus, Trash2, Upload, Video } from "lucide-react";
 import { api, download, fillPath, newIdempotencyKey, upload } from "../api/client";
 import { expand } from "../api/catalog";
 import { IdPicker } from "../components/IdPicker";
@@ -25,10 +28,14 @@ type Lesson = {
 type Course = {
   id: string; kind: string; gradeLevel?: number; subjectId?: string; title: string; description?: string; status: string; createdAt: string;
   platform: boolean; gradeName?: string; subjectName?: string; createdByName?: string; videos: number; readyVideos: number; totalSeconds: number;
-  access: string; enrolment?: { id: string; status: string; reason?: string; decidedAt?: string }; progress?: { done: number; total: number };
-  canEdit: boolean; lessons?: Lesson[];
+  access: string; enrolment?: { id: string; status: string; reason?: string; decidedAt?: string; amountPaise?: number; paidAt?: string; receiptNo?: string }; progress?: { done: number; total: number };
+  canEdit: boolean; lessons?: Lesson[]; pricePaise?: number; payOnline?: boolean; certificateId?: string;
 };
-type Enrolment = { id: string; courseId: string; studentId: string; status: string; note?: string; reason?: string; decidedAt?: string; createdAt: string; studentName: string; courseTitle: string; gradeName?: string; decidedByName?: string };
+type Enrolment = {
+  id: string; courseId: string; studentId: string; status: string; note?: string; reason?: string; decidedAt?: string; createdAt: string; studentName: string; courseTitle: string; gradeName?: string; decidedByName?: string;
+  amountPaise?: number; paidAt?: string; receiptNo?: string; paymentMode?: string; paymentDue?: boolean; payOnline?: boolean;
+};
+type Certificate = { id: string; courseId: string; serial: string; studentName: string; courseTitle: string; kindName: string; gradeName?: string; lessons: number; completedAt: string };
 type Syllabus = { id: string; gradeLevel: number; academicYear: string; subjectId?: string; title: string; content?: string; fileName?: string; fileSize?: number; createdAt: string; gradeName: string; subjectName?: string; hasFile: boolean };
 type PlayLink = { videoId: string; source: string; url: string; expiresAt?: string; mimeType?: string; positionSeconds: number };
 
@@ -40,7 +47,7 @@ const KIND_HINT: Record<string, string> = {
 };
 const ACCESS: Record<string, [string, string]> = {
   OPEN: ["Open", "good"], VIEW: ["Open", "good"], STAFF: ["Staff view", "info"], ENROL: ["Enrol to watch", "warn"],
-  REQUESTED: ["Waiting for approval", "warn"], APPROVED: ["Enrolled", "good"], REJECTED: ["Not approved", "bad"], REVOKED: ["Enrolment withdrawn", "bad"],
+  REQUESTED: ["Waiting for approval", "warn"], PAYMENT_DUE: ["Fee to pay", "warn"], APPROVED: ["Enrolled", "good"], REJECTED: ["Not approved", "bad"], REVOKED: ["Enrolment withdrawn", "bad"],
 };
 const GRADES = ENUMS["*.gradeLevel"];
 const gradeName = (g?: number | string) => (g === undefined || g === null || g === "" ? "" : choiceLabel("gradeLevel", String(g)));
@@ -49,6 +56,8 @@ export function duration(sec?: number): string {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   return h ? `${h} h ${m} min` : m ? `${m} min${s && m < 10 ? ` ${s} s` : ""}` : `${s} s`;
 }
+/** Paise to rupees: 1000 → "₹10", 1050 → "₹10.50". */
+export const rupees = (p?: number) => (p === undefined ? "" : `₹${(p / 100).toLocaleString("en-IN", { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2 })}`);
 const size = (b?: number) => (!b ? "" : b > 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
 
 /** Paths for a school's courses or the admin's courses for every school. */
@@ -145,6 +154,8 @@ function CourseCard({ c, onOpen }: { c: Course; onOpen: () => void }) {
           <span className="chip">{KIND_NAME[c.kind] ?? c.kind}</span>
           {c.gradeName && <span className="chip">{c.gradeName}</span>}
           {c.platform && <span className="chip info">All schools</span>}
+          {c.kind === "PREMIUM" ? <span className="chip warn price-tag">{rupees(c.pricePaise ?? 1000)}</span> : <span className="chip good">Free</span>}
+          {c.certificateId && <span className="chip good">Certificate</span>}
           {c.status !== "PUBLISHED" && <Chip value={c.status} />}
         </span>
         <strong className="course-title">{c.title}</strong>
@@ -171,6 +182,9 @@ function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean;
   const [subject, setSubject] = useState(course?.subjectId ?? "");
   const [title, setTitle] = useState(course?.title ?? "");
   const [desc, setDesc] = useState(course?.description ?? "");
+  // Only the principal sets a premium course's price (₹10 by default).
+  const [price, setPrice] = useState(String(((course?.pricePaise ?? 1000) / 100)));
+  const mayPrice = principal && !platform && (course ? course.kind : kind) === "PREMIUM";
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const save = async (e: FormEvent) => {
@@ -179,6 +193,7 @@ function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean;
     try {
       const body: Record<string, unknown> = { title: title.trim(), description: desc.trim() };
       if (!platform && kind !== "GENERAL") body.subjectId = subject || undefined;
+      if (mayPrice) body.pricePaise = Math.round(Number(price) * 100);
       const c = course
         ? await api<Course>("PUT", path("/courses/{course_id}", { course_id: course.id }), { body })
         : await api<Course>("POST", path("/courses"), { body: { ...body, kind, gradeLevel: kind === "GENERAL" ? undefined : Number(grade) }, idempotencyKey: newIdempotencyKey() });
@@ -203,6 +218,12 @@ function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean;
         )}
         {!platform && kind !== "GENERAL" && <IdPicker param="subject_id" label="Subject (optional)" value={subject} onChange={(id) => setSubject(id)} />}
         <label className="field wide"><span>Title<span className="req">*</span></span><input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} minLength={3} maxLength={200} required placeholder={kind === "GENERAL" ? "Fire safety at school" : "Class 10 Science: Light"} /></label>
+        {mayPrice && (
+          <label className="field"><span>Price in rupees<span className="req">*</span></span>
+            <input aria-label="Price in rupees" type="number" min={0} max={100000} step="0.5" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
+            <span className="caption">Students pay this once approved. ₹10 unless you change it.</span></label>
+        )}
+        {!principal && !platform && (course ? course.kind : kind) === "PREMIUM" && <div className="field"><span>Price</span><div>{rupees(course?.pricePaise ?? 1000)} <span className="caption">(the principal sets it)</span></div></div>}
         <label className="field wide"><span>What students will learn</span><textarea aria-label="Description" rows={4} value={desc} maxLength={4000} onChange={(e) => setDesc(e.target.value)} /></label>
         {!course && <div className="field wide"><Note>The course starts as a draft that only staff see. Add lessons, then publish it.</Note></div>}
         {err ? <div className="field wide"><ErrorNote error={err} /></div> : null}
@@ -224,6 +245,7 @@ function CourseDetail({ id, platform, onBack }: { id: string; platform: boolean;
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const c = one.data;
   const lessons = c?.lessons ?? [];
@@ -260,19 +282,26 @@ function CourseDetail({ id, platform, onBack }: { id: string; platform: boolean;
           {c.gradeName && <span className="chip">{c.gradeName}</span>}
           {c.subjectName && <span className="chip">{c.subjectName}</span>}
           {c.platform && <span className="chip info">All schools</span>}
+          {c.kind === "PREMIUM" ? <span className="chip warn price-tag">{rupees(c.pricePaise ?? 1000)}</span> : <span className="chip good">Free</span>}
           <Chip value={c.status} />
           <AccessChip access={c.access} />
         </div>
         {c.description && <p className="pre">{c.description}</p>}
         <p className="caption">{[`${c.readyVideos} lesson${c.readyVideos === 1 ? "" : "s"}`, duration(c.totalSeconds), c.createdByName && `by ${c.createdByName}`].filter(Boolean).join(" · ")}</p>
         {c.progress && c.progress.total > 0 && <div style={{ maxWidth: 360 }}><Progress value={c.progress.done / c.progress.total} /><span className="caption">{c.progress.done} of {c.progress.total} lessons done</span></div>}
-        {c.access === "ENROL" && <Note tone="warn">This is a premium course. Ask to enrol; your class teacher or the principal decides. {s.user?.role === "PARENT" ? "Your child asks from their own account." : ""}</Note>}
+        {c.access === "ENROL" && <Note tone="warn">This is a premium course ({rupees(c.pricePaise ?? 1000)}). Ask to enrol; your class teacher or the principal decides, then the fee is paid. {s.user?.role === "PARENT" ? "Your child asks from their own account." : ""}</Note>}
+        {c.access === "PAYMENT_DUE" && <Note tone="warn">Approved. Pay {rupees(c.enrolment?.amountPaise ?? c.pricePaise)} to start watching. {c.payOnline ? "" : "Pay at the school office; the lessons open once it is recorded."}</Note>}
         {c.access === "REQUESTED" && <Note>Your request is waiting for the class teacher or the principal.</Note>}
         {c.access === "REJECTED" && <Note tone="bad">Not approved{c.enrolment?.reason ? `: ${c.enrolment.reason}` : "."} You may ask again.</Note>}
         {c.access === "REVOKED" && <Note tone="bad">Enrolment withdrawn{c.enrolment?.reason ? `: ${c.enrolment.reason}` : "."}</Note>}
         {c.access === "APPROVED" && <Note tone="good">You are enrolled. Every lesson is open to you.</Note>}
         {c.canEdit && c.status === "DRAFT" && <Note>Draft: only staff see this course. Publish it when its lessons are ready.</Note>}
+        {c.access === "APPROVED" && c.enrolment?.receiptNo && <p className="caption">Paid {rupees(c.enrolment.amountPaise)} · receipt {c.enrolment.receiptNo}</p>}
         {mayEnrol && <Button kind="primary" onClick={() => setEnrolling(true)}>{c.access === "ENROL" ? "Ask to enrol" : "Ask again"}</Button>}
+        {c.access === "PAYMENT_DUE" && c.payOnline && c.enrolment && can("POST ~/learning/enrolments/{enrolment_id}/pay") && <Button kind="primary" icon={IndianRupee} onClick={() => setPaying(true)}>Pay {rupees(c.enrolment.amountPaise ?? c.pricePaise)}</Button>}
+        {c.certificateId && (
+          <Note tone="good"><Award size={16} aria-hidden /> Course complete. <CertificateButton id={c.certificateId} name={c.title} onError={setErr} /></Note>
+        )}
         <ErrorNote error={err} />
       </Card>
 
@@ -292,6 +321,8 @@ function CourseDetail({ id, platform, onBack }: { id: string; platform: boolean;
       {editing && <CourseForm platform={platform} course={c} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); one.reload(); }} />}
       {adding && <LessonForm platform={platform} course={c} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); one.reload(); }} />}
       {enrolling && <EnrolForm course={c} onClose={() => setEnrolling(false)} onDone={() => { setEnrolling(false); one.reload(); }} />}
+      {paying && c.enrolment && <PayForm enrolmentId={c.enrolment.id} title={c.title} amount={c.enrolment.amountPaise ?? c.pricePaise ?? 0}
+        onClose={() => setPaying(false)} onDone={() => { setPaying(false); toast("Paid. Every lesson is open now."); one.reload(); }} />}
     </div>
   );
 }
@@ -510,29 +541,95 @@ function EnrolForm({ course, onClose, onDone }: { course: Course; onClose: () =>
   );
 }
 
+/** Download one completion certificate (PDF). */
+function CertificateButton({ id, name, onError }: { id: string; name: string; onError: (e: unknown) => void }) {
+  const page = usePage();
+  const file = `certificate-${name.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "course"}.pdf`;
+  return <Button size="sm" kind="link" icon={Award} onClick={() => void download(fillPath(expand("~/learning/certificates/{certificate_id}/pdf"), { ...page.values, certificate_id: id }), file).catch(onError)}>Download certificate</Button>;
+}
+
+/** The student or a parent pays an approved premium course online (only
+ * when the school has a payment gateway; otherwise at the office). */
+function PayForm({ enrolmentId, title, amount, onClose, onDone }: { enrolmentId: string; title: string; amount: number; onClose: () => void; onDone: () => void }) {
+  const page = usePage();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const pay = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setErr(null);
+    try {
+      await api("POST", fillPath(expand("~/learning/enrolments/{enrolment_id}/pay"), { ...page.values, enrolment_id: enrolmentId }), { body: {}, idempotencyKey: newIdempotencyKey() });
+      onDone();
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`Pay ${rupees(amount)}`} subtitle={title} onClose={onClose}>
+      <form className="form" onSubmit={pay}>
+        <div className="field wide"><Note>You pay once. The lessons open as soon as the payment goes through, and a receipt number is shown here.</Note></div>
+        {err ? <div className="field wide"><ErrorNote error={err} /></div> : null}
+        <div className="form-actions"><Button kind="ghost" onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy}>{busy ? "Paying…" : `Pay ${rupees(amount)}`}</Button></div>
+      </form>
+    </Modal>
+  );
+}
+
+/** The principal or the accountant records a fee paid at the office. */
+function RecordPaymentForm({ e, onClose, onDone }: { e: Enrolment; onClose: () => void; onDone: () => void }) {
+  const page = usePage();
+  const [mode, setMode] = useState("CASH");
+  const [ref, setRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const send = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setBusy(true); setErr(null);
+    try {
+      await api("POST", fillPath(expand("~/learning/enrolments/{enrolment_id}/payment"), { ...page.values, enrolment_id: e.id }), { body: { mode, reference: ref.trim() || undefined }, idempotencyKey: newIdempotencyKey() });
+      onDone();
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`Record ${rupees(e.amountPaise)} paid`} subtitle={`${e.studentName} · ${e.courseTitle}`} onClose={onClose}>
+      <form className="form" onSubmit={send}>
+        <label className="field"><span>Paid by<span className="req">*</span></span>
+          <select aria-label="Paid by" value={mode} onChange={(x) => setMode(x.target.value)}>
+            {ENUMS["LearningRecordPaymentRequest.mode"].map((m) => <option key={m} value={m}>{choiceLabel("mode", m)}</option>)}
+          </select></label>
+        {mode !== "CASH" && <label className="field"><span>Reference<span className="req">*</span></span><input aria-label="Reference" value={ref} maxLength={100} onChange={(x) => setRef(x.target.value)} required placeholder="UPI or cheque number" /></label>}
+        <div className="field wide"><Note>A receipt number is made, the student and parents are told, and the lessons open.</Note></div>
+        {err ? <div className="field wide"><ErrorNote error={err} /></div> : null}
+        <div className="form-actions"><Button kind="ghost" onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Record payment"}</Button></div>
+      </form>
+    </Modal>
+  );
+}
+
 // ---------------------------------------------------------- enrolments ---
 
-const ENROL_FILTERS: [string, string][] = [["REQUESTED", "Waiting"], ["APPROVED", "Approved"], ["REJECTED", "Not approved"], ["REVOKED", "Withdrawn"], ["", "All"]];
+const ENROL_FILTERS: [string, string][] = [["REQUESTED", "Waiting"], ["PAYMENT_DUE", "Fee to pay"], ["PAID", "Paid"], ["APPROVED", "Approved"], ["REJECTED", "Not approved"], ["REVOKED", "Withdrawn"], ["", "All"]];
 
 export function EnrolmentsView() {
   const can = useCan();
   const page = usePage();
   const toast = useToast();
-  const [status, setStatus] = useState("REQUESTED");
+  const s = useSession();
+  const [status, setStatus] = useState(s.user?.role === "ACCOUNTANT" ? "PAYMENT_DUE" : "REQUESTED");
   const list = useLoad<Enrolment[]>("GET ~/learning/enrolments", { status: status || undefined });
   const [deciding, setDeciding] = useState<{ e: Enrolment; action: "approve" | "reject" | "revoke" } | null>(null);
   const mayDecide = can("POST ~/learning/enrolments/{enrolment_id}/approve");
+  const mayRecord = can("POST ~/learning/enrolments/{enrolment_id}/payment");
+  const [recording, setRecording] = useState<Enrolment | null>(null);
   const quickApprove = async (e: Enrolment) => {
-    try { await api("POST", fillPath(expand("~/learning/enrolments/{enrolment_id}/approve"), { ...page.values, enrolment_id: e.id }), { body: {} }); toast(`${e.studentName} can now watch ${e.courseTitle}.`); list.reload(); }
+    try { await api("POST", fillPath(expand("~/learning/enrolments/{enrolment_id}/approve"), { ...page.values, enrolment_id: e.id }), { body: {} }); toast(`Approved: ${e.studentName} pays the fee, then watches ${e.courseTitle}.`); list.reload(); }
     catch (x) { toast(x instanceof Error ? x.message : "Could not approve."); }
   };
   return (
     <Card title="Premium course enrolments" icon={BookOpen}>
       <Segmented label="Show" value={status} onChange={setStatus} options={ENROL_FILTERS} />
       <ErrorNote error={list.error} />
-      {list.data && (list.data.length === 0 ? <Empty>{status === "REQUESTED" ? "No request is waiting." : "None."}</Empty> : (
+      {list.data && (list.data.length === 0 ? <Empty>{status === "REQUESTED" ? "No request is waiting." : status === "PAYMENT_DUE" ? "No fee is waiting to be paid." : "None."}</Empty> : (
         <div className="table-wrap"><table>
-          <thead><tr><th>Student</th><th>Course</th><th>Standard</th><th>Asked on</th><th>Status</th>{mayDecide && <th><span className="sr-only">Actions</span></th>}</tr></thead>
+          <thead><tr><th>Student</th><th>Course</th><th>Standard</th><th>Asked on</th><th>Status</th><th>Fee</th>{(mayDecide || mayRecord) && <th><span className="sr-only">Actions</span></th>}</tr></thead>
           <tbody>{list.data.map((e) => (
             <tr key={e.id}>
               <td>{e.studentName}{e.note && <div className="caption">“{e.note}”</div>}</td>
@@ -540,15 +637,18 @@ export function EnrolmentsView() {
               <td>{e.gradeName}</td>
               <td>{e.createdAt.slice(0, 10)}</td>
               <td><Chip value={e.status} />{e.reason && <div className="caption">{e.reason}</div>}{e.decidedByName && <div className="caption">by {e.decidedByName}</div>}</td>
-              {mayDecide && <td className="row-actions">
-                {e.status === "REQUESTED" && <><Button size="sm" kind="primary" onClick={() => void quickApprove(e)}>Approve</Button><Button size="sm" onClick={() => setDeciding({ e, action: "reject" })}>Refuse</Button></>}
-                {e.status === "APPROVED" && <Button size="sm" kind="ghost" onClick={() => setDeciding({ e, action: "revoke" })}>Withdraw</Button>}
+              <td>{e.paidAt ? <>{rupees(e.amountPaise)} paid<div className="caption">{e.receiptNo}</div></> : e.paymentDue ? <span className="chip warn">{rupees(e.amountPaise)} due</span> : e.status === "REQUESTED" ? <span className="caption">After approval</span> : ""}</td>
+              {(mayDecide || mayRecord) && <td className="row-actions">
+                {mayRecord && e.paymentDue && <Button size="sm" kind="primary" icon={IndianRupee} onClick={() => setRecording(e)}>Record payment</Button>}
+                {mayDecide && e.status === "REQUESTED" && <><Button size="sm" kind="primary" onClick={() => void quickApprove(e)}>Approve</Button><Button size="sm" onClick={() => setDeciding({ e, action: "reject" })}>Refuse</Button></>}
+                {mayDecide && e.status === "APPROVED" && <Button size="sm" kind="ghost" onClick={() => setDeciding({ e, action: "revoke" })}>Withdraw</Button>}
               </td>}
             </tr>
           ))}</tbody>
         </table></div>
       ))}
       {deciding && <DecideForm {...deciding} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); list.reload(); }} />}
+      {recording && <RecordPaymentForm e={recording} onClose={() => setRecording(null)} onDone={() => { toast(`Payment recorded: ${recording.studentName} can watch ${recording.courseTitle}.`); setRecording(null); list.reload(); }} />}
     </Card>
   );
 }
@@ -586,6 +686,8 @@ function DecideForm({ e, action, onClose, onDone }: { e: Enrolment; action: "app
  * and their teachers). */
 export function LearningProgressView() {
   const list = useLoad<Course[]>("GET ~/students/{student_id}/learning");
+  const certs = useLoad<Certificate[]>("GET ~/students/{student_id}/certificates");
+  const [err, setErr] = useState<unknown>(null);
   if (!list.ready) return <Card><Empty>Choose a student.</Empty></Card>;
   const rows = list.data ?? [];
   const started = rows.filter((c) => c.progress && c.progress.done > 0);
@@ -607,6 +709,21 @@ export function LearningProgressView() {
             ))}</tbody>
           </table></div>
         </>
+      ))}
+      <h3 className="section-title"><Award size={16} aria-hidden /> Certificates</h3>
+      <ErrorNote error={certs.error ?? err} />
+      {certs.data && (certs.data.length === 0 ? <p className="caption">No course finished yet. A certificate is issued when every lesson of a course is watched to the end.</p> : (
+        <div className="table-wrap"><table>
+          <thead><tr><th>Course</th><th>Completed on</th><th>Certificate no.</th><th><span className="sr-only">Download</span></th></tr></thead>
+          <tbody>{certs.data.map((x) => (
+            <tr key={x.id}>
+              <td>{x.courseTitle}<div className="caption">{[x.kindName, x.gradeName, `${x.lessons} lesson${x.lessons === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div></td>
+              <td>{new Date(x.completedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}</td>
+              <td><code>{x.serial}</code></td>
+              <td><CertificateButton id={x.id} name={x.courseTitle} onError={setErr} /></td>
+            </tr>
+          ))}</tbody>
+        </table></div>
       ))}
     </Card>
   );

@@ -75,21 +75,30 @@ func (Syllabus) TableName() string { return "syllabi" }
 
 // LearningCourse is a titled set of videos in order.
 type LearningCourse struct {
-	ID          string    `json:"id" gorm:"column:id;primaryKey"`
-	SchoolID    *string   `json:"-" gorm:"column:school_id"`
-	Kind        string    `json:"kind" gorm:"column:kind"`
-	GradeLevel  *int      `json:"gradeLevel,omitempty" gorm:"column:grade_level"`
-	SubjectID   *string   `json:"subjectId,omitempty" gorm:"column:subject_id"`
-	Title       string    `json:"title" gorm:"column:title"`
-	Description string    `json:"description" gorm:"column:description"`
-	Status      string    `json:"status" gorm:"column:status"`
-	CreatedBy   string    `json:"createdBy" gorm:"column:created_by"`
-	CreatedAt   time.Time `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt   time.Time `json:"updatedAt" gorm:"column:updated_at"`
+	ID          string  `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID    *string `json:"-" gorm:"column:school_id"`
+	Kind        string  `json:"kind" gorm:"column:kind"`
+	GradeLevel  *int    `json:"gradeLevel,omitempty" gorm:"column:grade_level"`
+	SubjectID   *string `json:"subjectId,omitempty" gorm:"column:subject_id"`
+	Title       string  `json:"title" gorm:"column:title"`
+	Description string  `json:"description" gorm:"column:description"`
+	Status      string  `json:"status" gorm:"column:status"`
+	// PricePaise is a premium course's fee in paise (₹10 = 1000). Free
+	// courses are 0.
+	PricePaise int       `json:"pricePaise" gorm:"column:price_paise;not null;default:0"`
+	CreatedBy  string    `json:"createdBy" gorm:"column:created_by"`
+	CreatedAt  time.Time `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt  time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the table.
 func (LearningCourse) TableName() string { return "learning_courses" }
+
+// DefaultPremiumPricePaise is a new premium course's fee: ₹10.
+const DefaultPremiumPricePaise = 1000
+
+// Payment modes of a premium course fee.
+var LearningPaymentModes = []string{"CASH", "UPI", "CARD", "CHEQUE", "BANK_TRANSFER", "ONLINE", "DEMO"}
 
 // LearningVideo is one lesson of a course.
 type LearningVideo struct {
@@ -124,12 +133,43 @@ type LearningEnrolment struct {
 	DecidedBy *string    `json:"decidedBy,omitempty" gorm:"column:decided_by"`
 	DecidedAt *time.Time `json:"decidedAt,omitempty" gorm:"column:decided_at"`
 	Reason    string     `json:"reason" gorm:"column:reason"`
-	CreatedAt time.Time  `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt time.Time  `json:"updatedAt" gorm:"column:updated_at"`
+	// AmountPaise is the fee fixed when the enrolment was approved; the
+	// course plays once PaidAt is set (or the amount is 0).
+	AmountPaise    int        `json:"amountPaise" gorm:"column:amount_paise;not null;default:0"`
+	PaidAt         *time.Time `json:"paidAt,omitempty" gorm:"column:paid_at"`
+	PaymentMode    *string    `json:"paymentMode,omitempty" gorm:"column:payment_mode"`
+	PaymentRef     *string    `json:"paymentRef,omitempty" gorm:"column:payment_ref"`
+	ReceiptNo      *string    `json:"receiptNo,omitempty" gorm:"column:receipt_no"`
+	PaidRecordedBy *string    `json:"paidRecordedBy,omitempty" gorm:"column:paid_recorded_by"`
+	CreatedAt      time.Time  `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt      time.Time  `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the table.
 func (LearningEnrolment) TableName() string { return "learning_enrolments" }
+
+// Paid reports whether nothing is left to pay.
+func (e *LearningEnrolment) Paid() bool { return e.AmountPaise == 0 || e.PaidAt != nil }
+
+// LearningCertificate is issued when a student finishes every lesson of a
+// course. Names are copied at the time, so later edits do not change it.
+type LearningCertificate struct {
+	ID          string    `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID    string    `json:"-" gorm:"column:school_id"`
+	CourseID    string    `json:"courseId" gorm:"column:course_id"`
+	StudentID   string    `json:"studentId" gorm:"column:student_id"`
+	Serial      string    `json:"serial" gorm:"column:serial"`
+	StudentName string    `json:"studentName" gorm:"column:student_name"`
+	CourseTitle string    `json:"courseTitle" gorm:"column:course_title"`
+	CourseKind  string    `json:"courseKind" gorm:"column:course_kind"`
+	GradeLevel  *int      `json:"gradeLevel,omitempty" gorm:"column:grade_level"`
+	Lessons     int       `json:"lessons" gorm:"column:lessons"`
+	CompletedAt time.Time `json:"completedAt" gorm:"column:completed_at"`
+	CreatedAt   time.Time `json:"createdAt" gorm:"column:created_at"`
+}
+
+// TableName pins the table.
+func (LearningCertificate) TableName() string { return "learning_certificates" }
 
 // LearningProgress is how far a student has watched one video.
 type LearningProgress struct {

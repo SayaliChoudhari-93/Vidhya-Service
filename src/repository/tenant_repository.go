@@ -43,6 +43,8 @@ const (
 	ResSyllabus Resource = "syllabus"
 	// ResLearningEnrolment is a student's enrolment in a premium course.
 	ResLearningEnrolment Resource = "learning_enrolment"
+	// ResLearningCertificate is a course completion certificate.
+	ResLearningCertificate Resource = "learning_certificate"
 	// ResFamilyConcern is a parent-school thread about a child.
 	ResFamilyConcern Resource = "family_concern"
 )
@@ -105,6 +107,8 @@ func (r *TenantRepository) BelongsToSchool(ctx context.Context, res Resource, id
 		err = q.Model(&model.Syllabus{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResLearningEnrolment:
 		err = q.Model(&model.LearningEnrolment{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResLearningCertificate:
+		err = q.Model(&model.LearningCertificate{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResEmergency:
 		err = q.Model(&model.Emergency{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResComplaint:

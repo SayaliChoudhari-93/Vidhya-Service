@@ -8,6 +8,7 @@ package media
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -32,8 +33,11 @@ var ErrBadType = errors.New("media: file type not allowed")
 // beyond one folder, so a key can never leave the root.
 var keyRe = regexp.MustCompile(`^[a-z]+/[A-Za-z0-9-]{8,64}\.(mp4|webm|pdf)$`)
 
-// Store keeps files on a disk folder.
-type Store struct{ root string }
+// Store keeps files on a disk folder, or in S3 once EnableS3 is called.
+type Store struct {
+	root string
+	s3   *s3Backend
+}
 
 // NewStore uses root (created if missing).
 func NewStore(root string) (*Store, error) {
@@ -123,29 +127,65 @@ func (s *Store) Put(folder, name string, r io.Reader, max int64, sniff func([]by
 	if err = os.Rename(tmp.Name(), p); err != nil {
 		return "", Sniffed{}, 0, fmt.Errorf("media: %w", err)
 	}
+	if s.s3 != nil {
+		remote, uerr := s.toS3(key, p, kind.Mime)
+		if uerr != nil {
+			_ = os.Remove(p)
+			return "", Sniffed{}, 0, uerr
+		}
+		return remote, kind, written, nil
+	}
 	return key, kind, written, nil
 }
 
+// ReadSeekCloser is an opened stored file.
+type ReadSeekCloser interface {
+	io.ReadSeeker
+	io.Closer
+}
+
+type nopCloser struct{ io.ReadSeeker }
+
+func (nopCloser) Close() error { return nil }
+
 // Open opens a stored file for reading (it supports Seek, for ranges).
-func (s *Store) Open(key string) (*os.File, os.FileInfo, error) {
+// An S3 file is read whole into memory: use RemoteURL for large ones.
+func (s *Store) Open(ctx context.Context, key string) (ReadSeekCloser, time.Time, error) {
+	plain, remote := splitKey(key)
+	if remote {
+		if !keyRe.MatchString(plain) {
+			return nil, time.Time{}, fmt.Errorf("media: bad key")
+		}
+		r, mod, err := s.readS3(ctx, plain)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		return nopCloser{r}, mod, nil
+	}
 	p, err := s.path(key)
 	if err != nil {
-		return nil, nil, err
+		return nil, time.Time{}, err
 	}
 	f, err := os.Open(p) //nolint:gosec // p is built from a validated key under root
 	if err != nil {
-		return nil, nil, err
+		return nil, time.Time{}, err
 	}
 	st, err := f.Stat()
 	if err != nil {
 		_ = f.Close()
-		return nil, nil, err
+		return nil, time.Time{}, err
 	}
-	return f, st, nil
+	return f, st.ModTime(), nil
 }
 
 // Delete removes a stored file; a missing file is not an error.
 func (s *Store) Delete(key string) error {
+	if plain, remote := splitKey(key); remote {
+		if !keyRe.MatchString(plain) {
+			return fmt.Errorf("media: bad key")
+		}
+		return s.deleteS3(plain)
+	}
 	p, err := s.path(key)
 	if err != nil {
 		return err

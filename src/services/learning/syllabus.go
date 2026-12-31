@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -298,17 +298,17 @@ func cleanFileName(n string) string {
 }
 
 // OpenSyllabusFile opens the syllabus PDF for a viewer who may read it.
-func (s *Service) OpenSyllabusFile(ctx context.Context, schoolID, id string, v Viewer) (*os.File, os.FileInfo, string, error) {
+func (s *Service) OpenSyllabusFile(ctx context.Context, schoolID, id string, v Viewer) (media.ReadSeekCloser, time.Time, string, error) {
 	row, err := s.loadSyllabus(ctx, schoolID, id, v)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, time.Time{}, "", err
 	}
 	if row.FileKey == nil || s.store == nil {
-		return nil, nil, "", notFound("syllabus file")
+		return nil, time.Time{}, "", notFound("syllabus file")
 	}
-	f, st, err := s.store.Open(*row.FileKey)
+	f, st, err := s.store.Open(ctx, *row.FileKey)
 	if err != nil {
-		return nil, nil, "", notFound("syllabus file")
+		return nil, time.Time{}, "", notFound("syllabus file")
 	}
 	name := "syllabus.pdf"
 	if row.FileName != nil {

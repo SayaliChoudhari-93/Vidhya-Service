@@ -14,6 +14,7 @@ import (
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
+	"vidhya-service/src/util"
 )
 
 // CreateYearRequest is the payload for creating an academic year.
@@ -62,6 +63,15 @@ func (s *Service) CreateAcademicYear(ctx context.Context, schoolID string, req C
 	end, err := time.Parse("2006-01-02", req.EndDate)
 	if err != nil {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "endDate must be YYYY-MM-DD")
+	}
+	// One format for every year (2026-27), as divisions and exams name it.
+	name, err := util.NormalizeAcademicYear(req.Name)
+	if err != nil {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, err.Error())
+	}
+	req.Name = name
+	if !end.After(start) {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "endDate must be after startDate")
 	}
 	if req.IsCurrent {
 		if err := s.repo.ClearCurrentYear(ctx, schoolID); err != nil {

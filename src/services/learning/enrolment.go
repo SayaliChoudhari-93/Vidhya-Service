@@ -32,6 +32,9 @@ type Enrolment struct {
 	CourseTitle   string `json:"courseTitle"`
 	GradeName     string `json:"gradeName,omitempty"`
 	DecidedByName string `json:"decidedByName,omitempty"`
+	// PaymentDue: approved, fee unpaid. PayOnline: it can be paid online.
+	PaymentDue bool `json:"paymentDue"`
+	PayOnline  bool `json:"payOnline,omitempty"`
 }
 
 // Enrol asks to join a premium course of the student's own standard. The
@@ -66,6 +69,7 @@ func (s *Service) Enrol(ctx context.Context, schoolID, courseID string, v Viewer
 	case e.Status == model.EnrolmentRequested || e.Status == model.EnrolmentApproved:
 		return nil, conflict("you have already asked for this course")
 	}
+	// A fee already paid (before a withdrawal) is kept: no second charge.
 	e.Status, e.Note, e.Reason, e.DecidedBy, e.DecidedAt, e.UpdatedAt = model.EnrolmentRequested, note, "", nil, nil, now
 	if err := s.repo.SaveEnrolment(ctx, e); err != nil {
 		return nil, err
@@ -120,6 +124,8 @@ func (s *Service) enrolmentViews(ctx context.Context, schoolID string, rows []mo
 	for _, e := range rows {
 		c := courses[e.CourseID]
 		view := Enrolment{LearningEnrolment: e, StudentName: names[e.StudentID], CourseTitle: c.Title}
+		view.PaymentDue = e.Status == model.EnrolmentApproved && !e.Paid()
+		view.PayOnline = view.PaymentDue && s.PaysOnline()
 		if c.GradeLevel != nil {
 			view.GradeName = GradeName(*c.GradeLevel)
 		}
@@ -137,12 +143,12 @@ func (s *Service) enrolmentViews(ctx context.Context, schoolID string, rows []mo
 func (s *Service) ListEnrolments(ctx context.Context, schoolID string, v Viewer, status string) ([]Enrolment, error) {
 	status = strings.ToUpper(strings.TrimSpace(status))
 	if status != "" && status != model.EnrolmentRequested && status != model.EnrolmentApproved &&
-		status != model.EnrolmentRejected && status != model.EnrolmentRevoked {
-		return nil, bad("status must be REQUESTED, APPROVED, REJECTED or REVOKED")
+		status != model.EnrolmentRejected && status != model.EnrolmentRevoked && status != "PAYMENT_DUE" && status != "PAID" {
+		return nil, bad("status must be REQUESTED, APPROVED, PAYMENT_DUE, PAID, REJECTED or REVOKED")
 	}
 	var students []string
 	switch v.Role {
-	case model.RoleAdmin, model.RolePrincipal:
+	case model.RoleAdmin, model.RolePrincipal, model.RoleAccountant:
 	case model.RoleTeacher:
 		ids, err := s.repo.StudentsOfClassTeacher(ctx, schoolID, v.UserID)
 		if err != nil {
@@ -221,6 +227,14 @@ func (s *Service) Decide(ctx context.Context, schoolID, id string, v Viewer, to 
 	now := s.now().UTC()
 	by := v.UserID
 	e.Status, e.Reason, e.DecidedBy, e.DecidedAt, e.UpdatedAt = to, reason, &by, &now, now
+	if to == model.EnrolmentApproved && e.PaidAt == nil {
+		// The fee is fixed at approval, at the course's price then.
+		c, err := s.repo.Course(ctx, e.CourseID)
+		if err != nil {
+			return nil, err
+		}
+		e.AmountPaise = c.PricePaise
+	}
 	if err := s.repo.SaveEnrolment(ctx, e); err != nil {
 		return nil, err
 	}
@@ -231,6 +245,9 @@ func (s *Service) Decide(ctx context.Context, schoolID, id string, v Viewer, to 
 	if st, err := s.repo.Recipient(ctx, schoolID, e.StudentID); err == nil && st != nil && s.notify != nil {
 		word := map[string]string{model.EnrolmentApproved: "approved: you can watch it now",
 			model.EnrolmentRejected: "not approved", model.EnrolmentRevoked: "withdrawn"}[to]
+		if to == model.EnrolmentApproved && !e.Paid() {
+			word = fmt.Sprintf("approved. Pay the course fee of %s to start watching (online, or at the school office)", Rupees(e.AmountPaise))
+		}
 		body := fmt.Sprintf("Your enrolment in \"%s\" was %s.", view.CourseTitle, word)
 		if reason != "" {
 			body += "\n\nReason: " + reason

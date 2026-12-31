@@ -249,7 +249,9 @@ func pmString(field, low string) interface{} {
 		return "09:45"
 	case low == "code" || strings.HasSuffix(low, "code") || strings.HasSuffix(low, "prefix"):
 		return "{{rand_code}}"
-	case strings.Contains(low, "number") || strings.Contains(low, "roll") || strings.Contains(low, "admission"):
+	case strings.Contains(low, "roll"):
+		return "{{rand_roll}}" // a number from 1 to 999
+	case strings.Contains(low, "number") || strings.Contains(low, "admission"):
 		return "{{rand_num}}"
 	case strings.Contains(low, "url") || strings.Contains(low, "link"):
 		return "https://meet.example.com/vidhya-ptm"
@@ -343,10 +345,10 @@ var pmOverrides = map[string]map[string]interface{}{
 		"startDate": "{{next_week}}", "endDate": "{{next_month}}", "audience": map[string]interface{}{"gradeLevels": []int{6}},
 		"inCharges": []interface{}{map[string]interface{}{"userId": "{{teacher_id}}", "duty": "Coach"}}},
 	sp + "/announcements":                                             {"gradeLevel": nil},
-	"POST /v1/learning/courses":                                       {"kind": nil, "gradeLevel": nil, "subjectId": nil, "status": "DRAFT"},
-	"PUT /v1/learning/courses/{course_id}":                            {"status": nil, "subjectId": nil, "kind": nil, "gradeLevel": nil},
-	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":        {"status": nil, "kind": nil, "gradeLevel": nil},
-	sp + "/learning/courses":                                          {"kind": "SYLLABUS", "gradeLevel": 6, "status": "DRAFT"},
+	"POST /v1/learning/courses":                                       {"kind": nil, "gradeLevel": nil, "subjectId": nil, "status": "DRAFT", "pricePaise": nil},
+	"PUT /v1/learning/courses/{course_id}":                            {"status": nil, "subjectId": nil, "kind": nil, "gradeLevel": nil, "pricePaise": nil},
+	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":        {"status": nil, "kind": nil, "gradeLevel": nil, "pricePaise": nil},
+	sp + "/learning/courses":                                          {"kind": "SYLLABUS", "gradeLevel": 6, "status": "DRAFT", "pricePaise": nil},
 	sp + "/syllabi":                                                   {"gradeLevel": 6, "academicYear": "2026-27"},
 	"POST /v1/learning/courses/{course_id}/videos":                    {"youtubeUrl": nil},
 	"PUT /v1/learning/videos/{video_id}":                              {"youtubeUrl": nil},
@@ -491,6 +493,11 @@ var pmExpect = map[string][]int{
 	sp + "/learning/enrolments/{enrolment_id}/approve":            {200, 403, 404},
 	sp + "/learning/enrolments/{enrolment_id}/reject":             {200, 403, 404},
 	sp + "/learning/enrolments/{enrolment_id}/revoke":             {200, 403, 404},
+	// A course fee is due only after approval, and online payment needs a
+	// gateway; a certificate exists only after a course is completed.
+	sp + "/learning/enrolments/{enrolment_id}/payment":                       {200, 403, 404, 409},
+	sp + "/learning/enrolments/{enrolment_id}/pay":                           {200, 403, 404, 409},
+	"GET /v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf": {200, 404},
 	// A lesson plays only once its video file is uploaded (a raw MP4 body,
 	// which the collection does not carry), so the sample lesson has no
 	// file: play and stream say 409 or 404.
@@ -1118,6 +1125,7 @@ pm.request.headers.upsert({ key: 'X-Request-Id', value: id });
 // Fresh values, so the run can be repeated without "already exists".
 var n = String(Date.now()).slice(-8) + String(Math.floor(Math.random() * 90 + 10));
 pm.variables.set('run', n); // one value per request, for fields that must match
+pm.variables.set('rand_roll', String(Math.floor(Math.random() * 999) + 1));
 for (var i = 1; i <= 9; i++) {
   var k = n.slice(0, -1) + i;
   pm.variables.set('rand_email_' + i, 'pm' + k + '@vidhya.test');

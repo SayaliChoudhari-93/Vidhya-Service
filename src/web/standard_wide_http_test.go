@@ -167,7 +167,7 @@ func TestBulkMoveBetweenDivisions(t *testing.T) {
 	w := e.seedSchool("MOV")
 	other := e.seedSchool("MOV2")
 	base := "/v1/schools/" + w.SchoolID
-	seven := e.createDivisions(w, "7", sections(2))
+	seven := e.createDivisions(w, "7", sections(3))
 	a1 := e.addStudent(w, "71", seven["A"]) // roll 71 in 7-A
 	b1 := e.addStudent(w, "72", seven["B"]) // roll 72 in 7-B
 	stays := e.addStudent(w, "73", seven["B"])
@@ -198,8 +198,23 @@ func TestBulkMoveBetweenDivisions(t *testing.T) {
 	require.Equal(t, seven["B"], c, "all or nothing")
 	// The same roll number twice in one target.
 	e.must(409, "POST", base+"/students/moves", w.PrincipalTok, move(
-		map[string]string{"studentId": a1, "toClassId": w.Class1, "rollNumber": "9"},
-		map[string]string{"studentId": b1, "toClassId": w.Class1, "rollNumber": "9"}))
+		map[string]string{"studentId": a1, "toClassId": seven["C"], "rollNumber": "9"},
+		map[string]string{"studentId": b1, "toClassId": seven["C"], "rollNumber": "9"}))
+	// Another standard is never a move (7-A to 10-A, 10-A to 7-B), in
+	// one move or mixed with a good one; nor through the student record.
+	r := e.req("POST", base+"/students/moves", w.PrincipalTok, move(map[string]string{"studentId": a1, "toClassId": w.Class1}))
+	require.Equal(t, 400, r.Code)
+	require.Contains(t, r.Body.String(), "same standard")
+	e.must(400, "POST", base+"/students/moves", w.PrincipalTok, move(map[string]string{"studentId": w.Student1, "toClassId": seven["B"]}))
+	e.must(400, "POST", base+"/students/moves", w.PrincipalTok, move(
+		map[string]string{"studentId": b1, "toClassId": seven["C"]}, map[string]string{"studentId": a1, "toClassId": w.Class1}))
+	c, _ = classOf(b1)
+	require.Equal(t, seven["B"], c, "all or nothing")
+	e.must(400, "PUT", base+"/students/"+a1, w.PrincipalTok, map[string]string{"classId": w.Class1})
+	e.must(200, "PUT", base+"/students/"+a1, w.PrincipalTok, map[string]string{"classId": seven["C"]})
+	e.must(200, "PUT", base+"/students/"+a1, w.PrincipalTok, map[string]string{"classId": seven["A"]})
+	c, _ = classOf(a1)
+	require.Equal(t, seven["A"], c)
 
 	// A swap: a1 takes b1's roll number 72 in 7-B while b1 leaves it.
 	res := e.must(200, "POST", base+"/students/moves", w.PrincipalTok, move(

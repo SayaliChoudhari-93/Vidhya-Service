@@ -1,5 +1,15 @@
 // Allowed values the spec does not list as enums, copied from the Go model
 // (src/model/*.go). The server still validates every value.
+const STANDARD_NAMES = ["Nursery", "LKG", "UKG", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
+const SECTIONS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+
+/** Last, this and next academic year ("2026-27"); a year starts in April (IST). */
+export function academicYears(now = new Date()): string[] {
+  const ist = new Date(now.getTime() + 330 * 60000);
+  const y = ist.getUTCMonth() >= 3 ? ist.getUTCFullYear() : ist.getUTCFullYear() - 1;
+  return [y - 1, y, y + 1].map((a) => `${a}-${String((a + 1) % 100).padStart(2, "0")}`);
+}
+
 export const ENUMS: Record<string, string[]> = {
   "ComplaintFileRequest.category": ["PHYSICAL_ABUSE", "MENTAL_ABUSE", "SEXUAL_ABUSE", "BULLYING", "OTHER"],
   "ComplaintUpdateRequest.status": ["OPEN", "IN_PROGRESS", "RESOLVED"],
@@ -30,6 +40,14 @@ export const ENUMS: Record<string, string[]> = {
   // Standards: Nursery, LKG and UKG are -3, -2 and -1 (src/services/academic).
   "*.gradeLevel": ["-3", "-2", "-1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],
   "*.gradeLevels": ["-3", "-2", "-1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],
+  // A division's standard and letter (src/util/formats.go): the server
+  // refuses anything else, so the form offers only these (4-A, 10-B).
+  "AcademicCreateClassRequest.name": STANDARD_NAMES,
+  "AcademicUpdateClassRequest.name": STANDARD_NAMES,
+  "AcademicCreateDivisionsRequest.name": STANDARD_NAMES,
+  "*.section": SECTIONS,
+  "LearningRecordPaymentRequest.mode": ["CASH", "UPI", "CARD", "CHEQUE", "BANK_TRANSFER"],
+  "CalendarCreateYearRequest.name": academicYears(),
 };
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -39,6 +57,7 @@ const STANDARDS: Record<string, string> = { "-3": "Nursery", "-2": "LKG", "-1": 
 export function choiceLabel(field: string, v: string): string {
   if (field === "dayOfWeek") return DAY_NAMES[Number(v)] ?? v;
   if (/^gradeLevels?$/.test(field)) return STANDARDS[v] ?? `Class ${v}`;
+  if (field === "name" && /^\d{1,2}$/.test(v)) return `Class ${v}`;
   if (!/^[A-Z_]+$/.test(v)) return v;
   const t = v.toLowerCase().replace(/_/g, " ");
   return t.charAt(0).toUpperCase() + t.slice(1);
@@ -46,7 +65,6 @@ export function choiceLabel(field: string, v: string): string {
 
 /** Suggestions for a free-text field (the person may still type another). */
 export const SUGGEST: Record<string, string[]> = {
-  section: ["A", "B", "C", "D", "E", "F"],
   language: ["en", "hi", "mr"],
 };
 
@@ -65,3 +83,12 @@ export function queryChoices(name: string, description: string): string[] | unde
   const words = m[1].split(/\s*,\s*|\s+or\s+/).map((w) => w.trim()).filter(Boolean);
   return words.length >= 2 ? words : undefined;
 }
+
+/** Formats a free-text field must follow (the same rules as the server's
+ * src/util/formats.go): the browser checks them before sending. */
+export const FORMATS: Record<string, { pattern: string; title: string; numeric?: boolean }> = {
+  rollNumber: { pattern: "0*[1-9][0-9]{0,2}", title: "A number from 1 to 999", numeric: true },
+  admissionNumber: { pattern: "[A-Za-z0-9][A-Za-z0-9\\/\\-]{0,28}[A-Za-z0-9]|[A-Za-z0-9]", title: "Letters, digits, / and - (for example ADM-2026-014)" },
+  firstName: { pattern: "[\\p{L}\\p{M} .'\\-]+", title: "Letters, spaces, . ' and - only" },
+  lastName: { pattern: "[\\p{L}\\p{M} .'\\-]+", title: "Letters, spaces, . ' and - only" },
+};

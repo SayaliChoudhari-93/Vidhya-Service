@@ -1189,7 +1189,7 @@
    "path": "/v1/schools/{school_id}/classes",
    "tag": "Classes and subjects",
    "summary": "Create a class",
-   "description": "",
+   "description": "name is the standard: Nursery, LKG, UKG or 1 to 12 (\"4th standard\", \"Class IV\" are stored as 4); section is one or two letters, stored in capitals, so the division reads 4-A; academicYear is like 2026-27. gradeLevel follows the standard (400 if it differs). 409 if that division already exists, however it is written.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
@@ -1284,7 +1284,7 @@
    "path": "/v1/schools/{school_id}/classes/{class_id}",
    "tag": "Classes and subjects",
    "summary": "Update a class",
-   "description": "",
+   "description": "Same formats as creating one. A division with students keeps its standard (409): promote the students instead.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
@@ -1426,7 +1426,7 @@
    "path": "/v1/schools/{school_id}/classes/divisions",
    "tag": "Classes and subjects",
    "summary": "Create several divisions of one standard",
-   "description": "Creates every listed division (e.g. 6-A to 6-J) in one transaction: if any section is duplicated or already exists, none is created. At most 30 divisions.",
+   "description": "Creates every listed division (e.g. 6-A to 6-J) in one transaction: if any section is duplicated or already exists, none is created. At most 30 divisions. Same formats as one class: the standard 1 to 12 (or Nursery, LKG, UKG), sections A, B, C.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
@@ -6609,12 +6609,48 @@
    "binary": "video/mp4"
   },
   {
+   "key": "GET /v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf",
+   "tag": "Learning",
+   "summary": "Download a course certificate",
+   "description": "The certificate as an A4 PDF, for whoever may see the student (anyone else: 404).",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "certificate_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "binary": "application/pdf"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/learning/courses",
    "method": "GET",
    "path": "/v1/schools/{school_id}/learning/courses",
    "tag": "Learning",
    "summary": "Courses",
-   "description": "What the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress`.",
+   "description": "What the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, PAYMENT_DUE, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a premium course's fee (₹10 = 1000); `payOnline` says the fee can be paid online.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -6657,7 +6693,7 @@
    "path": "/v1/schools/{school_id}/learning/courses",
    "tag": "Learning",
    "summary": "Make a course",
-   "description": "A draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. Publish it (status PUBLISHED) once a video is ready.",
+   "description": "A draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. A PREMIUM course costs ₹10 (`pricePaise` 1000) unless the principal sets another price (0 to 10000000); only the principal sends `pricePaise` (a teacher: 403), and other kinds are free. Publish it (status PUBLISHED) once a video is ready.",
    "roles": [
     "PRINCIPAL",
     "TEACHER"
@@ -6720,7 +6756,7 @@
    "path": "/v1/schools/{school_id}/learning/courses/{course_id}",
    "tag": "Learning",
    "summary": "Change a course",
-   "description": "Title, description, subject, status (DRAFT, PUBLISHED, ARCHIVED). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
+   "description": "Title, description, subject, status (DRAFT, PUBLISHED, ARCHIVED), and for PREMIUM the price `pricePaise` (the principal only; an approved enrolment keeps the fee fixed when it was approved). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
    "roles": [
     "PRINCIPAL",
     "TEACHER"
@@ -6821,8 +6857,9 @@
    "path": "/v1/schools/{school_id}/learning/enrolments",
    "tag": "Learning",
    "summary": "Premium enrolments",
-   "description": "The principal and admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
+   "description": "The principal, the accountant and the admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
    "roles": [
+    "ACCOUNTANT",
     "ADMIN",
     "PARENT",
     "PRINCIPAL",
@@ -6843,7 +6880,7 @@
      "name": "status",
      "in": "query",
      "required": false,
-     "description": "REQUESTED, APPROVED, REJECTED or REVOKED",
+     "description": "REQUESTED, APPROVED, PAYMENT_DUE (approved, fee unpaid), PAID, REJECTED or REVOKED",
      "type": "string"
     }
    ],
@@ -6857,7 +6894,7 @@
    "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve",
    "tag": "Learning",
    "summary": "Approve an enrolment",
-   "description": "The principal or the student's class teacher (another teacher: 404). 409 unless waiting. The student is told and can watch at once.",
+   "description": "The principal or the student's class teacher (another teacher: 404). 409 unless waiting. The fee is fixed at the course's price now; the student is told to pay it, or can watch at once for a free one.",
    "roles": [
     "PRINCIPAL",
     "TEACHER"
@@ -6881,6 +6918,73 @@
     }
    ],
    "body": "LearningDecideRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningEnrolment"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay",
+   "tag": "Learning",
+   "summary": "Pay a course fee online",
+   "description": "The student, or their own parent (404 for anyone else). 409 PAY_AT_OFFICE while no payment gateway is set up (LEARNING_PAYMENT_GATEWAY empty); 409 when already paid. Audited as COURSE_PAID_ONLINE.",
+   "roles": [
+    "PARENT",
+    "STUDENT"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "enrolment_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningEnrolment"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment",
+   "tag": "Learning",
+   "summary": "Record a course fee paid at the office",
+   "description": "The principal or the accountant: mode CASH, UPI, CARD, CHEQUE or BANK_TRANSFER, with a reference for anything but cash. 409 unless approved and unpaid. Issues a receipt number, opens the course and tells the student and parents. Audited as COURSE_PAYMENT_RECORDED.",
+   "roles": [
+    "ACCOUNTANT",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "enrolment_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningRecordPaymentRequest",
    "bodyRequired": true,
    "status": 200,
    "response": "LearningEnrolment"
@@ -7058,7 +7162,7 @@
    "path": "/v1/schools/{school_id}/learning/videos/{video_id}/play",
    "tag": "Learning",
    "summary": "Get a link to play a lesson",
-   "description": "For a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved enrolment.",
+   "description": "For a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved and paid enrolment. A file kept in S3 (MEDIA_S3_URL set) is served by a redirect to a five-minute signed S3 address after the same checks.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -7094,7 +7198,7 @@
    "path": "/v1/schools/{school_id}/learning/videos/{video_id}/progress",
    "tag": "Learning",
    "summary": "Save how far I watched",
-   "description": "Students only, on a video they may play. Complete at 90 per cent of the length (or `completed`); completion stays when rewatching.",
+   "description": "Students only, on a video they may play. Complete when played to the end: 95 per cent of the length (`completed` counts only for a lesson of unknown length, such as YouTube); completion stays when rewatching. When the last lesson of a course is completed, a certificate is issued at once and the student and parents are told.",
    "roles": [
     "STUDENT"
    ],
@@ -7120,6 +7224,42 @@
    "bodyRequired": true,
    "status": 200,
    "response": "ModelLearningProgress"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/students/{student_id}/certificates",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/students/{student_id}/certificates",
+   "tag": "Learning",
+   "summary": "A student's course certificates",
+   "description": "Issued automatically when every lesson of a course is watched to the end: the student's name, the course and the date, kept as they were. For the student, their parents, the teachers of their division, the principal and the admin.",
+   "roles": [
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "student_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningCertificate[]"
   },
   {
    "key": "GET /v1/schools/{school_id}/students/{student_id}/learning",
@@ -8781,7 +8921,7 @@
    "path": "/v1/schools/{school_id}/students",
    "tag": "People",
    "summary": "Create a student",
-   "description": "",
+   "description": "Formats: admissionNumber is letters, digits, / and - (up to 30, stored in capitals, unique in the school in any case); rollNumber is 1 to 999, unique in the division; gender MALE, FEMALE or OTHER; bloodGroup A+ to O-; names hold letters, spaces, . ' and - only.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
@@ -8878,7 +9018,7 @@
    "path": "/v1/schools/{school_id}/students/{student_id}",
    "tag": "People",
    "summary": "Update a student",
-   "description": "",
+   "description": "Partial update. classId may change only to another division of the same standard and year (400 otherwise; use promotion). Formats: admissionNumber is letters, digits, / and - (up to 30, stored in capitals, unique in the school in any case); rollNumber is 1 to 999, unique in the division; gender MALE, FEMALE or OTHER; bloodGroup A+ to O-; names hold letters, spaces, . ' and - only.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
@@ -9253,7 +9393,7 @@
    "path": "/v1/schools/{school_id}/students/moves",
    "tag": "People",
    "summary": "Move students between divisions",
-   "description": "Up to 500 moves, all or nothing, each with an optional new roll number. 409 if a roll number is taken in the target division by a student who stays, or given twice. Each move is kept in the promotion history and audited. Send an `Idempotency-Key` header.",
+   "description": "Up to 500 moves, all or nothing, each with an optional new roll number. 409 if a roll number is taken in the target division by a student who stays, or given twice. Each move is between divisions of the same standard and academic year (5-A to 5-B); a move to another standard is refused with 400 (use promotion). Each move is kept in the promotion history and audited. Send an `Idempotency-Key` header.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
@@ -13748,6 +13888,52 @@
     }
    }
   },
+  "LearningCertificate": {
+   "required": [],
+   "properties": {
+    "completedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "courseId": {
+     "type": "string"
+    },
+    "courseKind": {
+     "type": "string"
+    },
+    "courseTitle": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "gradeLevel": {
+     "type": "integer"
+    },
+    "gradeName": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kindName": {
+     "type": "string"
+    },
+    "lessons": {
+     "type": "integer"
+    },
+    "serial": {
+     "type": "string"
+    },
+    "studentId": {
+     "type": "string"
+    },
+    "studentName": {
+     "type": "string"
+    }
+   }
+  },
   "LearningCourse": {
    "required": [],
    "properties": {
@@ -13756,6 +13942,9 @@
     },
     "canEdit": {
      "type": "boolean"
+    },
+    "certificateId": {
+     "type": "string"
     },
     "createdAt": {
      "type": "string",
@@ -13790,8 +13979,14 @@
      "type": "array",
      "ref": "LearningLesson"
     },
+    "payOnline": {
+     "type": "boolean"
+    },
     "platform": {
      "type": "boolean"
+    },
+    "pricePaise": {
+     "type": "integer"
     },
     "progress": {
      "type": "object",
@@ -13836,6 +14031,9 @@
     "kind": {
      "type": "string"
     },
+    "pricePaise": {
+     "type": "integer"
+    },
     "status": {
      "type": "string"
     },
@@ -13858,6 +14056,9 @@
   "LearningEnrol": {
    "required": [],
    "properties": {
+    "amountPaise": {
+     "type": "integer"
+    },
     "decidedAt": {
      "type": "string",
      "format": "date-time"
@@ -13865,7 +14066,14 @@
     "id": {
      "type": "string"
     },
+    "paidAt": {
+     "type": "string",
+     "format": "date-time"
+    },
     "reason": {
+     "type": "string"
+    },
+    "receiptNo": {
      "type": "string"
     },
     "status": {
@@ -13884,6 +14092,9 @@
   "LearningEnrolment": {
    "required": [],
    "properties": {
+    "amountPaise": {
+     "type": "integer"
+    },
     "courseId": {
      "type": "string"
     },
@@ -13913,7 +14124,29 @@
     "note": {
      "type": "string"
     },
+    "paidAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "paidRecordedBy": {
+     "type": "string"
+    },
+    "payOnline": {
+     "type": "boolean"
+    },
+    "paymentDue": {
+     "type": "boolean"
+    },
+    "paymentMode": {
+     "type": "string"
+    },
+    "paymentRef": {
+     "type": "string"
+    },
     "reason": {
+     "type": "string"
+    },
+    "receiptNo": {
      "type": "string"
     },
     "status": {
@@ -14033,6 +14266,17 @@
     },
     "positionSeconds": {
      "type": "integer"
+    }
+   }
+  },
+  "LearningRecordPaymentRequest": {
+   "required": [],
+   "properties": {
+    "mode": {
+     "type": "string"
+    },
+    "reference": {
+     "type": "string"
     }
    }
   },

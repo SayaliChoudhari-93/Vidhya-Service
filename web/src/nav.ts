@@ -93,9 +93,10 @@ export const SECTIONS: Section[] = [
         "GET ~/learning/courses", "POST ~/learning/courses", "GET ~/learning/courses/{course_id}", "PUT ~/learning/courses/{course_id}",
         "POST ~/learning/courses/{course_id}/videos", "PUT ~/learning/videos/{video_id}", "DELETE ~/learning/videos/{video_id}",
         "PUT ~/learning/videos/{video_id}/file", "POST ~/learning/videos/{video_id}/play", "POST ~/learning/videos/{video_id}/progress",
-        "POST ~/learning/courses/{course_id}/enrolments"] },
+        "POST ~/learning/courses/{course_id}/enrolments", "POST ~/learning/enrolments/{enrolment_id}/pay", "GET ~/learning/certificates/{certificate_id}/pdf"] },
       { id: "enrolments", label: "Enrolments", view: "enrolments", ops: [
-        "GET ~/learning/enrolments", "POST ~/learning/enrolments/{enrolment_id}/approve", "POST ~/learning/enrolments/{enrolment_id}/reject", "POST ~/learning/enrolments/{enrolment_id}/revoke"] },
+        "GET ~/learning/enrolments", "POST ~/learning/enrolments/{enrolment_id}/approve", "POST ~/learning/enrolments/{enrolment_id}/reject", "POST ~/learning/enrolments/{enrolment_id}/revoke",
+        "POST ~/learning/enrolments/{enrolment_id}/payment"] },
     ] },
     { id: "syllabus", label: "Syllabus", module: "LEARNING", tabs: [
       { id: "syllabus", label: "Syllabus by standard", view: "syllabus", ops: [
@@ -120,7 +121,7 @@ export const SECTIONS: Section[] = [
       { id: "fees", label: "Fees and receipts", ops: ["GET ~/students/{student_id}/fees", "GET ~/students/{student_id}/payments", "GET ~/payments/{payment_id}/receipt", "GET ~/payments/{payment_id}/receipt.pdf", "GET ~/students/{student_id}/concessions", "POST ~/students/{student_id}/concessions", "DELETE ~/students/{student_id}/concessions/{concession_id}"] },
       { id: "activities", label: "Activities", ops: studentOps("activities") },
       { id: "meetings", label: "Meetings", ops: studentOps("meetings") },
-      { id: "learning", label: "Learning", view: "learningprogress", ops: studentOps("learning") },
+      { id: "learning", label: "Learning", view: "learningprogress", ops: [...studentOps("learning"), ...studentOps("certificates"), "GET ~/learning/certificates/{certificate_id}/pdf"] },
       { id: "parents", label: "Parents", ops: ["GET ~/students/{student_id}/parents", "GET ~/students/{student_id}/parent-blocks", "POST ~/students/{student_id}/parent-blocks", "POST ~/students/{student_id}/parent-blocks/{block_id}/lift"] },
       { id: "sensitive", label: "Sensitive details", ops: ["GET ~/students/{student_id}/sensitive-profile", "PUT ~/students/{student_id}/sensitive-profile", "POST ~/students/{student_id}/aadhaar/reveal"] },
       { id: "consents", label: "Consents", ops: ["GET ~/students/{student_id}/consents", "GET ~/students/{student_id}/consents/history", "POST ~/students/{student_id}/consents/parent"] },

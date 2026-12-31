@@ -2,10 +2,14 @@
 // dates, yes/no, choices from enums, ID pickers for *Id fields, lists, and
 // JSON for nested objects. Required fields are marked and checked.
 import { orderEntries } from "../fieldOrder";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { api, fillPath } from "../api/client";
+import { op } from "../api/catalog";
+import { usePage } from "../pageContext";
+import type { Row } from "../pickers";
 import { schemas, type Prop } from "../api/catalog";
 import { fieldParam } from "../pickers";
-import { choiceLabel, enumFor, SUGGEST } from "../enums";
+import { choiceLabel, enumFor, FORMATS, SUGGEST } from "../enums";
 import { IdMultiPicker, IdPicker } from "./IdPicker";
 import { Button, humanize } from "./ui";
 
@@ -21,7 +25,9 @@ const isTime = (k: string, p: Prop) => p.type === "string" && /(^t|T)ime$/.test(
 const isSecret = (k: string, schema = "") => /password|secret|token/i.test(k) || (k === "code" && /^AuthMFA/.test(schema));
 const isLong = (k: string) => /description|body|message|reason|note|details|remarks|text|agenda|resolution|address|outcome/i.test(k);
 // Fields the server fills itself: asking for them only confuses.
-const SERVER_SET = new Set(["OperationsLeaveRequestPayload.userType"]);
+// A division's grade level follows its standard (the server derives it).
+const SERVER_SET = new Set(["OperationsLeaveRequestPayload.userType", "AcademicCreateClassRequest.gradeLevel",
+  "AcademicUpdateClassRequest.gradeLevel", "AcademicCreateDivisionsRequest.gradeLevel"]);
 const MODEL_READONLY = new Set(["id", "schoolId", "createdAt", "updatedAt"]);
 const labelOf = (k: string) => humanize(k).replace(/ IDs?$/i, "").replace(/ User$/, "");
 
@@ -102,6 +108,10 @@ function Field({ schema, k, p, value, onChange, required, form }: { schema?: str
       ? <IdMultiPicker param={param} label={labelOf(k)} value={value} onChange={onChange} query={{ classId: studentsOf }} />
       : <IdPicker param={param} label={labelOf(k)} value={value} onChange={(id) => onChange(id)} query={{ classId: studentsOf }} />;
   }
+  // Moving a student: only the other divisions of the student's own
+  // standard and year (the server refuses another standard: that is a
+  // promotion).
+  if (k === "toClassId" && form && "studentId" in form) return <SameStandardDivision studentId={form.studentId} value={value} onChange={onChange} />;
   if (param && p.type === "string") return <IdPicker param={param} label={labelOf(k)} value={value} onChange={(id) => onChange(id)} />;
   if (param && p.type === "array" && p.items === "string") return <IdMultiPicker param={param} label={labelOf(k)} value={value} onChange={onChange} />;
   if (p.type === "boolean") return <label className="check"><span className="switch"><input type="checkbox" checked={value === "true"} onChange={(e) => onChange(String(e.target.checked))} /><span /></span> {labelOf(k)}</label>;
@@ -123,6 +133,7 @@ function Field({ schema, k, p, value, onChange, required, form }: { schema?: str
       <textarea rows={complex ? 5 : 3} value={value} onChange={(e) => onChange(e.target.value)} placeholder={complex ? (p.type === "array" ? "[ { … } ]" : "{ … }") : p.description} /></label>
   );
   const suggest = SUGGEST[k];
+  const fmt = p.type === "string" ? FORMATS[k] : undefined;
   return (
     <label className="field"><span>{label}</span>
       <input
@@ -130,6 +141,7 @@ function Field({ schema, k, p, value, onChange, required, form }: { schema?: str
         step={p.type === "number" ? "0.01" : undefined}
         autoComplete={isSecret(k, schema) ? "new-password" : "off"}
         list={suggest ? `suggest-${k}` : undefined}
+        pattern={fmt?.pattern} title={fmt?.title} inputMode={fmt?.numeric ? "numeric" : undefined}
         value={value} onChange={(e) => onChange(e.target.value)}
         placeholder={p.type === "array" ? "comma, separated" : p.description} />
       {suggest && <datalist id={`suggest-${k}`}>{suggest.map((x) => <option key={x} value={x} />)}</datalist>}
@@ -149,6 +161,35 @@ function NestedEditor({ item, value, onChange, label }: { k: string; item: strin
   );
 }
 
+/** The divisions a student may move to: same standard and year, not the
+ * one they are in. */
+function SameStandardDivision({ studentId, value, onChange }: { studentId: string; value: string; onChange: (v: string) => void }) {
+  const page = usePage();
+  const [cur, setCur] = useState<Row | null>(null);
+  useEffect(() => {
+    setCur(null);
+    if (!studentId) return;
+    let live = true;
+    const get = op("GET ~/students/{student_id}");
+    const list = op("GET ~/classes");
+    if (!get || !list) return;
+    api<Row>(get.method, fillPath(get.path, { ...page.values, student_id: studentId }))
+      .then(async (st) => {
+        const rows = await api<Row[]>(list.method, fillPath(list.path, page.values), { query: { limit: 200 } });
+        const c = (Array.isArray(rows) ? rows : []).find((r) => r.id === st.classId);
+        if (live) setCur(c ?? { id: "" });
+      })
+      .catch(() => live && setCur({ id: "" }));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studentId, page.values.school_id]);
+  if (!studentId) return <div className="field"><span>To division</span><div className="muted">Choose the student first</div></div>;
+  if (!cur) return <div className="field"><span>To division</span><div className="muted">Loading…</div></div>;
+  const same = (r: Row) => r.id !== cur.id && r.gradeLevel === cur.gradeLevel && r.academicYear === cur.academicYear;
+  return <IdPicker param="class_id" label="To division" value={value} onChange={(id) => onChange(id)} filter={cur.id ? same : () => false}
+    emptyText={cur.id ? `No other division of ${String(cur.name)} in ${String(cur.academicYear)}` : "The student has no division yet"} />;
+}
+
 /** A list of objects (divisions, moves, notice texts) as rows to add. */
 function RowsEditor({ item, value, onChange, label }: { k: string; item: string; value: string; onChange: (v: string) => void; label: ReactNode }) {
   const fields = fieldsOf(item);
@@ -164,7 +205,9 @@ function RowsEditor({ item, value, onChange, label }: { k: string; item: string;
     <fieldset className="field wide sub"><legend>{label}</legend>
       {rows.map((r, i) => (
         <div key={i} className="row-edit">
-          <div className="form">{fields.map(([f, q]) => <Field key={f} schema={item} k={f} p={q} value={r[f] ?? ""} onChange={(v) => save(rows.map((x, j) => (j === i ? { ...x, [f]: v } : x)))} />)}</div>
+          <div className="form">{fields.map(([f, q]) => <Field key={f} schema={item} k={f} p={q} value={r[f] ?? ""}
+            onChange={(v) => save(rows.map((x, j) => (j === i ? { ...x, [f]: v, ...(f === "studentId" && x.studentId !== v ? { toClassId: "" } : {}) } : x)))}
+            form={fields.some(([g]) => g === "studentId") && fields.some(([g]) => g === "toClassId") ? { studentId: r.studentId ?? "" } : undefined} />)}</div>
           {rows.length > 1 && <Button kind="ghost" onClick={() => save(rows.filter((_, j) => j !== i))} aria-label={`Remove row ${i + 1}`}>Remove</Button>}
         </div>
       ))}

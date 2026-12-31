@@ -105,6 +105,110 @@ describe("learning", () => {
     await waitFor(() => expect(fake.calls.some((c) => c.method === "POST" && c.path === `${S}/learning/enrolments/e1/approve`)).toBe(true));
   });
 
+  it("tags premium courses with their price and free courses as free", async () => {
+    fakeApi(base("STUDENT", {
+      [`GET ${S}/learning/courses`]: [course("g1", "GENERAL"), course("p1", "PREMIUM", { pricePaise: 1000 }), course("p2", "PREMIUM", { pricePaise: 4950 })],
+    }));
+    renderAt("/learning/courses/courses");
+    const p1 = await screen.findByRole("button", { name: "Open PREMIUM course p1" });
+    expect(within(p1).getByText("₹10")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "Open PREMIUM course p2" })).getByText("₹49.50")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "Open GENERAL course g1" })).getByText("Free")).toBeInTheDocument();
+  });
+
+  it("only the principal sets a premium course's price, ₹10 by default", async () => {
+    const fake = fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/learning/courses`]: [],
+      [`POST ${S}/learning/courses`]: (b: unknown) => ({ ...course("n1", "PREMIUM", { status: "DRAFT", canEdit: true, readyVideos: 0 }), ...(b as object) }),
+      [`GET ${S}/learning/courses/n1`]: { ...course("n1", "PREMIUM", { status: "DRAFT", canEdit: true, readyVideos: 0 }), lessons: [] },
+    }));
+    renderAt("/learning/courses/courses");
+    fireEvent.click(await screen.findByRole("button", { name: "New course" }));
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).queryByLabelText("Price in rupees")).toBeNull();
+    fireEvent.click(within(dlg).getByRole("radio", { name: /Premium/ }));
+    const price = within(dlg).getByLabelText("Price in rupees");
+    expect(price).toHaveValue(10);
+    fireEvent.change(price, { target: { value: "25" } });
+    fireEvent.change(within(dlg).getByLabelText("Standard"), { target: { value: "8" } });
+    fireEvent.change(within(dlg).getByLabelText("Title"), { target: { value: "Robotics" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Make course" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.method === "POST" && c.path === `${S}/learning/courses`)?.body).toMatchObject({ kind: "PREMIUM", pricePaise: 2500 }));
+  });
+
+  it("a teacher sees the price but cannot change it", async () => {
+    const fake = fakeApi(base("TEACHER", {
+      [`GET ${S}/learning/courses`]: [],
+      [`GET ${S}/subjects`]: [],
+      [`POST ${S}/learning/courses`]: (b: unknown) => ({ ...course("n1", "PREMIUM", { status: "DRAFT", canEdit: true, readyVideos: 0 }), ...(b as object) }),
+      [`GET ${S}/learning/courses/n1`]: { ...course("n1", "PREMIUM", { status: "DRAFT", canEdit: true, readyVideos: 0 }), lessons: [] },
+    }));
+    renderAt("/learning/courses/courses");
+    fireEvent.click(await screen.findByRole("button", { name: "New course" }));
+    const dlg = await screen.findByRole("dialog");
+    fireEvent.click(within(dlg).getByRole("radio", { name: /Premium/ }));
+    expect(within(dlg).queryByLabelText("Price in rupees")).toBeNull();
+    expect(within(dlg).getByText("(the principal sets it)")).toBeInTheDocument();
+    fireEvent.change(within(dlg).getByLabelText("Standard"), { target: { value: "7" } });
+    fireEvent.change(within(dlg).getByLabelText("Title"), { target: { value: "Coding club" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Make course" }));
+    await waitFor(() => expect(fake.calls.some((c) => c.method === "POST" && c.path === `${S}/learning/courses`)).toBe(true));
+    expect(fake.calls.find((c) => c.method === "POST" && c.path === `${S}/learning/courses`)?.body).not.toHaveProperty("pricePaise");
+  });
+
+  it("an approved student pays online when the school allows it, then watches", async () => {
+    const due = { ...course("p1", "PREMIUM", { pricePaise: 1000, access: "PAYMENT_DUE", payOnline: true, enrolment: { id: "e1", status: "APPROVED", amountPaise: 1000 } }), lessons: [] };
+    const fake = fakeApi(base("STUDENT", {
+      [`GET ${S}/learning/courses`]: [due],
+      [`GET ${S}/learning/courses/p1`]: due,
+      [`POST ${S}/learning/enrolments/e1/pay`]: { id: "e1", status: "APPROVED", paidAt: "2026-12-31T00:00:00Z", receiptNo: "LC-20261231-ABC123" },
+    }));
+    renderAt("/learning/courses/courses");
+    fireEvent.click(await screen.findByRole("button", { name: "Open PREMIUM course p1" }));
+    expect(await screen.findByText(/Approved\. Pay ₹10 to start watching/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹10" }));
+    const dlg = await screen.findByRole("dialog", { name: "Pay ₹10" });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Pay ₹10" }));
+    await waitFor(() => expect(fake.calls.some((c) => c.method === "POST" && c.path === `${S}/learning/enrolments/e1/pay`)).toBe(true));
+  });
+
+  it("without a payment gateway the student is sent to the office, with no Pay button", async () => {
+    const due = { ...course("p1", "PREMIUM", { access: "PAYMENT_DUE", enrolment: { id: "e1", status: "APPROVED", amountPaise: 1000 } }), lessons: [] };
+    fakeApi(base("STUDENT", { [`GET ${S}/learning/courses`]: [due], [`GET ${S}/learning/courses/p1`]: due }));
+    renderAt("/learning/courses/courses");
+    fireEvent.click(await screen.findByRole("button", { name: "Open PREMIUM course p1" }));
+    expect(await screen.findByText(/Pay at the school office/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Pay / })).toBeNull();
+  });
+
+  it("the accountant records an office payment, with a reference unless cash", async () => {
+    const fake = fakeApi(base("ACCOUNTANT", {
+      [`GET ${S}/learning/enrolments`]: [{ id: "e1", courseId: "p1", studentId: "st1", status: "APPROVED", createdAt: "2026-12-30T00:00:00Z", studentName: "Riya Verma", courseTitle: "Robotics", amountPaise: 1000, paymentDue: true }],
+      [`POST ${S}/learning/enrolments/e1/payment`]: { id: "e1", status: "APPROVED", receiptNo: "LC-1" },
+    }));
+    renderAt("/learning/courses/enrolments");
+    expect(await screen.findByText("₹10 due")).toBeInTheDocument();
+    // An accountant takes fees; approving is for the principal and class teacher.
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Record payment" }));
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).queryByLabelText("Reference")).toBeNull();
+    fireEvent.change(within(dlg).getByLabelText("Paid by"), { target: { value: "UPI" } });
+    fireEvent.change(within(dlg).getByLabelText("Reference"), { target: { value: "UPI-778812" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Record payment" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.method === "POST" && c.path === `${S}/learning/enrolments/e1/payment`)?.body).toEqual({ mode: "UPI", reference: "UPI-778812" }));
+  });
+
+  it("a finished course offers its certificate", async () => {
+    const done = { ...course("c1", "GENERAL", { certificateId: "cert1", progress: { done: 2, total: 2 } }), lessons: [] };
+    fakeApi(base("STUDENT", { [`GET ${S}/learning/courses`]: [done], [`GET ${S}/learning/courses/c1`]: done }));
+    renderAt("/learning/courses/courses");
+    const card = await screen.findByRole("button", { name: "Open GENERAL course c1" });
+    expect(within(card).getByText("Certificate")).toBeInTheDocument();
+    fireEvent.click(card);
+    expect(await screen.findByRole("button", { name: "Download certificate" })).toBeInTheDocument();
+  });
+
   it("shows a student the syllabus of their standard without editing buttons", async () => {
     fakeApi(base("STUDENT", { [`GET ${S}/syllabi`]: [{ id: "sy1", gradeLevel: 7, academicYear: "2026-27", title: "Class 7 Mathematics", content: "Unit 1: Integers", createdAt: "", gradeName: "Class 7", hasFile: true, fileName: "maths.pdf" }] }));
     renderAt("/learning/syllabus/syllabus");

@@ -20,6 +20,7 @@
           "// Fresh values, so the run can be repeated without \"already exists\".",
           "var n = String(Date.now()).slice(-8) + String(Math.floor(Math.random() * 90 + 10));",
           "pm.variables.set('run', n); // one value per request, for fields that must match",
+          "pm.variables.set('rand_roll', String(Math.floor(Math.random() * 999) + 1));",
           "for (var i = 1; i \u003c= 9; i++) {",
           "  var k = n.slice(0, -1) + i;",
           "  pm.variables.set('rand_email_' + i, 'pm' + k + '@vidhya.test');",
@@ -790,7 +791,7 @@
               "mode": "raw",
               "raw": "{\n  \"academicYear\": \"2026-27\",\n  \"divisions\": [\n    {\n      \"section\": \"B\"\n    },\n    {\n      \"section\": \"C\"\n    }\n  ],\n  \"gradeLevel\": 6,\n  \"name\": \"Class 6\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nCreates every listed division (e.g. 6-A to 6-J) in one transaction: if any section is duplicated or already exists, none is created. At most 30 divisions.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nCreates every listed division (e.g. 6-A to 6-J) in one transaction: if any section is duplicated or already exists, none is created. At most 30 divisions. Same formats as one class: the standard 1 to 12 (or Nursery, LKG, UKG), sections A, B, C.",
             "header": [
               {
                 "key": "Content-Type",
@@ -832,7 +833,7 @@
               "mode": "raw",
               "raw": "{\n  \"description\": \"Postman sample description\",\n  \"gradeLevel\": 6,\n  \"kind\": \"SYLLABUS\",\n  \"status\": \"DRAFT\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
             },
-            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nA draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. Publish it (status PUBLISHED) once a video is ready.",
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nA draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. A PREMIUM course costs ₹10 (`pricePaise` 1000) unless the principal sets another price (0 to 10000000); only the principal sends `pricePaise` (a teacher: 403), and other kinds are free. Publish it (status PUBLISHED) once a video is ready.",
             "header": [
               {
                 "key": "Content-Type",
@@ -1087,7 +1088,7 @@
               "mode": "raw",
               "raw": "{\n  \"academicYear\": \"2026-27\",\n  \"classTeacherId\": \"{{teacher_id}}\",\n  \"gradeLevel\": 6,\n  \"name\": \"Class 6\",\n  \"section\": \"A\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nname is the standard: Nursery, LKG, UKG or 1 to 12 (\"4th standard\", \"Class IV\" are stored as 4); section is one or two letters, stored in capitals, so the division reads 4-A; academicYear is like 2026-27. gradeLevel follows the standard (400 if it differs). 409 if that division already exists, however it is written.",
             "header": [
               {
                 "key": "Content-Type",
@@ -1331,9 +1332,9 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"address\": \"Postman sample address\",\n  \"admissionNumber\": \"{{rand_num_1}}\",\n  \"bloodGroup\": \"O+\",\n  \"classId\": \"{{class_id}}\",\n  \"dateOfBirth\": \"2015-06-15\",\n  \"dobProof\": \"BIRTH_CERTIFICATE\",\n  \"email\": \"{{rand_email_1}}\",\n  \"firstName\": \"Riya\",\n  \"gender\": \"FEMALE\",\n  \"lastName\": \"Sharma\",\n  \"password\": \"{{newUserPassword}}\",\n  \"phone\": \"{{rand_phone_1}}\",\n  \"rollNumber\": \"{{rand_num_2}}\"\n}"
+              "raw": "{\n  \"address\": \"Postman sample address\",\n  \"admissionNumber\": \"{{rand_num_1}}\",\n  \"bloodGroup\": \"O+\",\n  \"classId\": \"{{class_id}}\",\n  \"dateOfBirth\": \"2015-06-15\",\n  \"dobProof\": \"BIRTH_CERTIFICATE\",\n  \"email\": \"{{rand_email_1}}\",\n  \"firstName\": \"Riya\",\n  \"gender\": \"FEMALE\",\n  \"lastName\": \"Sharma\",\n  \"password\": \"{{newUserPassword}}\",\n  \"phone\": \"{{rand_phone_1}}\",\n  \"rollNumber\": \"{{rand_roll}}\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nFormats: admissionNumber is letters, digits, / and - (up to 30, stored in capitals, unique in the school in any case); rollNumber is 1 to 999, unique in the division; gender MALE, FEMALE or OTHER; bloodGroup A+ to O-; names hold letters, spaces, . ' and - only.",
             "header": [
               {
                 "key": "Content-Type",
@@ -3470,7 +3471,7 @@
               "mode": "raw",
               "raw": "{\n  \"classTeacherId\": \"{{teacher_id}}\",\n  \"gradeLevel\": 6,\n  \"name\": \"Class 6\",\n  \"section\": \"A\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nSame formats as creating one. A division with students keeps its standard (409): promote the students instead.",
             "header": [
               {
                 "key": "Content-Type",
@@ -4452,9 +4453,9 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"address\": \"Postman sample address\",\n  \"bloodGroup\": \"O+\",\n  \"classId\": \"{{class_id}}\",\n  \"dateOfBirth\": \"2015-06-15\",\n  \"dobProof\": \"BIRTH_CERTIFICATE\",\n  \"firstName\": \"Riya\",\n  \"gender\": \"FEMALE\",\n  \"lastName\": \"Sharma\",\n  \"phone\": \"{{rand_phone_1}}\",\n  \"rollNumber\": \"{{rand_num_1}}\"\n}"
+              "raw": "{\n  \"address\": \"Postman sample address\",\n  \"bloodGroup\": \"O+\",\n  \"classId\": \"{{class_id}}\",\n  \"dateOfBirth\": \"2015-06-15\",\n  \"dobProof\": \"BIRTH_CERTIFICATE\",\n  \"firstName\": \"Riya\",\n  \"gender\": \"FEMALE\",\n  \"lastName\": \"Sharma\",\n  \"phone\": \"{{rand_phone_1}}\",\n  \"rollNumber\": \"{{rand_roll}}\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nPartial update. classId may change only to another division of the same standard and year (400 otherwise; use promotion). Formats: admissionNumber is letters, digits, / and - (up to 30, stored in capitals, unique in the school in any case); rollNumber is 1 to 999, unique in the division; gender MALE, FEMALE or OTHER; bloodGroup A+ to O-; names hold letters, spaces, . ' and - only.",
             "header": [
               {
                 "key": "Content-Type",
@@ -11693,7 +11694,7 @@
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
             },
-            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nThe principal or the student's class teacher (another teacher: 404). 409 unless waiting. The student is told and can watch at once.",
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nThe principal or the student's class teacher (another teacher: 404). 409 unless waiting. The fee is fixed at the course's price now; the student is told to pay it, or can watch at once for a free one.",
             "header": [
               {
                 "key": "Content-Type",
@@ -11715,6 +11716,88 @@
                 "approve"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/approve"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Pay a course fee online",
+          "request": {
+            "description": "**Roles:** PARENT, STUDENT.\n\nThe student, or their own parent (404 for anyone else). 409 PAY_AT_OFFICE while no payment gateway is set up (LEARNING_PAYMENT_GATEWAY empty); 409 when already paid. Audited as COURSE_PAID_ONLINE.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "enrolments",
+                "{{enrolment_id}}",
+                "pay"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/pay"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Record a course fee paid at the office",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"CASH\",\n  \"reference\": \"Postman sample reference\"\n}"
+            },
+            "description": "**Roles:** ACCOUNTANT, PRINCIPAL.\n\nThe principal or the accountant: mode CASH, UPI, CARD, CHEQUE or BANK_TRANSFER, with a reference for anything but cash. 409 unless approved and unpaid. Issues a receipt number, opens the course and tells the student and parents. Audited as COURSE_PAYMENT_RECORDED.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "enrolments",
+                "{{enrolment_id}}",
+                "payment"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/payment"
             }
           }
         },
@@ -11818,7 +11901,7 @@
           ],
           "name": "Get a link to play a lesson",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nFor a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved enrolment.",
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nFor a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved and paid enrolment. A file kept in S3 (MEDIA_S3_URL set) is served by a redirect to a five-minute signed S3 address after the same checks.",
             "header": [
               {
                 "key": "Content-Type",
@@ -11861,7 +11944,7 @@
               "mode": "raw",
               "raw": "{\n  \"completed\": false,\n  \"durationSeconds\": 1,\n  \"positionSeconds\": 1\n}"
             },
-            "description": "**Roles:** STUDENT.\n\nStudents only, on a video they may play. Complete at 90 per cent of the length (or `completed`); completion stays when rewatching.",
+            "description": "**Roles:** STUDENT.\n\nStudents only, on a video they may play. Complete when played to the end: 95 per cent of the length (`completed` counts only for a lesson of unknown length, such as YouTube); completion stays when rewatching. When the last lesson of a course is completed, a certificate is issued at once and the student and parents are told.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12060,7 +12143,7 @@
           ],
           "name": "Courses",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nWhat the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress`.",
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nWhat the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, PAYMENT_DUE, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a premium course's fee (₹10 = 1000); `payOnline` says the fee can be paid online.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12111,7 +12194,7 @@
           ],
           "name": "Premium enrolments",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe principal and admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe principal, the accountant and the admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12132,7 +12215,7 @@
               ],
               "query": [
                 {
-                  "description": "REQUESTED, APPROVED, REJECTED or REVOKED",
+                  "description": "REQUESTED, APPROVED, PAYMENT_DUE (approved, fee unpaid), PAID, REJECTED or REVOKED",
                   "disabled": true,
                   "key": "status",
                   "value": ""
@@ -12229,6 +12312,44 @@
               }
             }
           ],
+          "name": "A student's course certificates",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nIssued automatically when every lesson of a course is watched to the end: the student's name, the course and the date, kept as they were. For the student, their parents, the teachers of their division, the principal and the admin.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "students",
+                "{{student_id}}",
+                "certificates"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/students/{{student_id}}/certificates"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "name": "A student's courses and progress",
           "request": {
             "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe courses as the student sees them, with progress. For the student, their parents, the teachers of their division, the principal and the admin.",
@@ -12290,6 +12411,45 @@
                 "file"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/syllabi/{{syllabus_id}}/file"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Download a course certificate",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe certificate as an A4 PDF, for whoever may see the student (anyone else: 404).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "certificates",
+                "{{certificate_id}}",
+                "pdf"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/certificates/{{certificate_id}}/pdf"
             }
           }
         },
@@ -12469,7 +12629,7 @@
               "mode": "raw",
               "raw": "{\n  \"description\": \"Postman sample description\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
             },
-            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nTitle, description, subject, status (DRAFT, PUBLISHED, ARCHIVED). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nTitle, description, subject, status (DRAFT, PUBLISHED, ARCHIVED), and for PREMIUM the price `pricePaise` (the principal only; an approved enrolment keeps the fee fixed when it was approved). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
             "header": [
               {
                 "key": "Content-Type",
@@ -13266,7 +13426,7 @@
               "mode": "raw",
               "raw": "{\n  \"fromAcademicYearId\": \"{{year_id}}\",\n  \"moves\": [\n    {\n      \"rollNumber\": \"8\",\n      \"studentId\": \"{{student_id}}\",\n      \"toClassId\": \"{{class2_id}}\"\n    }\n  ],\n  \"toAcademicYearId\": \"{{year_id}}\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nUp to 500 moves, all or nothing, each with an optional new roll number. 409 if a roll number is taken in the target division by a student who stays, or given twice. Each move is kept in the promotion history and audited. Send an `Idempotency-Key` header.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nUp to 500 moves, all or nothing, each with an optional new roll number. 409 if a roll number is taken in the target division by a student who stays, or given twice. Each move is between divisions of the same standard and academic year (5-A to 5-B); a move to another standard is refused with 400 (use promotion). Each move is kept in the promotion history and audited. Send an `Idempotency-Key` header.",
             "header": [
               {
                 "key": "Content-Type",
@@ -14923,6 +15083,11 @@
     },
     {
       "key": "block_id",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "certificate_id",
       "type": "string",
       "value": ""
     },

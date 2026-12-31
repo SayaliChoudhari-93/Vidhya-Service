@@ -46,11 +46,16 @@ func (s *Service) CreateClass(ctx context.Context, schoolID string, req CreateCl
 	if util.IsStrEmpty(req.Name) || util.IsStrEmpty(req.AcademicYear) {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "name and academicYear are required")
 	}
-	level, err := checkClassFields(req.Name, req.Section, req.AcademicYear, req.GradeLevel)
+	f, err := checkClassFields(req.Name, req.Section, req.AcademicYear, req.GradeLevel)
 	if err != nil {
 		return nil, err
 	}
+	req.Name, req.Section, req.AcademicYear = f.Name, f.Section, f.AcademicYear
+	level := &f.Level
 	exists, err := s.repo.ExistsClass(ctx, schoolID, req.Name, req.Section, req.AcademicYear, "")
+	if err == nil && !exists {
+		exists, err = s.repo.ExistsDivision(ctx, schoolID, f.Level, req.Section, req.AcademicYear, "")
+	}
 	if err != nil {
 		return nil, fmt.Errorf("academic.CreateClass: check existing: %w", err)
 	}
@@ -120,18 +125,37 @@ func (s *Service) UpdateClass(ctx context.Context, schoolID, id string, req Upda
 	}
 	level := class.GradeLevel
 	if req.Name != nil || req.Section != nil || req.GradeLevel != nil {
-		gl := req.GradeLevel
-		if gl == nil && req.Name == nil {
-			gl = class.GradeLevel
-		}
-		l, err := checkClassFields(name, section, class.AcademicYear, gl)
+		std, lv, err := util.NormalizeStandard(name)
 		if err != nil {
-			return nil, err
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, err.Error())
 		}
-		level = l
+		sec, err := util.NormalizeSection(section)
+		if err != nil {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, err.Error())
+		}
+		if req.GradeLevel != nil && *req.GradeLevel != lv {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload,
+				fmt.Sprintf("gradeLevel %d does not match standard %s (it is %d); leave it out", *req.GradeLevel, std, lv))
+		}
+		// A division with students keeps its standard: changing it would
+		// move them to another standard. Promote them instead.
+		if class.GradeLevel == nil || *class.GradeLevel != lv {
+			n, err := s.repo.StudentsInClass(ctx, schoolID, id)
+			if err != nil {
+				return nil, fmt.Errorf("academic.UpdateClass: count students: %w", err)
+			}
+			if n > 0 {
+				return nil, apperrors.WithMessage(apperrors.ErrConflict,
+					fmt.Sprintf("this division has %d students, so its standard cannot change; promote the students instead", n))
+			}
+		}
+		name, section, level = std, sec, &lv
 	}
 	if req.Name != nil || req.Section != nil {
 		exists, err := s.repo.ExistsClass(ctx, schoolID, name, section, class.AcademicYear, id)
+		if err == nil && !exists && level != nil {
+			exists, err = s.repo.ExistsDivision(ctx, schoolID, *level, section, class.AcademicYear, id)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("academic.UpdateClass: check existing: %w", err)
 		}
@@ -348,23 +372,36 @@ func GradeLevelOf(name string) *int {
 	return &v
 }
 
-// checkClassFields validates a division's fields against the schema and
-// returns its grade level (the one given, else derived from the name).
-func checkClassFields(name, section, academicYear string, level *int) (*int, error) {
-	if err := util.CheckLengths(
-		util.Field{Name: "name", Value: name, Max: 50},
-		util.Field{Name: "section", Value: section, Max: 20},
-		util.Field{Name: "academicYear", Value: academicYear, Max: 20},
-	); err != nil {
-		return nil, err
+// classFields is a division's name, section and year in their stored form.
+type classFields struct {
+	Name, Section, AcademicYear string
+	Level                       int
+}
+
+// checkClassFields validates a division's fields and returns them in the
+// stored form: the standard as "Nursery", "LKG", "UKG" or "1".."12", the
+// division as capital letters (shown as 4-A), the year as 2026-27. A
+// gradeLevel, when given, must be the standard's own.
+func checkClassFields(name, section, academicYear string, level *int) (classFields, error) {
+	bad := func(msg string) (classFields, error) {
+		return classFields{}, apperrors.WithMessage(apperrors.ErrInvalidPayload, msg)
 	}
-	if level == nil {
-		return GradeLevelOf(name), nil
+	std, lv, err := util.NormalizeStandard(name)
+	if err != nil {
+		return bad(err.Error())
 	}
-	if *level < -5 || *level > 20 {
-		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "gradeLevel must be between -5 and 20")
+	sec, err := util.NormalizeSection(section)
+	if err != nil {
+		return bad(err.Error())
 	}
-	return level, nil
+	year, err := util.NormalizeAcademicYear(academicYear)
+	if err != nil {
+		return bad(err.Error())
+	}
+	if level != nil && *level != lv {
+		return bad(fmt.Sprintf("gradeLevel %d does not match standard %s (it is %d); leave it out", *level, std, lv))
+	}
+	return classFields{Name: std, Section: sec, AcademicYear: year, Level: lv}, nil
 }
 
 // MaxDivisions is the most divisions one standard may have.
@@ -399,20 +436,23 @@ func (s *Service) CreateDivisions(ctx context.Context, schoolID string, req Crea
 	seen := map[string]bool{}
 	classes := make([]model.Class, 0, len(req.Divisions))
 	for _, d := range req.Divisions {
-		section := strings.TrimSpace(d.Section)
-		if section == "" {
+		if strings.TrimSpace(d.Section) == "" {
 			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "every division needs a section")
 		}
-		key := strings.ToLower(section)
-		if seen[key] {
-			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "section "+section+" is listed twice")
-		}
-		seen[key] = true
-		level, err := checkClassFields(req.Name, section, req.AcademicYear, req.GradeLevel)
+		f, err := checkClassFields(req.Name, d.Section, req.AcademicYear, req.GradeLevel)
 		if err != nil {
 			return nil, err
 		}
+		section, level := f.Section, &f.Level
+		if seen[section] {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "section "+section+" is listed twice")
+		}
+		seen[section] = true
+		req.Name, req.AcademicYear = f.Name, f.AcademicYear
 		exists, err := s.repo.ExistsClass(ctx, schoolID, req.Name, section, req.AcademicYear, "")
+		if err == nil && !exists {
+			exists, err = s.repo.ExistsDivision(ctx, schoolID, f.Level, section, req.AcademicYear, "")
+		}
 		if err != nil {
 			return nil, fmt.Errorf("academic.CreateDivisions: check existing: %w", err)
 		}

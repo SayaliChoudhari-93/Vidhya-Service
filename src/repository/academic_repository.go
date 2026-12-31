@@ -113,6 +113,32 @@ func (r *AcademicRepository) ExistsClass(ctx context.Context, schoolID, name, se
 	return count > 0, nil
 }
 
+// ExistsDivision reports whether the school already has that division of
+// a standard (by grade level, so an older "4th standard"-A counts as 4-A)
+// in the year, optionally excluding one ID.
+func (r *AcademicRepository) ExistsDivision(ctx context.Context, schoolID string, level int, section, academicYear, excludeID string) (bool, error) {
+	var count int64
+	q := r.db.WithContext(ctx).Model(&model.Class{}).
+		Where("school_id = ? AND grade_level = ? AND upper(section) = upper(?) AND academic_year = ?", schoolID, level, section, academicYear)
+	if excludeID != "" {
+		q = q.Where("id <> ?", excludeID)
+	}
+	if err := q.Count(&count).Error; err != nil {
+		return false, fmt.Errorf("AcademicRepository.ExistsDivision: %w", err)
+	}
+	return count > 0, nil
+}
+
+// StudentsInClass counts the students of a division (active or not).
+func (r *AcademicRepository) StudentsInClass(ctx context.Context, schoolID, classID string) (int64, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Model(&model.Student{}).Where("school_id = ? AND class_id = ?", schoolID, classID).Count(&n).Error
+	if err != nil {
+		return 0, fmt.Errorf("AcademicRepository.StudentsInClass: %w", err)
+	}
+	return n, nil
+}
+
 // UpdateClass persists changes to an existing class.
 func (r *AcademicRepository) UpdateClass(ctx context.Context, c *model.Class) error {
 	if err := r.db.WithContext(ctx).Model(&model.Class{}).Where("id = ?", c.ID).Updates(c).Error; err != nil {

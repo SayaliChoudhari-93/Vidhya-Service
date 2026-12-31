@@ -64,6 +64,11 @@ services:
       APP_SERVER_URL_PREFIX: /vidhyaservice
       APP_TRUST_PROXY_HEADERS: "true"
       MEDIA_DIR: /opt/app/data/media
+      # Empty: lesson files stay in the media volume. Set it in .env
+      # (s3://bucket/prefix) to put new uploads on S3; the EC2 instance's IAM
+      # role gives the access, never a key in this file.
+      MEDIA_S3_URL: ${MEDIA_S3_URL:-}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-ap-south-1}
     volumes:
       - media:/opt/app/data/media
     depends_on:

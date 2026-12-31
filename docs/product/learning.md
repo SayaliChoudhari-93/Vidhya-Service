@@ -33,7 +33,7 @@ kinds:
 |------|---------|-------------|-----------|
 | **1. For everyone** (`GENERAL`) | Fire safety, first aid, road safety | All students of the school. If the platform admin made it, all students of **every** school. | None |
 | **2. Syllabus** (`SYLLABUS`) | NCERT Class 7 Science, chapter by chapter | Students of that one standard | None: they open it and watch |
-| **3. Premium** (`PREMIUM`) | A teacher's in-depth series for Class 10 board exams | Students of that one standard see the title, description and list of lessons | **Required.** The student asks; the class teacher or the principal approves. Only then do the videos play. |
+| **3. Premium** (`PREMIUM`) | A teacher's in-depth series for Class 10 board exams | Students of that one standard see the title, description and list of lessons | **Required.** The student asks; the class teacher or the principal approves; the fee is paid (₹10 unless the principal sets another price). Only then do the videos play. |
 
 ## Step 3: who uploads
 
@@ -72,8 +72,13 @@ and has at least one video ready.
    checked again, so a revoked enrolment or a deactivated account stops
    playback at once. A copied link is useless to anyone else after it
    expires, and is never stored in the page.
-4. Progress is saved as they watch. A lesson counts as done at 90 per cent.
-   The course shows "4 of 10 lessons done".
+4. Progress is saved as they watch. A lesson counts as done once 95 per
+   cent of it has been played (a YouTube lesson when its player reports the
+   end). The course shows "4 of 10 lessons done".
+5. When every lesson of a course is done, the student gets a **certificate
+   of completion** (any kind of course): an A4 PDF with their name, the
+   course, the date completed (IST), the school and a serial number. It is
+   issued once and listed on the student's Learning tab.
 
 ## Step 5: premium enrolment
 
@@ -81,8 +86,20 @@ and has at least one video ready.
    and to the class teacher of the student's division (in-app notice).
 2. Either of them approves or refuses (with a reason the student sees).
    The student is told.
-3. The principal or class teacher can later revoke access.
-4. A student of another standard cannot ask; a student of another school
+3. Approval fixes the fee: the course's price at that moment (₹10 by
+   default; only the principal sets a price, and general and syllabus
+   courses are always free). The student sees **Fee to pay**; the lessons
+   stay locked until it is paid.
+4. Paying. With no online gateway (`LEARNING_PAYMENT_GATEWAY` empty, the
+   default) the family pays at the office and the principal or the
+   accountant presses **Record payment** (cash, UPI, card, cheque or bank
+   transfer; a reference unless cash). A receipt number (`LC-YYYYMMDD-…`)
+   is issued and the student and parents are told. With a gateway, the
+   student or a parent presses **Pay**. (`demo` is a test gateway that
+   succeeds at once, refused outside local and test.)
+5. The principal or class teacher can later revoke access. A fee already
+   paid stays paid, so approving again does not charge twice.
+6. A student of another standard cannot ask; a student of another school
    cannot even see the course.
 
 ## Step 6: parents and teachers
@@ -129,26 +146,30 @@ and has at least one video ready.
   admin.
 - Uploads are checked by content (not by file name), size-capped, and stored
   under server-chosen names.
-- Every create, edit, upload, enrolment decision and revoke is in the audit
-  log.
+- Every create, edit, upload, enrolment decision, revoke and payment is in
+  the audit log.
+- Only the principal changes a price (a teacher gets 403); only the
+  principal and the accountant record a payment; only the student or their
+  own parent pays online (anyone else gets 404).
+- A certificate is read only by the student, their parents, their teachers
+  and the principal of their school.
 
 ## Open questions for the owner
 
-1. **Paying for premium courses.** Built: premium means *approval*, not
-   payment. If families should pay, it can go through the existing fee
-   module (a fee item per course) later.
+1. **Online payment gateway.** Built: pay at the office and record it,
+   plus a test gateway. A real gateway (Razorpay, PayU…) needs a merchant
+   account and its webhook; the `PayOnline` step is where it plugs in.
 2. **Parent consent.** Should a parent also agree before a child's
    enrolment request reaches the school? Not built.
 3. **Subject teachers uploading.** Today only the principal and class
    teachers upload. Subject teachers could upload for the subjects they
    teach in that standard.
-4. **Storage size.** Videos sit on the server's disk. A 500 MB limit and a
-   small demo server (8 to 30 GB disk) hold a few dozen real lectures.
-   For real use, move them to S3 (the storage is behind one interface, so
-   this is a contained change) and consider re-encoding to several
+4. **Storage size.** Built: `MEDIA_S3_URL` empty keeps files on the server's
+   disk; set, new uploads go to S3 (encrypted, 5-minute presigned links) and
+   older files keep playing from disk. Still open: re-encoding to several
    qualities for slow connections.
 5. **YouTube downloads for the demo.** Downloading YouTube videos breaks
    YouTube's terms and usually the creator's copyright, so the demo uses
    short videos the seed generates itself, plus the option to add YouTube
    **links** to kind 1 and 2 courses.
-6. **Quizzes, certificates and comments** on lessons are not built.
+6. **Quizzes and comments** on lessons are not built. Certificates are.

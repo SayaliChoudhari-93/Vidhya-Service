@@ -277,8 +277,14 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	if err != nil {
 		return nil, fmt.Errorf("app.New: media folder: %w", err)
 	}
+	// S3 when MEDIA_S3_URL is set; otherwise the disk folder above.
+	if err := store.EnableS3(context.Background(), media.S3Config{URL: cfg.Server.MediaS3URL, Region: cfg.Server.MediaS3Region, Endpoint: cfg.Server.MediaS3Endpoint}); err != nil {
+		return nil, fmt.Errorf("app.New: %w", err)
+	}
+	logger.Log.Info("", "media: new uploads are stored on %s", store.Location())
 	a.LearningService = learning.NewService(repository.NewLearningRepository(gormDB), store, media.NewSigner(cfg.JWT.Secret),
 		a.FamilyNotifier, int64(cfg.Server.MaxVideoMB)<<20)
+	a.LearningService.SetPaymentGateway(cfg.Server.PaymentGateway)
 	a.FeesService.EnableFamilyNotices(a.FamilyNotifier)
 	a.CalendarService.EnableFamilyNotices(a.FamilyNotifier)
 	a.OperationsService.EnableFamilyNotices(a.FamilyNotifier)

@@ -225,7 +225,7 @@ func (e *testEnv) seedSchool(code string) *world {
 			UserID string `json:"userId"`
 		}
 		e.must(201, "POST", base+"/students", w.PrincipalTok, map[string]interface{}{
-			"firstName": "Stu", "lastName": n + code, "email": "s" + n + "@" + lc + ".test", "phone": nextPhone(),
+			"firstName": "Stu", "lastName": nm(n + code), "email": "s" + n + "@" + lc + ".test", "phone": nextPhone(),
 			"password": testPass, "admissionNumber": "ADM-" + n, "rollNumber": n, "classId": class,
 		}).json(&s)
 		return s.UserID
@@ -237,7 +237,7 @@ func (e *testEnv) seedSchool(code string) *world {
 		ID string `json:"id"`
 	}
 	e.must(201, "POST", base+"/parents", w.PrincipalTok, map[string]string{
-		"firstName": "Par", "lastName": "Ent" + code, "email": "p1@" + lc + ".test", "phone": nextPhone(), "password": testPass,
+		"firstName": "Par", "lastName": "Ent" + nm(code), "email": "p1@" + lc + ".test", "phone": nextPhone(), "password": testPass,
 	}).json(&p)
 	w.Parent1 = p.ID
 	e.must(201, "POST", base+"/parents/"+w.Parent1+"/children/"+w.Student1, w.PrincipalTok, nil)
@@ -281,7 +281,7 @@ func (e *testEnv) seedSchool(code string) *world {
 		ID string `json:"id"`
 	}
 	e.must(201, "POST", base+"/accountants", w.PrincipalTok, map[string]string{
-		"firstName": "Acc", "lastName": "Ount" + code, "email": "acc@" + lc + ".test", "phone": nextPhone(), "password": testPass,
+		"firstName": "Acc", "lastName": "Ount" + nm(code), "email": "acc@" + lc + ".test", "phone": nextPhone(), "password": testPass,
 	}).json(&acc)
 	w.Accountant = acc.ID
 	w.AccountantTok = e.tokenFor(w.Accountant)
@@ -329,4 +329,15 @@ func (e *testEnv) expert(w *world, teacherID string, subjectIDs ...string) {
 		ids = append(ids, h.SubjectID)
 	}
 	e.must(200, "PUT", "/v1/schools/"+w.SchoolID+"/teachers/"+teacherID+"/expertise", w.PrincipalTok, map[string]interface{}{"subjectIds": ids})
+}
+
+// nm turns a school code into letters for a person's name (names hold no
+// digits): "LCO2" -> "LCOC".
+func nm(code string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return 'A' + (r - '0')
+		}
+		return r
+	}, code)
 }

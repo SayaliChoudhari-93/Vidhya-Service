@@ -111,7 +111,7 @@ func TestMonthlyAttendanceRegister(t *testing.T) {
 	require.Len(t, rows, 1)
 	row := rows[0].(map[string]interface{})
 	require.Equal(t, w.Student1, row["studentId"])
-	require.Equal(t, "Stu 1MAR", row["name"])
+	require.Equal(t, "Stu BMAR", row["name"])
 	require.EqualValues(t, 1, row["present"])
 	require.EqualValues(t, 1, row["absent"])
 	require.EqualValues(t, 1, row["late"])
