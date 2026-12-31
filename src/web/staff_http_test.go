@@ -57,13 +57,34 @@ func forbiddenByRole(r resp) bool {
 	return r.Code == http.StatusForbidden && strings.Contains(r.Body.String(), "is not permitted")
 }
 
-func TestCustomRoles_OnlyAdminManages(t *testing.T) {
+// Only ADMIN and PRINCIPAL manage custom roles and STAFF users (the
+// owner's decision). Teachers, vice principals, accountants, families and
+// STAFF themselves never do, and a principal never for another school.
+func TestCustomRoles_OnlyAdminAndPrincipalManage(t *testing.T) {
 	e := newTestEnv(t, nil)
 	w := e.seedSchool("CRA")
+	other := e.seedSchool("CRZ")
 	base := "/v1/schools/" + w.SchoolID
 	body := map[string]interface{}{"name": "Substitute teacher", "permissions": []string{"attendance.mark"}}
 
-	for _, tok := range []string{w.PrincipalTok, w.Teacher1Tok, w.AccountantTok, w.Parent1Tok, w.Student1Tok} {
+	// The principal: their own school only.
+	pRole := e.must(201, "POST", base+"/custom-roles", w.PrincipalTok, map[string]interface{}{
+		"name": "Office assistant", "permissions": []string{"teachers.directory"}}).m()["id"].(string)
+	var staffRow map[string]interface{}
+	e.must(201, "POST", base+"/staff", w.PrincipalTok, map[string]string{
+		"firstName": "Asha", "lastName": "Office", "email": "asha.office@cra.test", "phone": "9876500001"}).json(&staffRow)
+	staffID := staffRow["id"].(string)
+	e.must(201, "POST", base+"/staff/"+staffID+"/assignments", w.PrincipalTok, map[string]interface{}{
+		"customRoleId": pRole, "validUntil": dateIn(30)})
+	require.Equal(t, 403, e.req("POST", "/v1/schools/"+other.SchoolID+"/custom-roles", w.PrincipalTok, body).Code)
+	require.Equal(t, 403, e.req("GET", "/v1/schools/"+other.SchoolID+"/staff", w.PrincipalTok, nil).Code)
+	// A principal (or any built-in role) can never take a custom role.
+	require.Equal(t, 400, e.req("POST", base+"/staff/"+w.Principal+"/assignments", w.PrincipalTok, map[string]interface{}{
+		"customRoleId": pRole, "validUntil": dateIn(30)}).Code)
+
+	// The STAFF user just made cannot manage roles either.
+	staffTok := e.tokenFor(staffID)
+	for _, tok := range []string{w.Teacher1Tok, w.AccountantTok, w.Parent1Tok, w.Student1Tok, staffTok} {
 		require.True(t, forbiddenByRole(e.req("POST", base+"/custom-roles", tok, body)))
 		require.True(t, forbiddenByRole(e.req("POST", base+"/staff", tok, map[string]string{"firstName": "X"})))
 		require.True(t, forbiddenByRole(e.req("GET", base+"/custom-roles", tok, nil)))
@@ -89,8 +110,10 @@ func TestCustomRoles_OnlyAdminManages(t *testing.T) {
 	upd := e.must(200, "PUT", base+"/custom-roles/"+roleID, e.admin, map[string]interface{}{"permissions": []string{"attendance.read"}}).m()
 	require.Equal(t, []interface{}{"attendance.read"}, upd["permissions"])
 
-	require.EqualValues(t, 1, e.count(&model.AuditLog{}, "action = ?", "CUSTOM_ROLE_CREATED"))
+	// Both roles (the principal's and the admin's) are in the audit log.
+	require.EqualValues(t, 2, e.count(&model.AuditLog{}, "action = ?", "CUSTOM_ROLE_CREATED"))
 	require.EqualValues(t, 1, e.count(&model.AuditLog{}, "action = ?", "CUSTOM_ROLE_UPDATED"))
+	require.EqualValues(t, 1, e.count(&model.AuditLog{}, "action = ? AND actor_id = ?", "CUSTOM_ROLE_CREATED", w.Principal))
 }
 
 func TestCustomRoles_AssignmentRules(t *testing.T) {
@@ -199,7 +222,7 @@ func TestCustomRoles_SubstituteTeacherScopedToDivision(t *testing.T) {
 	e := newTestEnv(t, nil)
 	w := e.seedSchool("CRF")
 	base := "/v1/schools/" + w.SchoolID
-	roleID := e.customRole(w, "Substitute teacher", model.PermAttendanceMark, model.PermStudentsDirectory, model.PermHomeworkManage)
+	roleID := e.customRole(w, "Substitute teacher", model.PermAttendanceMark, model.PermStudentsDirectory, model.PermHomeworkRead)
 	staffID := e.staffUser(w, "Sub")
 	asID := e.assign(w, staffID, roleID, w.Class1)
 	tok := e.tokenFor(staffID)
@@ -245,7 +268,7 @@ func TestCustomRoles_SubstituteTeacherScopedToDivision(t *testing.T) {
 	for _, p := range perms {
 		keys = append(keys, p["permission"].(string))
 	}
-	require.ElementsMatch(t, []string{"attendance.read", "attendance.mark", "students.directory", "homework.manage"}, keys)
+	require.ElementsMatch(t, []string{"attendance.read", "attendance.mark", "students.directory", "homework.read"}, keys)
 
 	// Revocation takes effect on the next request.
 	e.must(204, "DELETE", base+"/staff/"+staffID+"/assignments/"+asID, e.admin, nil)

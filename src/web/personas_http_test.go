@@ -121,8 +121,10 @@ func TestPersonaPrincipalDay(t *testing.T) {
 	for _, k := range []string{"studentCount", "attendanceRate30d", "feesCollected30d", "feesCollectedTotal", "upcomingMeetings"} {
 		require.Contains(t, d, k)
 	}
-	// Custom roles and fee unlock are the platform ADMIN's (the owner's decision).
-	e.must(403, "POST", base+"/custom-roles", P, map[string]interface{}{"name": "Librarian", "permissions": []string{"students.directory"}})
+	// The principal defines custom roles for their own school (the owner's
+	// decision); never for another school.
+	e.must(201, "POST", base+"/custom-roles", P, map[string]interface{}{"name": "Librarian", "permissions": []string{"students.directory"}})
+	e.must(403, "POST", "/v1/schools/"+other.SchoolID+"/custom-roles", P, map[string]interface{}{"name": "Librarian", "permissions": []string{"students.directory"}})
 	// Never another school.
 	e.must(403, "GET", "/v1/schools/"+other.SchoolID+"/students", P, nil)
 }

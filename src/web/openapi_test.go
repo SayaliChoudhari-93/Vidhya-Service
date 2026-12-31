@@ -48,6 +48,7 @@ import (
 	"vidhya-service/src/services/monitoring"
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
+	"vidhya-service/src/services/orgchart"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/people"
 	"vidhya-service/src/services/principal"
@@ -237,7 +238,8 @@ var apiDocs = map[string]apiOp{
 	"POST /v1/schools/{school_id}/accountants": {Tag: "People", Summary: "Create an accountant", Req: principal.CreateRequest{}, Resp: model.User{}, Status: 201,
 		Desc: "An accountant collects fees and runs fee reports, and cannot see marks or attendance. Without a password the accountant is invited by email. Accountants always sign in with two-factor authentication."},
 	"GET /v1/schools/{school_id}/custom-roles/permissions": {Tag: "Custom roles", Summary: "The permission catalogue", Resp: []model.PermissionInfo{},
-		Desc: "The fixed list of permissions a custom role may hold, with what each includes. Nothing outside it can be granted."},
+		Desc: "The fixed list of permissions a custom role may hold, grouped by area, with what each includes and whether it is narrowed to the assignment's divisions (`DIVISION`) or covers the whole school (`SCHOOL`: teachers, staff, reports). " +
+			"It is read-mostly by design: the only changes a custom role can make are marking attendance (students or teachers) and, for trustees, acting on complaints. Nothing creates, deletes, records marks, takes money, waives fees, changes settings or manages roles."},
 	"POST /v1/schools/{school_id}/custom-roles": {Tag: "Custom roles", Summary: "Create a custom role", Req: staffsvc.RoleRequest{}, Resp: model.CustomRole{}, Status: 201,
 		Desc: "A named set of permissions for a school's own needs, such as \"Substitute teacher\" or \"Temporary librarian\". Names are unique in the school and may not be a built-in role. Audited."},
 	"GET /v1/schools/{school_id}/custom-roles":           {Tag: "Custom roles", Summary: "List custom roles", Resp: []model.CustomRole{}},
@@ -246,9 +248,10 @@ var apiDocs = map[string]apiOp{
 		Desc: "Changes apply to every holder on their next request. `isActive: false` suspends every assignment of the role at once. Audited."},
 	"POST /v1/schools/{school_id}/staff": {Tag: "Custom roles", Summary: "Create a STAFF user", Req: staffsvc.CreateStaffRequest{}, Resp: model.User{}, Status: 201,
 		Desc: "A STAFF user is invited by email, always signs in with two-factor authentication, and reaches nothing until a custom role is assigned. Audited."},
-	"GET /v1/schools/{school_id}/staff": {Tag: "Custom roles", Summary: "List STAFF users", Resp: []model.User{}, Paged: true},
+	"GET /v1/schools/{school_id}/staff": {Tag: "Custom roles", Summary: "List STAFF users", Resp: []model.User{}, Paged: true,
+		Desc: "STAFF holding `staff.directory` see names only; phone and email need `staff.contact`."},
 	"POST /v1/schools/{school_id}/staff/{user_id}/assignments": {Tag: "Custom roles", Summary: "Assign a custom role", Req: staffsvc.AssignRequest{}, Resp: model.StaffAssignment{}, Status: 201,
-		Desc: "Gives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). Audited."},
+		Desc: "Gives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). A role holding only school-wide permissions (teachers, staff, reports) needs no divisions. ADMIN and PRINCIPAL only; only STAFF users can take a custom role. Audited."},
 	"GET /v1/schools/{school_id}/staff/{user_id}/assignments": {Tag: "Custom roles", Summary: "A STAFF user's assignments", Resp: []model.StaffAssignment{},
 		Desc: "Includes ended and revoked assignments, for review."},
 	"DELETE /v1/schools/{school_id}/staff/{user_id}/assignments/{assignment_id}": {Tag: "Custom roles", Summary: "Revoke an assignment", Status: 204,
@@ -611,6 +614,13 @@ var apiDocs = map[string]apiOp{
 	"GET /v1/schools/{school_id}/analytics/trends": {Tag: "Reports", Summary: "Attendance and fee collection by month", Resp: []schoolview.MonthTrend{},
 		Query: []string{"months:How many months up to this one, 1 to 12 (default 6)"}},
 	"GET /v1/schools/{school_id}/analytics/dashboard": {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
+	"GET /v1/schools/{school_id}/analytics/insights": {Tag: "Reports", Summary: "School charts: students, gender, staff, attendance", Resp: orgchart.Insights{},
+		Desc: "The numbers behind the charts screen, for the current academic year: students by gender, by standard and by division (boys, girls, other or not recorded); " +
+			"staff by kind; today's attendance of students and teachers; the attendance rate of each of the last 30 days and of each division. Aggregates only: nothing names a child."},
+	"GET /v1/schools/{school_id}/org-chart": {Tag: "Reports", Summary: "Organisation chart", Resp: orgchart.Chart{},
+		Desc: "The principal, vice principals, teachers (with the divisions they are class teacher of and the subjects they teach), accountants and staff (with their custom roles), " +
+			"and the class-wise chart: each division of the current year with its class teacher, subject teachers and head count by gender. Names and designations only, never contact details. " +
+			"A vice principal is a teacher with a title: the designation grants nothing. STAFF holding `staff.directory` get the teacher list only with `teachers.directory`, what teachers teach only with `teachers.workload`, and the divisions only with `reports.read`."},
 	"GET /v1/schools/{school_id}/audit-logs": {Tag: "Reports", Summary: "Audit log", Resp: []model.AuditLog{}, Paged: true,
 		Desc: "ADMIN and PRINCIPAL only. Every change by any role, refused attempts, sign-ins, and reads of sensitive student data " +
 			"(action `SENSITIVE_READ`: one row per request, `details` lists the fields and the students). Newest first.",
@@ -707,6 +717,8 @@ var fieldEnums = map[reflect.Type]map[string][]string{
 	reflect.TypeOf(complaint.UpdateRequest{}):         {"status": {model.ComplaintOpen, model.ComplaintInProgress, model.ComplaintResolved}},
 	reflect.TypeOf(familyconcern.RaiseRequest{}):      {"topic": model.FamilyConcernTopics},
 	reflect.TypeOf(fees.CollectRequest{}):             {"mode": fees.CounterModes},
+	reflect.TypeOf(teacher.CreateRequest{}):           {"designation": model.Designations},
+	reflect.TypeOf(teacher.UpdateRequest{}):           {"designation": model.Designations},
 	reflect.TypeOf(fees.CreatePlanRequest{}):          {"frequency": model.FeeFrequencies},
 	reflect.TypeOf(attendance.BulkEntry{}):            {"status": enumValues[reflect.TypeOf(model.AttendanceStatus(""))]},
 	reflect.TypeOf(attendance.MarkRequest{}):          {"status": enumValues[reflect.TypeOf(model.AttendanceStatus(""))]},

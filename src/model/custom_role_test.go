@@ -1,6 +1,7 @@
 package model
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -28,8 +29,37 @@ func TestCatalogueIsClosedAndIncludesAreKnown(t *testing.T) {
 			t.Fatalf("%q must not be a permission", bad)
 		}
 	}
-	if !KnownPermission(PermFeesCollect) {
-		t.Fatal("fees.collect must be known")
+	for _, retired := range []Permission{PermFeesCollect, PermMarksRecord, PermHomeworkManage} {
+		if KnownPermission(retired) {
+			t.Fatalf("%s is retired and must not be in the catalogue", retired)
+		}
+	}
+}
+
+// TestCatalogueHasNoRiskyPermission keeps the owner's rule: a custom role
+// reads, marks attendance and handles complaints (trustees), nothing else.
+// A new permission that writes must be added here on purpose.
+func TestCatalogueHasNoRiskyPermission(t *testing.T) {
+	writers := map[Permission]bool{PermAttendanceMark: true, PermTeachersAttendanceMark: true, PermComplaintsHandle: true}
+	for _, c := range Catalogue {
+		if c.Writes != writers[c.Key] {
+			t.Fatalf("%s: writes=%v; only %v may change anything", c.Key, c.Writes, writers)
+		}
+		for _, word := range []string{"create", "delete", "manage", "collect", "waive", "record", "settings", "role"} {
+			if strings.Contains(string(c.Key), word) {
+				t.Fatalf("%s looks like a risky permission (%q)", c.Key, word)
+			}
+		}
+		if c.Area == "" || (c.Scope != ScopeDivision && c.Scope != ScopeSchool) {
+			t.Fatalf("%s needs an area and a scope", c.Key)
+		}
+	}
+}
+
+func TestExpandDropsRetiredPermissions(t *testing.T) {
+	got := Expand([]Permission{PermFeesCollect, PermMarksRecord, PermHomeworkManage, PermFeesRead})
+	if len(got) != 1 || got[0] != PermFeesRead {
+		t.Fatalf("Expand = %v, want only fees.read", got)
 	}
 }
 

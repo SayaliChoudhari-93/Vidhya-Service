@@ -265,6 +265,8 @@ func pmString(field, low string) interface{} {
 		return "Postman sample " + field
 	case strings.Contains(low, "gender"):
 		return "FEMALE"
+	case low == "designation":
+		return model.DesignationTeacher
 	case strings.Contains(low, "blood"):
 		return "O+"
 	case strings.Contains(low, "grade"):

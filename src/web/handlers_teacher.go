@@ -6,6 +6,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/teacher"
 	"vidhya-service/src/util"
@@ -45,6 +46,11 @@ func handleListTeachers(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if !staffMay(r.Context(), model.PermTeachersContact) {
+			for i := range teachers {
+				teachers[i].Email, teachers[i].Phone = "", ""
+			}
+		}
 		util.WriteOK(w, teachers)
 	}
 }
@@ -64,6 +70,9 @@ func handleGetTeacher(a *app.App) http.HandlerFunc {
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
+		}
+		if !staffMay(r.Context(), model.PermTeachersContact) {
+			t.Email, t.Phone = "", ""
 		}
 		util.WriteOK(w, t)
 	}

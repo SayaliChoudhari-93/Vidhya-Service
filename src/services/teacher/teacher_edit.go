@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"vidhya-service/src/apperrors"
+	"vidhya-service/src/model"
 	"vidhya-service/src/util"
 )
 
@@ -16,6 +17,8 @@ type UpdateRequest struct {
 	LastName       *string `json:"lastName,omitempty"`
 	Phone          *string `json:"phone,omitempty"`
 	EmployeeNumber *string `json:"employeeNumber,omitempty"`
+	// Designation: TEACHER or VICE_PRINCIPAL (a title, never access).
+	Designation *string `json:"designation,omitempty"`
 }
 
 // Update changes a teacher of the school. The caller must already have
@@ -54,6 +57,14 @@ func (s *Service) Update(ctx context.Context, schoolID, userID string, req Updat
 			return nil, apperrors.WithMessage(apperrors.ErrConflict, "a teacher with this employee number already exists")
 		}
 		if err := s.teacherRepo.SetEmployeeNumber(ctx, userID, num); err != nil {
+			return nil, fmt.Errorf("teacher.Update: %w", err)
+		}
+	}
+	if req.Designation != nil {
+		if !model.ValidDesignation(*req.Designation) {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "designation must be TEACHER or VICE_PRINCIPAL")
+		}
+		if err := s.teacherRepo.SetDesignation(ctx, userID, *req.Designation); err != nil {
 			return nil, fmt.Errorf("teacher.Update: %w", err)
 		}
 	}

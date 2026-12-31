@@ -12,26 +12,43 @@ import (
 const RoleStaff Role = "STAFF"
 
 // Permission is one thing a custom role may allow. The catalogue is fixed
-// in code and limited to day-to-day work on children's records; nothing in
-// it creates users, changes roles, waives fees or changes school settings,
-// so a custom role can never be used to escalate privileges.
+// in code. By the owner's decision a custom role is an assistant's role:
+// it lets a STAFF user see records and mark attendance, nothing more. No
+// permission creates or deletes anything (users, students, homework,
+// exams), records marks, takes money, waives fees, changes settings or
+// manages roles, so a custom role can never be used to escalate
+// privileges or to make a risky change.
 type Permission string
 
-// The permission catalogue.
+// The permission catalogue. Keys read area.what[.action].
 const (
+	// Students (narrowed to the assignment's divisions).
 	PermStudentsDirectory Permission = "students.directory" // name, admission and roll number, division
 	PermStudentsProfile   Permission = "students.profile"   // full record: contact, date of birth, address, health
-	PermAttendanceRead    Permission = "attendance.read"
-	PermAttendanceMark    Permission = "attendance.mark"
-	PermMarksRead         Permission = "marks.read" // exam schedule and results
-	PermMarksRecord       Permission = "marks.record"
-	PermHomeworkManage    Permission = "homework.manage"
-	PermTimetableRead     Permission = "timetable.read" // timetable and subjects of a division
-	PermFeesRead          Permission = "fees.read"
-	PermFeesCollect       Permission = "fees.collect"
+	// Parents (of the students in the assignment's divisions).
+	PermParentsDirectory Permission = "parents.directory" // name and which child
+	PermParentsContact   Permission = "parents.contact"   // phone and email
+	// Teachers (school-wide: a teacher is not in one division).
+	PermTeachersDirectory      Permission = "teachers.directory" // name, employee number, designation
+	PermTeachersContact        Permission = "teachers.contact"   // phone and email
+	PermTeachersWorkload       Permission = "teachers.workload"  // which subjects and divisions they teach
+	PermTeachersTimetable      Permission = "teachers.timetable" // the whole school's timetable with teachers
+	PermTeachersAttendanceRead Permission = "teachers.attendance.read"
+	PermTeachersAttendanceMark Permission = "teachers.attendance.mark"
+	// Staff (school-wide): other STAFF users and accountants.
+	PermStaffDirectory Permission = "staff.directory" // names, designations, organisation chart
+	PermStaffContact   Permission = "staff.contact"   // phone and email
+	// Day-to-day work in the assignment's divisions.
+	PermAttendanceRead Permission = "attendance.read"
+	PermAttendanceMark Permission = "attendance.mark" // the only change to children's records a custom role allows
+	PermExamsRead      Permission = "exams.read"      // exam schedule only
+	PermMarksRead      Permission = "marks.read"      // exam results (includes the schedule)
+	PermHomeworkRead   Permission = "homework.read"
+	PermTimetableRead  Permission = "timetable.read" // timetable and subjects of a division
+	PermFeesRead       Permission = "fees.read"
 	// PermReportsRead is for trustees and management-committee members:
-	// school-wide totals only (students, staff, attendance rate, fees
-	// collected), never a child's name or record.
+	// school-wide totals and charts only (students, staff, attendance rate,
+	// fees collected), never a child's name or record.
 	PermReportsRead Permission = "reports.read"
 	// PermComplaintsHandle is for trustees: read and act on the complaint
 	// box (abuse reported by students and parents), including complaints
@@ -39,27 +56,69 @@ const (
 	PermComplaintsHandle Permission = "complaints.handle"
 )
 
+// Retired permissions: they allowed changes the owner decided a custom role
+// must never make. A role saved with one keeps the rest of its
+// permissions; the retired key is ignored and cannot be given again.
+const (
+	PermMarksRecord    Permission = "marks.record"
+	PermHomeworkManage Permission = "homework.manage"
+	PermFeesCollect    Permission = "fees.collect"
+)
+
+// Scope says whether a permission is narrowed to the assignment's
+// divisions or covers the whole school.
+type Scope string
+
+// Scopes.
+const (
+	ScopeDivision Scope = "DIVISION"
+	ScopeSchool   Scope = "SCHOOL"
+)
+
 // PermissionInfo describes a permission for the admin screen.
 type PermissionInfo struct {
 	Key         Permission   `json:"key"`
+	Area        string       `json:"area"`
 	Description string       `json:"description"`
+	Scope       Scope        `json:"scope"`
+	Writes      bool         `json:"writes,omitempty"`
 	Includes    []Permission `json:"includes,omitempty"`
 }
 
-// Catalogue lists every permission, with what each one includes.
+// Catalogue lists every permission, grouped by area, with what each one
+// includes.
 var Catalogue = []PermissionInfo{
-	{PermStudentsDirectory, "See students' name, admission number, roll number and division", nil},
-	{PermStudentsProfile, "See students' full record: contact details, date of birth, address, blood group", []Permission{PermStudentsDirectory}},
-	{PermAttendanceRead, "See attendance", nil},
-	{PermAttendanceMark, "Mark and correct attendance", []Permission{PermAttendanceRead}},
-	{PermMarksRead, "See exams and marks", nil},
-	{PermMarksRecord, "Enter and correct marks", []Permission{PermMarksRead}},
-	{PermHomeworkManage, "See and set homework", nil},
-	{PermTimetableRead, "See the timetable and subjects", nil},
-	{PermFeesRead, "See fees, payments and receipts", nil},
-	{PermFeesCollect, "Collect fee payments", []Permission{PermFeesRead}},
-	{PermReportsRead, "See school-wide totals (for trustees): numbers of students and staff, attendance rate, fees collected; no child's name or record", nil},
-	{PermComplaintsHandle, "Read and act on the complaint box (for trustees): abuse and bullying reported by students and parents, including complaints about the principal. Give it for all divisions only", nil},
+	{PermStudentsDirectory, "Students", "See students' name, admission number, roll number and division", ScopeDivision, false, nil},
+	{PermStudentsProfile, "Students", "See students' full record: contact details, date of birth, address, blood group", ScopeDivision, false, []Permission{PermStudentsDirectory}},
+	{PermParentsDirectory, "Parents", "See parents' names and which child is theirs", ScopeDivision, false, nil},
+	{PermParentsContact, "Parents", "See parents' phone number and email", ScopeDivision, false, []Permission{PermParentsDirectory}},
+	{PermTeachersDirectory, "Teachers", "See the list of teachers: name, employee number, designation", ScopeSchool, false, nil},
+	{PermTeachersContact, "Teachers", "See teachers' phone number and email", ScopeSchool, false, []Permission{PermTeachersDirectory}},
+	{PermTeachersWorkload, "Teachers", "See which subjects and divisions each teacher teaches", ScopeSchool, false, []Permission{PermTeachersDirectory}},
+	{PermTeachersTimetable, "Teachers", "See the whole school's timetable, with the teacher of each period", ScopeSchool, false, nil},
+	{PermTeachersAttendanceRead, "Teachers", "See teachers' attendance", ScopeSchool, false, nil},
+	{PermTeachersAttendanceMark, "Teachers", "Mark and correct teachers' attendance", ScopeSchool, true, []Permission{PermTeachersAttendanceRead}},
+	{PermStaffDirectory, "Staff", "See the list of staff and the organisation chart: names and designations", ScopeSchool, false, nil},
+	{PermStaffContact, "Staff", "See staff members' phone number and email", ScopeSchool, false, []Permission{PermStaffDirectory}},
+	{PermAttendanceRead, "Attendance", "See students' attendance", ScopeDivision, false, nil},
+	{PermAttendanceMark, "Attendance", "Mark and correct students' attendance", ScopeDivision, true, []Permission{PermAttendanceRead}},
+	{PermExamsRead, "Exams", "See the exam schedule", ScopeDivision, false, nil},
+	{PermMarksRead, "Exams", "See exam results and marks (cannot enter or change them)", ScopeDivision, false, []Permission{PermExamsRead}},
+	{PermHomeworkRead, "Academics", "See homework set for the division", ScopeDivision, false, nil},
+	{PermTimetableRead, "Academics", "See the division's timetable and subjects", ScopeDivision, false, nil},
+	{PermFeesRead, "Fees", "See fees, payments and receipts (cannot collect or waive)", ScopeDivision, false, nil},
+	{PermReportsRead, "Trustees", "See school-wide totals and charts: numbers of students and staff, attendance rate, fees collected; no child's name or record", ScopeSchool, false, nil},
+	{PermComplaintsHandle, "Trustees", "Read and act on the complaint box: abuse and bullying reported by students and parents, including complaints about the principal. Give it for all divisions only", ScopeDivision, true, nil},
+}
+
+// ScopeOf returns the scope of a permission (division for unknown keys).
+func ScopeOf(p Permission) Scope {
+	for _, c := range Catalogue {
+		if c.Key == p {
+			return c.Scope
+		}
+	}
+	return ScopeDivision
 }
 
 // KnownPermission reports whether p is in the catalogue.
@@ -73,9 +132,13 @@ func KnownPermission(p Permission) bool {
 }
 
 // Expand returns ps plus everything they include, sorted and unique.
+// Retired and unknown keys are dropped.
 func Expand(ps []Permission) []Permission {
 	set := map[Permission]bool{}
 	for _, p := range ps {
+		if !KnownPermission(p) {
+			continue // retired or unknown: never granted
+		}
 		set[p] = true
 		for _, c := range Catalogue {
 			if c.Key == p {

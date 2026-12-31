@@ -19,6 +19,7 @@ import (
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/repository"
 	"vidhya-service/src/util"
 )
 
@@ -58,8 +59,13 @@ func viewOf(u model.User) PersonView {
 
 // ListParents lists the school's parents with their linked children,
 // optionally filtered by q (part of a name, email or phone number).
-func (s *Service) ListParents(ctx context.Context, schoolID, q string, limit, offset int) ([]PersonView, error) {
+func (s *Service) ListParents(ctx context.Context, schoolID, q string, scope repository.DivisionScope, limit, offset int) ([]PersonView, error) {
 	query := s.db.WithContext(ctx).Where("school_id = ? AND role = ? AND deleted_at IS NULL", schoolID, model.RoleParent)
+	if !scope.All {
+		// Only parents with a child in the caller's divisions.
+		query = query.Where("id IN (SELECT ps.parent_user_id FROM parent_students ps JOIN students st ON st.user_id = ps.student_user_id "+
+			"WHERE ps.school_id = ? AND st.class_id IN ?)", schoolID, nonEmpty(scope.ClassIDs))
+	}
 	if q = strings.TrimSpace(q); q != "" {
 		if len(q) > 100 {
 			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "q must be at most 100 characters")
@@ -79,7 +85,7 @@ func (s *Service) ListParents(ctx context.Context, schoolID, q string, limit, of
 	for _, u := range users {
 		ids = append(ids, u.ID)
 	}
-	kids, err := s.childrenOf(ctx, schoolID, ids)
+	kids, err := s.childrenOf(ctx, schoolID, ids, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +99,7 @@ func (s *Service) ListParents(ctx context.Context, schoolID, q string, limit, of
 }
 
 // GetParent returns one parent of the school with their children.
-func (s *Service) GetParent(ctx context.Context, schoolID, id string) (*PersonView, error) {
+func (s *Service) GetParent(ctx context.Context, schoolID, id string, scope repository.DivisionScope) (*PersonView, error) {
 	u, err := s.user(ctx, schoolID, id)
 	if err != nil {
 		return nil, err
@@ -101,9 +107,12 @@ func (s *Service) GetParent(ctx context.Context, schoolID, id string) (*PersonVi
 	if u.Role != model.RoleParent {
 		return nil, apperrors.WithMessage(apperrors.ErrNotFound, "parent not found")
 	}
-	kids, err := s.childrenOf(ctx, schoolID, []string{id})
+	kids, err := s.childrenOf(ctx, schoolID, []string{id}, scope)
 	if err != nil {
 		return nil, err
+	}
+	if !scope.All && len(kids[id]) == 0 {
+		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "your custom role does not cover this parent's children")
 	}
 	v := viewOf(*u)
 	v.Children = kids[id]
@@ -113,7 +122,9 @@ func (s *Service) GetParent(ctx context.Context, schoolID, id string) (*PersonVi
 	return &v, nil
 }
 
-func (s *Service) childrenOf(ctx context.Context, schoolID string, parentIDs []string) (map[string][]ChildRef, error) {
+// childrenOf lists each parent's children; outside the scope's divisions a
+// child is left out.
+func (s *Service) childrenOf(ctx context.Context, schoolID string, parentIDs []string, scope repository.DivisionScope) (map[string][]ChildRef, error) {
 	out := map[string][]ChildRef{}
 	if len(parentIDs) == 0 {
 		return out, nil
@@ -121,7 +132,11 @@ func (s *Service) childrenOf(ctx context.Context, schoolID string, parentIDs []s
 	var rows []struct {
 		ParentUserID, StudentUserID, FirstName, LastName, AdmissionNumber, ClassName string
 	}
-	err := s.db.WithContext(ctx).Table("parent_students ps").
+	q := s.db.WithContext(ctx).Table("parent_students ps")
+	if !scope.All {
+		q = q.Where("st.class_id IN ?", nonEmpty(scope.ClassIDs))
+	}
+	err := q.
 		Select("ps.parent_user_id, ps.student_user_id, u.first_name, u.last_name, COALESCE(st.admission_number, '') AS admission_number, "+
 			"COALESCE(c.name, '') || CASE WHEN c.section IS NULL OR c.section = '' THEN '' ELSE '-' || c.section END AS class_name").
 		Joins("JOIN users u ON u.id = ps.student_user_id").
@@ -209,4 +224,12 @@ func (s *Service) UpdateContact(ctx context.Context, schoolID string, actor mode
 	}
 	v := viewOf(*u)
 	return &v, nil
+}
+
+// nonEmpty keeps an IN list valid when a scope holds no division.
+func nonEmpty(ids []string) []string {
+	if len(ids) == 0 {
+		return []string{""}
+	}
+	return ids
 }

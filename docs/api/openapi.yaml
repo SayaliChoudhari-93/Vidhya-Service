@@ -2676,6 +2676,8 @@ components:
       type: object
     ModelPermissionInfo:
       properties:
+        area:
+          type: string
         description:
           type: string
         includes:
@@ -2684,6 +2686,10 @@ components:
           type: array
         key:
           type: string
+        scope:
+          type: string
+        writes:
+          type: boolean
       type: object
     ModelPrivacyNotice:
       properties:
@@ -3614,6 +3620,224 @@ components:
           type: string
         title:
           type: string
+      type: object
+    OrgchartChart:
+      properties:
+        academicYear:
+          type: string
+        accountants:
+          items:
+            $ref: '#/components/schemas/OrgchartPerson'
+          type: array
+        divisions:
+          items:
+            $ref: '#/components/schemas/OrgchartDivision'
+          type: array
+        principals:
+          items:
+            $ref: '#/components/schemas/OrgchartPerson'
+          type: array
+        school:
+          type: string
+        staff:
+          items:
+            $ref: '#/components/schemas/OrgchartPerson'
+          type: array
+        teachers:
+          items:
+            $ref: '#/components/schemas/OrgchartPerson'
+          type: array
+        totals:
+          $ref: '#/components/schemas/OrgchartTotals'
+        vicePrincipals:
+          items:
+            $ref: '#/components/schemas/OrgchartPerson'
+          type: array
+      type: object
+    OrgchartCounts:
+      properties:
+        boys:
+          type: integer
+        girls:
+          type: integer
+        other:
+          type: integer
+        total:
+          type: integer
+      type: object
+    OrgchartDayRate:
+      properties:
+        date:
+          type: string
+        marked:
+          type: integer
+        present:
+          type: integer
+        rate:
+          type: number
+      type: object
+    OrgchartDivision:
+      properties:
+        classId:
+          type: string
+        classTeacher:
+          $ref: '#/components/schemas/OrgchartLite'
+        gradeLevel:
+          type: integer
+        name:
+          type: string
+        section:
+          type: string
+        standard:
+          type: string
+        students:
+          $ref: '#/components/schemas/OrgchartCounts'
+        subjects:
+          items:
+            $ref: '#/components/schemas/OrgchartSubjectTeacher'
+          type: array
+      type: object
+    OrgchartDivisionRate:
+      properties:
+        classId:
+          type: string
+        label:
+          type: string
+        marked:
+          type: integer
+        rate:
+          type: number
+      type: object
+    OrgchartGroup:
+      properties:
+        boys:
+          type: integer
+        classId:
+          type: string
+        girls:
+          type: integer
+        gradeLevel:
+          type: integer
+        label:
+          type: string
+        other:
+          type: integer
+        total:
+          type: integer
+      type: object
+    OrgchartInsights:
+      properties:
+        academicYear:
+          type: string
+        attendanceByDivision:
+          items:
+            $ref: '#/components/schemas/OrgchartDivisionRate'
+          type: array
+        attendanceToday:
+          $ref: '#/components/schemas/OrgchartStatusCounts'
+        attendanceTrend:
+          items:
+            $ref: '#/components/schemas/OrgchartDayRate'
+          type: array
+        byDivision:
+          items:
+            $ref: '#/components/schemas/OrgchartGroup'
+          type: array
+        byStandard:
+          items:
+            $ref: '#/components/schemas/OrgchartGroup'
+          type: array
+        date:
+          type: string
+        staff:
+          $ref: '#/components/schemas/OrgchartTotals'
+        students:
+          $ref: '#/components/schemas/OrgchartCounts'
+        teacherAttendanceToday:
+          $ref: '#/components/schemas/OrgchartStatusCounts'
+      type: object
+    OrgchartLite:
+      properties:
+        name:
+          type: string
+        userId:
+          type: string
+      type: object
+    OrgchartPerson:
+      properties:
+        classTeacherOf:
+          items:
+            type: string
+          type: array
+        customRoles:
+          items:
+            type: string
+          type: array
+        designation:
+          type: string
+        name:
+          type: string
+        role:
+          enum:
+            - ADMIN
+            - PRINCIPAL
+            - TEACHER
+            - STUDENT
+            - PARENT
+            - ACCOUNTANT
+          type: string
+        teaches:
+          items:
+            $ref: '#/components/schemas/OrgchartTeaching'
+          type: array
+        userId:
+          type: string
+      type: object
+    OrgchartStatusCounts:
+      properties:
+        absent:
+          type: integer
+        halfDay:
+          type: integer
+        late:
+          type: integer
+        leave:
+          type: integer
+        notMarked:
+          type: integer
+        present:
+          type: integer
+      type: object
+    OrgchartSubjectTeacher:
+      properties:
+        subject:
+          type: string
+        teacher:
+          $ref: '#/components/schemas/OrgchartLite'
+      type: object
+    OrgchartTeaching:
+      properties:
+        division:
+          type: string
+        subject:
+          type: string
+      type: object
+    OrgchartTotals:
+      properties:
+        accountants:
+          type: integer
+        divisions:
+          type: integer
+        principals:
+          type: integer
+        staff:
+          type: integer
+        students:
+          type: integer
+        teachers:
+          type: integer
+        vicePrincipals:
+          type: integer
       type: object
     ParentBlockRequest:
       properties:
@@ -4705,6 +4929,11 @@ components:
       type: object
     TeacherCreateRequest:
       properties:
+        designation:
+          enum:
+            - TEACHER
+            - VICE_PRINCIPAL
+          type: string
         email:
           type: string
         employeeNumber:
@@ -4726,6 +4955,8 @@ components:
       type: object
     TeacherTeacherView:
       properties:
+        designation:
+          type: string
         email:
           type: string
         employeeNumber:
@@ -4745,6 +4976,11 @@ components:
       type: object
     TeacherUpdateRequest:
       properties:
+        designation:
+          enum:
+            - TEACHER
+            - VICE_PRINCIPAL
+          type: string
         employeeNumber:
           type: string
         firstName:
@@ -7448,6 +7684,60 @@ paths:
         - PRINCIPAL
         - STAFF
       x-staff-permission: reports.read
+  /v1/schools/{school_id}/analytics/insights:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        The numbers behind the charts screen, for the current academic year: students by gender, by standard and by division (boys, girls, other or not recorded); staff by kind; today's attendance of students and teachers; the attendance rate of each of the last 30 days and of each division. Aggregates only: nothing names a child.
+
+        STAFF callers need the `reports.read` custom-role permission, and reach only the divisions it is assigned for.
+      operationId: getSchoolsSchoolIdAnalyticsInsights
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgchartInsights'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: 'School charts: students, gender, staff, attendance'
+      tags:
+        - Reports
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - STAFF
+      x-staff-permission: reports.read
   /v1/schools/{school_id}/analytics/trends:
     get:
       description: |-
@@ -8832,7 +9122,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
 
-        STAFF callers need the `marks.read` custom-role permission, and reach only the divisions it is assigned for.
+        STAFF callers need the `exams.read` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdClassesClassIdExams
       parameters:
         - in: path
@@ -8898,13 +9188,13 @@ paths:
         - STAFF
         - STUDENT
         - TEACHER
-      x-staff-permission: marks.read
+      x-staff-permission: exams.read
   /v1/schools/{school_id}/classes/{class_id}/homework:
     get:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.
 
-        STAFF callers need the `homework.manage` custom-role permission, and reach only the divisions it is assigned for.
+        STAFF callers need the `homework.read` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdClassesClassIdHomework
       parameters:
         - in: path
@@ -8970,7 +9260,7 @@ paths:
         - STAFF
         - STUDENT
         - TEACHER
-      x-staff-permission: homework.manage
+      x-staff-permission: homework.read
   /v1/schools/{school_id}/classes/{class_id}/subjects:
     get:
       description: |-
@@ -9911,7 +10201,7 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/custom-roles:
     get:
-      description: '**Roles:** ADMIN.'
+      description: '**Roles:** ADMIN, PRINCIPAL.'
       operationId: getSchoolsSchoolIdCustomRoles
       parameters:
         - in: path
@@ -9957,9 +10247,10 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
     post:
       description: |-
-        **Roles:** ADMIN.
+        **Roles:** ADMIN, PRINCIPAL.
 
         A named set of permissions for a school's own needs, such as "Substitute teacher" or "Temporary librarian". Names are unique in the school and may not be a built-in role. Audited.
       operationId: postSchoolsSchoolIdCustomRoles
@@ -10023,9 +10314,10 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/custom-roles/{role_id}:
     get:
-      description: '**Roles:** ADMIN.'
+      description: '**Roles:** ADMIN, PRINCIPAL.'
       operationId: getSchoolsSchoolIdCustomRolesRoleId
       parameters:
         - in: path
@@ -10074,9 +10366,10 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
     put:
       description: |-
-        **Roles:** ADMIN.
+        **Roles:** ADMIN, PRINCIPAL.
 
         Changes apply to every holder on their next request. `isActive: false` suspends every assignment of the role at once. Audited.
       operationId: putSchoolsSchoolIdCustomRolesRoleId
@@ -10139,12 +10432,13 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/custom-roles/permissions:
     get:
       description: |-
-        **Roles:** ADMIN.
+        **Roles:** ADMIN, PRINCIPAL.
 
-        The fixed list of permissions a custom role may hold, with what each includes. Nothing outside it can be granted.
+        The fixed list of permissions a custom role may hold, grouped by area, with what each includes and whether it is narrowed to the assignment's divisions (`DIVISION`) or covers the whole school (`SCHOOL`: teachers, staff, reports). It is read-mostly by design: the only changes a custom role can make are marking attendance (students or teachers) and, for trustees, acting on complaints. Nothing creates, deletes, records marks, takes money, waives fees, changes settings or manages roles.
       operationId: getSchoolsSchoolIdCustomRolesPermissions
       parameters:
         - in: path
@@ -10190,6 +10484,7 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/data-requests:
     get:
       description: |-
@@ -10713,7 +11008,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
 
-        STAFF callers need the `marks.read` custom-role permission, and reach only the divisions it is assigned for.
+        STAFF callers need the `exams.read` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdExamsExamId
       parameters:
         - in: path
@@ -10765,7 +11060,7 @@ paths:
         - PRINCIPAL
         - STAFF
         - TEACHER
-      x-staff-permission: marks.read
+      x-staff-permission: exams.read
     put:
       description: |-
         **Roles:** ADMIN, PRINCIPAL, TEACHER.
@@ -10956,11 +11251,9 @@ paths:
       x-staff-permission: marks.read
     post:
       description: |-
-        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
 
         The grade is computed from the school's grading bands.
-
-        STAFF callers need the `marks.record` custom-role permission, and reach only the divisions it is assigned for.
       operationId: postSchoolsSchoolIdExamsExamIdResults
       parameters:
         - in: path
@@ -11028,9 +11321,7 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
-        - STAFF
         - TEACHER
-      x-staff-permission: marks.record
   /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}:
     delete:
       description: |-
@@ -11090,11 +11381,9 @@ paths:
         - TEACHER
     put:
       description: |-
-        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
 
         Re-grades the result and records who changed it. Audited.
-
-        STAFF callers need the `marks.record` custom-role permission, and reach only the divisions it is assigned for.
       operationId: putSchoolsSchoolIdExamsExamIdResultsResultId
       parameters:
         - in: path
@@ -11161,17 +11450,13 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
-        - STAFF
         - TEACHER
-      x-staff-permission: marks.record
   /v1/schools/{school_id}/exams/{exam_id}/results/bulk:
     post:
       description: |-
-        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
 
         Send an `Idempotency-Key` header.
-
-        STAFF callers need the `marks.record` custom-role permission, and reach only the divisions it is assigned for.
       operationId: postSchoolsSchoolIdExamsExamIdResultsBulk
       parameters:
         - in: path
@@ -11241,9 +11526,7 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
-        - STAFF
         - TEACHER
-      x-staff-permission: marks.record
   /v1/schools/{school_id}/exams/{exam_id}/unpublish:
     post:
       description: |-
@@ -13239,11 +13522,9 @@ paths:
   /v1/schools/{school_id}/homework:
     post:
       description: |-
-        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
 
         Teachers only for classes they teach.
-
-        STAFF callers need the `homework.manage` custom-role permission, and reach only the divisions it is assigned for.
       operationId: postSchoolsSchoolIdHomework
       parameters:
         - in: path
@@ -13306,15 +13587,10 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
-        - STAFF
         - TEACHER
-      x-staff-permission: homework.manage
   /v1/schools/{school_id}/homework/{homework_id}:
     delete:
-      description: |-
-        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
-
-        STAFF callers need the `homework.manage` custom-role permission, and reach only the divisions it is assigned for.
+      description: '**Roles:** ADMIN, PRINCIPAL, TEACHER.'
       operationId: deleteSchoolsSchoolIdHomeworkHomeworkId
       parameters:
         - in: path
@@ -13360,16 +13636,12 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
-        - STAFF
         - TEACHER
-      x-staff-permission: homework.manage
     put:
       description: |-
-        **Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
 
         The class cannot change. Teachers only for classes they teach.
-
-        STAFF callers need the `homework.manage` custom-role permission, and reach only the divisions it is assigned for.
       operationId: putSchoolsSchoolIdHomeworkHomeworkId
       parameters:
         - in: path
@@ -13431,9 +13703,7 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
-        - STAFF
         - TEACHER
-      x-staff-permission: homework.manage
   /v1/schools/{school_id}/leave-requests:
     get:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -15118,12 +15388,68 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/org-chart:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        The principal, vice principals, teachers (with the divisions they are class teacher of and the subjects they teach), accountants and staff (with their custom roles), and the class-wise chart: each division of the current year with its class teacher, subject teachers and head count by gender. Names and designations only, never contact details. A vice principal is a teacher with a title: the designation grants nothing. STAFF holding `staff.directory` get the teacher list only with `teachers.directory`, what teachers teach only with `teachers.workload`, and the divisions only with `reports.read`.
+
+        STAFF callers need the `staff.directory` custom-role permission, and reach only the divisions it is assigned for.
+      operationId: getSchoolsSchoolIdOrgChart
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgchartChart'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Organisation chart
+      tags:
+        - Reports
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - STAFF
+      x-staff-permission: staff.directory
   /v1/schools/{school_id}/parents:
     get:
       description: |-
-        **Roles:** ADMIN, PRINCIPAL.
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
 
         The school's parents with their linked children, by name.
+
+        STAFF callers need the `parents.directory` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdParents
       parameters:
         - in: path
@@ -15191,6 +15517,8 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+        - STAFF
+      x-staff-permission: parents.directory
     post:
       description: '**Roles:** ADMIN, PRINCIPAL.'
       operationId: postSchoolsSchoolIdParents
@@ -15257,7 +15585,10 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/parents/{parent_id}:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        STAFF callers need the `parents.directory` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdParentsParentId
       parameters:
         - in: path
@@ -15307,6 +15638,8 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+        - STAFF
+      x-staff-permission: parents.directory
     put:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
@@ -17051,7 +17384,12 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/staff:
     get:
-      description: '**Roles:** ADMIN.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        STAFF holding `staff.directory` see names only; phone and email need `staff.contact`.
+
+        STAFF callers need the `staff.directory` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdStaff
       parameters:
         - in: path
@@ -17107,9 +17445,12 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
+        - STAFF
+      x-staff-permission: staff.directory
     post:
       description: |-
-        **Roles:** ADMIN.
+        **Roles:** ADMIN, PRINCIPAL.
 
         A STAFF user is invited by email, always signs in with two-factor authentication, and reaches nothing until a custom role is assigned. Audited.
       operationId: postSchoolsSchoolIdStaff
@@ -17173,10 +17514,11 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/staff/{user_id}/assignments:
     get:
       description: |-
-        **Roles:** ADMIN.
+        **Roles:** ADMIN, PRINCIPAL.
 
         Includes ended and revoked assignments, for review.
       operationId: getSchoolsSchoolIdStaffUserIdAssignments
@@ -17229,11 +17571,12 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
     post:
       description: |-
-        **Roles:** ADMIN.
+        **Roles:** ADMIN, PRINCIPAL.
 
-        Gives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). Audited.
+        Gives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). A role holding only school-wide permissions (teachers, staff, reports) needs no divisions. ADMIN and PRINCIPAL only; only STAFF users can take a custom role. Audited.
       operationId: postSchoolsSchoolIdStaffUserIdAssignments
       parameters:
         - in: path
@@ -17300,10 +17643,11 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/staff/{user_id}/assignments/{assignment_id}:
     delete:
       description: |-
-        **Roles:** ADMIN.
+        **Roles:** ADMIN, PRINCIPAL.
 
         Access ends on the user's next request. Audited.
       operationId: deleteSchoolsSchoolIdStaffUserIdAssignmentsAssignmentId
@@ -17355,6 +17699,7 @@ paths:
         - Custom roles
       x-roles:
         - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/student-fees:
     post:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -19544,11 +19889,9 @@ paths:
       x-staff-permission: fees.read
     post:
       description: |-
-        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, STAFF.
+        **Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.
 
         Issues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice. The child's parents are told at once (amount, date, mode, receipt number), in the app and by email. Separately, every morning families are reminded 3 days before an instalment falls due (with the late fee that applies) and told the day after it falls due unpaid.
-
-        STAFF callers need the `fees.collect` custom-role permission, and reach only the divisions it is assigned for.
       operationId: postSchoolsSchoolIdStudentsStudentIdPayments
       parameters:
         - in: path
@@ -19617,8 +19960,6 @@ paths:
         - ACCOUNTANT
         - ADMIN
         - PRINCIPAL
-        - STAFF
-      x-staff-permission: fees.collect
   /v1/schools/{school_id}/students/{student_id}/remarks:
     put:
       description: |-
@@ -20268,7 +20609,10 @@ paths:
         - PRINCIPAL
   /v1/schools/{school_id}/teacher-attendance:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        STAFF callers need the `teachers.attendance.read` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdTeacherAttendance
       parameters:
         - in: path
@@ -20331,8 +20675,13 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+        - STAFF
+      x-staff-permission: teachers.attendance.read
     post:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        STAFF callers need the `teachers.attendance.mark` custom-role permission, and reach only the divisions it is assigned for.
       operationId: postSchoolsSchoolIdTeacherAttendance
       parameters:
         - in: path
@@ -20395,9 +20744,14 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+        - STAFF
+      x-staff-permission: teachers.attendance.mark
   /v1/schools/{school_id}/teachers:
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        STAFF callers need the `teachers.directory` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdTeachers
       parameters:
         - in: path
@@ -20454,6 +20808,8 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+        - STAFF
+      x-staff-permission: teachers.directory
     post:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
@@ -20570,7 +20926,10 @@ paths:
         - ADMIN
         - PRINCIPAL
     get:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
+
+        STAFF callers need the `teachers.directory` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdTeachersTeacherId
       parameters:
         - in: path
@@ -20620,6 +20979,8 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+        - STAFF
+      x-staff-permission: teachers.directory
     put:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
@@ -20689,9 +21050,11 @@ paths:
   /v1/schools/{school_id}/timetable:
     get:
       description: |-
-        **Roles:** ADMIN, PRINCIPAL.
+        **Roles:** ADMIN, PRINCIPAL, STAFF.
 
         Every division's periods with class, subject and teacher names, by day and period.
+
+        STAFF callers need the `teachers.timetable` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdTimetable
       parameters:
         - in: path
@@ -20754,6 +21117,8 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+        - STAFF
+      x-staff-permission: teachers.timetable
     post:
       description: '**Roles:** ADMIN, PRINCIPAL.'
       operationId: postSchoolsSchoolIdTimetable

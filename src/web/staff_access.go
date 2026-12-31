@@ -108,3 +108,26 @@ func redactForStaff(ctx context.Context, s *model.StudentWithUser) {
 	s.DateOfBirth, s.ParentID, s.DOBProof = nil, nil, ""
 	s.Gender, s.Address, s.BloodGroup = "", "", ""
 }
+
+// isStaffCaller reports whether the caller is a STAFF user.
+func isStaffCaller(ctx context.Context) bool {
+	c := ClaimsFromContext(ctx)
+	return c != nil && c.Role == model.RoleStaff
+}
+
+// staffMay reports whether the caller may use perm anywhere in the school:
+// always for the built-in roles the route lets in, and for STAFF only when
+// an assignment in force grants it.
+func staffMay(ctx context.Context, perm model.Permission) bool {
+	return !isStaffCaller(ctx) || staffHas(ctx, perm, "")
+}
+
+// divisionsOf is the caller's division scope on this request: the whole
+// school for the built-in roles the route lets in, the custom role's
+// divisions for STAFF.
+func divisionsOf(ctx context.Context) repository.DivisionScope {
+	if isStaffCaller(ctx) {
+		return staffScope(ctx)
+	}
+	return repository.AllDivisions
+}

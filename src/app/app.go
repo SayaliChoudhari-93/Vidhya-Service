@@ -37,6 +37,7 @@ import (
 	"vidhya-service/src/services/monitoring"
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
+	"vidhya-service/src/services/orgchart"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/people"
 	"vidhya-service/src/services/principal"
@@ -87,6 +88,8 @@ type App struct {
 	MonitoringService *monitoring.Service
 	ComplianceService *compliance.Service
 	AnalyticsService  *analytics.Service
+	// OrgChart builds the organisation chart and the school charts data.
+	OrgChart          *orgchart.Service
 	GradingService    *grading.Service
 	OnboardingService *onboarding.Service
 	StaffService      *staff.Service
@@ -231,6 +234,7 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.MeService = me.NewService(repository.NewMeRepository(gormDB), feeRepo, a.FeesService)
 	a.ComplianceService = compliance.NewService(pilotRepo, attendanceRepo, examRepo, studentRepo, privacyRepo)
 	a.AnalyticsService = analytics.NewService(pilotRepo)
+	a.OrgChart = orgchart.NewService(gormDB)
 	a.OnboardingService = onboarding.NewService(gormDB, a.AuthService)
 	a.StaffService = staff.NewService(repository.NewStaffRepository(gormDB), a.AuthService)
 	a.ActivityService = activity.NewService(repository.NewActivityRepository(gormDB))

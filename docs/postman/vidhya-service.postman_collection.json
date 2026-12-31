@@ -256,7 +256,7 @@
               "mode": "raw",
               "raw": "{\n  \"description\": \"Postman sample description\",\n  \"name\": \"Librarian\",\n  \"permissions\": [\n    \"students.directory\"\n  ]\n}"
             },
-            "description": "**Roles:** ADMIN.\n\nA named set of permissions for a school's own needs, such as \"Substitute teacher\" or \"Temporary librarian\". Names are unique in the school and may not be a built-in role. Audited.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nA named set of permissions for a school's own needs, such as \"Substitute teacher\" or \"Temporary librarian\". Names are unique in the school and may not be a built-in role. Audited.",
             "header": [
               {
                 "key": "Content-Type",
@@ -503,7 +503,7 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{rand_email_1}}\",\n  \"firstName\": \"Riya\",\n  \"lastName\": \"Sharma\",\n  \"phone\": \"{{rand_phone_1}}\"\n}"
             },
-            "description": "**Roles:** ADMIN.\n\nA STAFF user is invited by email, always signs in with two-factor authentication, and reaches nothing until a custom role is assigned. Audited.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nA STAFF user is invited by email, always signs in with two-factor authentication, and reaches nothing until a custom role is assigned. Audited.",
             "header": [
               {
                 "key": "Content-Type",
@@ -583,7 +583,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{rand_email_1}}\",\n  \"employeeNumber\": \"{{rand_num_1}}\",\n  \"firstName\": \"Riya\",\n  \"lastName\": \"Sharma\",\n  \"password\": \"{{newUserPassword}}\",\n  \"phone\": \"{{rand_phone_1}}\"\n}"
+              "raw": "{\n  \"designation\": \"TEACHER\",\n  \"email\": \"{{rand_email_1}}\",\n  \"employeeNumber\": \"{{rand_num_1}}\",\n  \"firstName\": \"Riya\",\n  \"lastName\": \"Sharma\",\n  \"password\": \"{{newUserPassword}}\",\n  \"phone\": \"{{rand_phone_1}}\"\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL.\n\nWithout a password, the teacher is invited by email.",
             "header": [
@@ -711,7 +711,7 @@
               "mode": "raw",
               "raw": "{\n  \"allDivisions\": true,\n  \"customRoleId\": \"{{role_id}}\",\n  \"validFrom\": \"{{today}}\",\n  \"validUntil\": \"{{next_month}}\"\n}"
             },
-            "description": "**Roles:** ADMIN.\n\nGives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). Audited.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nGives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). A role holding only school-wide permissions (teachers, staff, reports) needs no divisions. ADMIN and PRINCIPAL only; only STAFF users can take a custom role. Audited.",
             "header": [
               {
                 "key": "Content-Type",
@@ -959,7 +959,7 @@
               "mode": "raw",
               "raw": "{\n  \"classId\": \"{{class_id}}\",\n  \"description\": \"Postman sample description\",\n  \"dueDate\": \"{{next_week}}\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nTeachers only for classes they teach.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nTeachers only for classes they teach.",
             "header": [
               {
                 "key": "Content-Type",
@@ -1166,7 +1166,7 @@
               "mode": "raw",
               "raw": "{\n  \"marksObtained\": 75,\n  \"remarks\": \"Postman sample remarks\",\n  \"studentId\": \"{{student_id}}\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nThe grade is computed from the school's grading bands.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nThe grade is computed from the school's grading bands.",
             "header": [
               {
                 "key": "Content-Type",
@@ -1736,7 +1736,7 @@
               "mode": "raw",
               "raw": "{\n  \"amount\": 1500,\n  \"mode\": \"CASH\",\n  \"note\": \"Postman sample note\",\n  \"paidOn\": \"{{today}}\",\n  \"reference\": \"Postman sample reference\",\n  \"studentFeeIds\": [\n    \"{{student_fee_id}}\"\n  ]\n}"
             },
-            "description": "**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, STAFF.\n\nIssues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice. The child's parents are told at once (amount, date, mode, receipt number), in the app and by email. Separately, every morning families are reminded 3 days before an instalment falls due (with the late fee that applies) and told the day after it falls due unpaid.",
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL.\n\nIssues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice. The child's parents are told at once (amount, date, mode, receipt number), in the app and by email. Separately, every morning families are reminded 3 days before an instalment falls due (with the late fee that applies) and told the day after it falls due unpaid.",
             "header": [
               {
                 "key": "Content-Type",
@@ -3598,7 +3598,7 @@
           ],
           "name": "Find parents",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nThe school's parents with their linked children, by name.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.\n\nThe school's parents with their linked children, by name.",
             "header": [
               {
                 "key": "Content-Type",
@@ -3710,7 +3710,7 @@
           ],
           "name": "List teachers",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.",
             "header": [
               {
                 "key": "Content-Type",
@@ -3760,7 +3760,7 @@
           ],
           "name": "A parent and their children",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.",
             "header": [
               {
                 "key": "Content-Type",
@@ -3879,7 +3879,7 @@
           ],
           "name": "Get a teacher",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.",
             "header": [
               {
                 "key": "Content-Type",
@@ -4152,7 +4152,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"employeeNumber\": \"{{rand_num_1}}\",\n  \"firstName\": \"Riya\",\n  \"lastName\": \"Sharma\",\n  \"phone\": \"{{rand_phone_1}}\"\n}"
+              "raw": "{\n  \"designation\": \"TEACHER\",\n  \"employeeNumber\": \"{{rand_num_1}}\",\n  \"firstName\": \"Riya\",\n  \"lastName\": \"Sharma\",\n  \"phone\": \"{{rand_phone_1}}\"\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL.\n\nOmitted fields keep their value. Email cannot be changed.",
             "header": [
@@ -4325,7 +4325,7 @@
           ],
           "name": "The whole school's timetable",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nEvery division's periods with class, subject and teacher names, by day and period.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.\n\nEvery division's periods with class, subject and teacher names, by day and period.",
             "header": [
               {
                 "key": "Content-Type",
@@ -4469,7 +4469,7 @@
               "mode": "raw",
               "raw": "{\n  \"description\": \"Postman sample description\",\n  \"dueDate\": \"{{next_week}}\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nThe class cannot change. Teachers only for classes they teach.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nThe class cannot change. Teachers only for classes they teach.",
             "header": [
               {
                 "key": "Content-Type",
@@ -4557,7 +4557,7 @@
               "mode": "raw",
               "raw": "{\n  \"date\": \"{{today}}\",\n  \"status\": \"PRESENT\",\n  \"teacherUserId\": \"{{teacher_id}}\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.",
             "header": [
               {
                 "key": "Content-Type",
@@ -4634,7 +4634,7 @@
           ],
           "name": "Staff attendance",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.",
             "header": [
               {
                 "key": "Content-Type",
@@ -5044,7 +5044,7 @@
               "mode": "raw",
               "raw": "{\n  \"results\": [\n    {\n      \"marksObtained\": 75,\n      \"remarks\": \"Postman sample remarks\",\n      \"studentId\": \"{{student_id}}\"\n    }\n  ]\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nSend an `Idempotency-Key` header.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nSend an `Idempotency-Key` header.",
             "header": [
               {
                 "key": "Content-Type",
@@ -5620,7 +5620,7 @@
               "mode": "raw",
               "raw": "{\n  \"marksObtained\": 75,\n  \"remarks\": \"Postman sample remarks\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.\n\nRe-grades the result and records who changed it. Audited.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nRe-grades the result and records who changed it. Audited.",
             "header": [
               {
                 "key": "Content-Type",
@@ -7993,7 +7993,7 @@
           ],
           "name": "List custom roles",
           "request": {
-            "description": "**Roles:** ADMIN.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.",
             "header": [
               {
                 "key": "Content-Type",
@@ -8029,7 +8029,7 @@
           ],
           "name": "List STAFF users",
           "request": {
-            "description": "**Roles:** ADMIN.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.\n\nSTAFF holding `staff.directory` see names only; phone and email need `staff.contact`.",
             "header": [
               {
                 "key": "Content-Type",
@@ -8079,7 +8079,7 @@
           ],
           "name": "The permission catalogue",
           "request": {
-            "description": "**Roles:** ADMIN.\n\nThe fixed list of permissions a custom role may hold, with what each includes. Nothing outside it can be granted.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nThe fixed list of permissions a custom role may hold, grouped by area, with what each includes and whether it is narrowed to the assignment's divisions (`DIVISION`) or covers the whole school (`SCHOOL`: teachers, staff, reports). It is read-mostly by design: the only changes a custom role can make are marking attendance (students or teachers) and, for trustees, acting on complaints. Nothing creates, deletes, records marks, takes money, waives fees, changes settings or manages roles.",
             "header": [
               {
                 "key": "Content-Type",
@@ -8116,7 +8116,7 @@
           ],
           "name": "Get a custom role",
           "request": {
-            "description": "**Roles:** ADMIN.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.",
             "header": [
               {
                 "key": "Content-Type",
@@ -8153,7 +8153,7 @@
           ],
           "name": "A STAFF user's assignments",
           "request": {
-            "description": "**Roles:** ADMIN.\n\nIncludes ended and revoked assignments, for review.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nIncludes ended and revoked assignments, for review.",
             "header": [
               {
                 "key": "Content-Type",
@@ -8195,7 +8195,7 @@
               "mode": "raw",
               "raw": "{\n  \"description\": \"Postman sample description\",\n  \"isActive\": false,\n  \"name\": \"Postman sample name\",\n  \"permissions\": [\n    \"students.directory\"\n  ]\n}"
             },
-            "description": "**Roles:** ADMIN.\n\nChanges apply to every holder on their next request. `isActive: false` suspends every assignment of the role at once. Audited.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nChanges apply to every holder on their next request. `isActive: false` suspends every assignment of the role at once. Audited.",
             "header": [
               {
                 "key": "Content-Type",
@@ -8846,6 +8846,42 @@
               }
             }
           ],
+          "name": "Organisation chart",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.\n\nThe principal, vice principals, teachers (with the divisions they are class teacher of and the subjects they teach), accountants and staff (with their custom roles), and the class-wise chart: each division of the current year with its class teacher, subject teachers and head count by gender. Names and designations only, never contact details. A vice principal is a teacher with a title: the designation grants nothing. STAFF holding `staff.directory` get the teacher list only with `teachers.directory`, what teachers teach only with `teachers.workload`, and the divisions only with `reports.read`.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "org-chart"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/org-chart"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "name": "School dashboard numbers",
           "request": {
             "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.",
@@ -8868,6 +8904,43 @@
                 "dashboard"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/analytics/dashboard"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "School charts: students, gender, staff, attendance",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.\n\nThe numbers behind the charts screen, for the current academic year: students by gender, by standard and by division (boys, girls, other or not recorded); staff by kind; today's attendance of students and teachers; the attendance rate of each of the last 30 days and of each division. Aggregates only: nothing names a child.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "analytics",
+                "insights"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/analytics/insights"
             }
           }
         },
@@ -11397,7 +11470,7 @@
           ],
           "name": "Revoke an assignment",
           "request": {
-            "description": "**Roles:** ADMIN.\n\nAccess ends on the user's next request. Audited.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nAccess ends on the user's next request. Audited.",
             "header": [
               {
                 "key": "Content-Type",
@@ -11845,7 +11918,7 @@
           ],
           "name": "Delete homework",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF, TEACHER.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.",
             "header": [
               {
                 "key": "Content-Type",

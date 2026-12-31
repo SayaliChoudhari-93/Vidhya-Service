@@ -22,10 +22,15 @@ func handleListParents(a *app.App) http.HandlerFunc {
 			return
 		}
 		page := util.ParsePagination(r)
-		rows, err := a.PeopleService.ListParents(r.Context(), schoolID, r.URL.Query().Get("q"), page.Limit, page.Offset)
+		rows, err := a.PeopleService.ListParents(r.Context(), schoolID, r.URL.Query().Get("q"), divisionsOf(r.Context()), page.Limit, page.Offset)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
+		}
+		if !staffMay(r.Context(), model.PermParentsContact) {
+			for i := range rows {
+				rows[i].Email, rows[i].Phone = "", ""
+			}
 		}
 		util.WriteOK(w, rows)
 	}
@@ -44,10 +49,13 @@ func handleGetParent(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		v, err := a.PeopleService.GetParent(r.Context(), schoolID, id)
+		v, err := a.PeopleService.GetParent(r.Context(), schoolID, id, divisionsOf(r.Context()))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
+		}
+		if !staffMay(r.Context(), model.PermParentsContact) {
+			v.Email, v.Phone = "", ""
 		}
 		util.WriteOK(w, v)
 	}
