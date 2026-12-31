@@ -105,6 +105,10 @@ type ServerConfig struct {
 	TrustProxyHeaders bool
 	// RateLimitPerMinute caps requests per client IP per route (0 = off).
 	RateLimitPerMinute int
+	// MediaDir holds uploaded lesson videos and syllabus PDFs (a Docker
+	// volume on a server). MaxVideoMB caps one video upload.
+	MediaDir   string
+	MaxVideoMB int
 }
 
 // DatabaseConfig configures the Postgres connection (works for local Postgres
@@ -177,6 +181,8 @@ func Read() (*Configuration, error) {
 			TrustProxyHeaders:  getEnvBool("APP_TRUST_PROXY_HEADERS", false),
 			RateLimitPerMinute: getEnvInt("APP_RATE_LIMIT_PER_MINUTE", 300),
 			IdempotencyTTL:     getEnvDuration("APP_IDEMPOTENCY_TTL", 24*time.Hour),
+			MediaDir:           getEnv("MEDIA_DIR", "./data/media"),
+			MaxVideoMB:         getEnvInt("LEARNING_MAX_VIDEO_MB", 500),
 		},
 		Database: DatabaseConfig{
 			Host:               getEnv("DB_HOST", "localhost"),

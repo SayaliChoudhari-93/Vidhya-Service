@@ -203,6 +203,46 @@
               "script": {
                 "exec": [
                   "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('course_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Make a course for every school",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"status\": \"DRAFT\",\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** ADMIN.\n\nAdmin only. Always GENERAL: no standard, no subject.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "courses"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/courses"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
                   "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('year_id', v); } catch (e) {} }"
                 ],
                 "type": "text/javascript"
@@ -613,6 +653,47 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 201 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([201, 403]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('syllabus_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Publish a syllabus",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"academicYear\": \"2026-27\",\n  \"content\": \"Postman sample content\",\n  \"gradeLevel\": 6,\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL.\n\nThe principal publishes a standard's syllabus for a year: gradeLevel, academicYear, title (3 to 200), optional subject and content (up to 20,000 characters). Attach the PDF with PUT .../file.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "syllabi"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/syllabi"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
                   "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('teacher_id', v); } catch (e) {} }"
                 ],
@@ -655,6 +736,48 @@
               "script": {
                 "exec": [
                   "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id; if (v) pm.collectionVariables.set('video_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Add a lesson to a course for every school",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"durationSeconds\": 1,\n  \"position\": 1,\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** ADMIN.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "courses",
+                "{{course_id}}",
+                "videos"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/courses/{{course_id}}/videos"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
                   "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j[1].id; if (v) pm.collectionVariables.set('class2_id', v); } catch (e) {} }"
                 ],
                 "type": "text/javascript"
@@ -687,6 +810,48 @@
                 "divisions"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/classes/divisions"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 201 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([201, 403]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('course_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Make a course",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"gradeLevel\": 6,\n  \"kind\": \"SYLLABUS\",\n  \"status\": \"DRAFT\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nA draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. Publish it (status PUBLISHED) once a video is ready.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "courses"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/courses"
             }
           }
         },
@@ -773,6 +938,50 @@
                 "assignments"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/staff/{{user_id}}/assignments"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 201 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([201, 403, 404]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id; if (v) pm.collectionVariables.set('video_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Add a lesson",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"durationSeconds\": 1,\n  \"position\": 1,\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nTitle (3 to 200), description, position, length. Either a YouTube link (`youtubeUrl`, https; not for PREMIUM, since anyone with a link can watch) or upload the file next with PUT .../videos/{video_id}/file.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "courses",
+                "{{course_id}}",
+                "videos"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/courses/{{course_id}}/videos"
             }
           }
         },
@@ -11392,6 +11601,1029 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Preview a lesson of a course for every school",
+          "request": {
+            "description": "**Roles:** ADMIN.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "videos",
+                "{{video_id}}",
+                "play"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/videos/{{video_id}}/play"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 201 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([201, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Ask to enrol in a premium course",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Postman sample note\"\n}"
+            },
+            "description": "**Roles:** STUDENT.\n\nA student of the course's standard asks; the principal and the student's class teacher are told. 409 when already asked or approved, or for a course that needs no enrolment. Asking again after a refusal or revoke reopens it.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "courses",
+                "{{course_id}}",
+                "enrolments"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/courses/{{course_id}}/enrolments"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Approve an enrolment",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nThe principal or the student's class teacher (another teacher: 404). 409 unless waiting. The student is told and can watch at once.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "enrolments",
+                "{{enrolment_id}}",
+                "approve"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/approve"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Refuse an enrolment",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nAs approve; the optional reason is shown to the student.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "enrolments",
+                "{{enrolment_id}}",
+                "reject"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/reject"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Withdraw an approved enrolment",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nPlayback stops at once, even on a link already handed out.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "enrolments",
+                "{{enrolment_id}}",
+                "revoke"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/revoke"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Get a link to play a lesson",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nFor a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved enrolment.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "videos",
+                "{{video_id}}",
+                "play"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/videos/{{video_id}}/play"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Save how far I watched",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"completed\": false,\n  \"durationSeconds\": 1,\n  \"positionSeconds\": 1\n}"
+            },
+            "description": "**Roles:** STUDENT.\n\nStudents only, on a video they may play. Complete at 90 per cent of the length (or `completed`); completion stays when rewatching.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "videos",
+                "{{video_id}}",
+                "progress"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/videos/{{video_id}}/progress"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Courses for every school",
+          "request": {
+            "description": "**Roles:** ADMIN.\n\nThe platform admin's GENERAL courses (first aid, fire safety), shown to every student of every school once published.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "courses"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/courses"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "One course for every school",
+          "request": {
+            "description": "**Roles:** ADMIN.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "courses",
+                "{{course_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/courses/{{course_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Video bytes behind a play link",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "No bearer token (a \u003cvideo\u003e element cannot send one): the link from .../play names one user and one video, expires in two hours, and the right to watch is checked again on every request. Supports Range for seeking. 404 for an expired, altered or revoked link.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "media",
+                "videos",
+                "{{token}}"
+              ],
+              "raw": "{{baseUrl}}/v1/media/videos/{{token}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Syllabi",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe principal and every teacher read every standard's syllabus; a student reads only their own standard's; a parent only their children's; the admin reads. Another school's: never.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "syllabi"
+              ],
+              "query": [
+                {
+                  "description": "a standard: -3 Nursery, -2 LKG, -1 UKG, 1 to 12",
+                  "disabled": true,
+                  "key": "gradeLevel",
+                  "value": ""
+                },
+                {
+                  "description": "e.g. 2026-27",
+                  "disabled": true,
+                  "key": "academicYear",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/syllabi"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Courses",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nWhat the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress`.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "courses"
+              ],
+              "query": [
+                {
+                  "description": "GENERAL, SYLLABUS or PREMIUM",
+                  "disabled": true,
+                  "key": "kind",
+                  "value": ""
+                },
+                {
+                  "description": "one standard",
+                  "disabled": true,
+                  "key": "gradeLevel",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/courses"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Premium enrolments",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe principal and admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "enrolments"
+              ],
+              "query": [
+                {
+                  "description": "REQUESTED, APPROVED, REJECTED or REVOKED",
+                  "disabled": true,
+                  "key": "status",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "One syllabus",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\n404 for a standard the caller does not read.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "syllabi",
+                "{{syllabus_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/syllabi/{{syllabus_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "One course with its lessons",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\n404 for a course of another school or standard, or a draft the caller did not make. Each lesson says whether the caller can play it; a student's lessons carry their position and completion.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "courses",
+                "{{course_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/courses/{{course_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "A student's courses and progress",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe courses as the student sees them, with progress. For the student, their parents, the teachers of their division, the principal and the admin.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "students",
+                "{{student_id}}",
+                "learning"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/students/{{student_id}}/learning"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Download the syllabus PDF",
+          "request": {
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nFor whoever may read the syllabus.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "syllabi",
+                "{{syllabus_id}}",
+                "file"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/syllabi/{{syllabus_id}}/file"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Change a course for every school",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** ADMIN.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "courses",
+                "{{course_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/courses/{{course_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Change a lesson of a course for every school",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"durationSeconds\": 1,\n  \"position\": 1,\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** ADMIN.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "videos",
+                "{{video_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/videos/{{video_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 415', function () { pm.expect(pm.response.code).to.be.oneOf([200, 415]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Upload a lesson's video (every school)",
+          "request": {
+            "description": "**Roles:** ADMIN.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "videos",
+                "{{video_id}}",
+                "file"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/videos/{{video_id}}/file"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Change a syllabus",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"academicYear\": \"2026-27\",\n  \"content\": \"Postman sample content\",\n  \"gradeLevel\": 1,\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL.\n\nThe principal changes any field; omitted fields stay.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "syllabi",
+                "{{syllabus_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/syllabi/{{syllabus_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Change a course",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nTitle, description, subject, status (DRAFT, PUBLISHED, ARCHIVED). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "courses",
+                "{{course_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/courses/{{course_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Change a lesson",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"durationSeconds\": 1,\n  \"position\": 1,\n  \"title\": \"Postman sample title\"\n}"
+            },
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nText, order or length, by whoever manages the course.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "videos",
+                "{{video_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/videos/{{video_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Attach the syllabus PDF",
+          "request": {
+            "description": "**Roles:** PRINCIPAL.\n\nThe raw PDF as the body (at most 20 MB; checked by its bytes, 415 otherwise). Header X-File-Name gives the name shown. Replaces an earlier PDF.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "syllabi",
+                "{{syllabus_id}}",
+                "file"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/syllabi/{{syllabus_id}}/file"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403 or 404 or 415', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 415]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Upload a lesson's video",
+          "request": {
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nThe raw MP4 or WebM as the body (checked by its bytes: 415 otherwise; 413 above LEARNING_MAX_VIDEO_MB, default 500). Stored on the server under a server-chosen name, never at a public URL. Replaces an earlier file.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "videos",
+                "{{video_id}}",
+                "file"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/videos/{{video_id}}/file"
+            }
+          }
+        }
+      ],
+      "name": "32 - Learning"
+    },
+    {
+      "description": "",
+      "item": [
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
@@ -11598,7 +12830,7 @@
           }
         }
       ],
-      "name": "32 - System"
+      "name": "33 - System"
     },
     {
       "description": "Worst cases. Each request passes only when the API refuses it (401, 403 or 400).",
@@ -12011,7 +13243,7 @@
           }
         }
       ],
-      "name": "33 - Negative checks (must be refused)"
+      "name": "34 - Negative checks (must be refused)"
     },
     {
       "description": "Deletes, exits, deactivation and sign-out. They run last so they do not break the requests before them.",
@@ -12638,6 +13870,44 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 204 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([204, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Delete a lesson",
+          "request": {
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nDeletes the file and progress too. 409 for the last ready video of a published course.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "learning",
+                "videos",
+                "{{video_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/videos/{{video_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 204 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([204, 409]); });"
                 ],
                 "type": "text/javascript"
@@ -13119,6 +14389,43 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 204 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([204, 403, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Remove a syllabus",
+          "request": {
+            "description": "**Roles:** PRINCIPAL.\n\nThe principal removes it and its PDF.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "syllabi",
+                "{{syllabus_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/syllabi/{{syllabus_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 204', function () { pm.expect(pm.response.code).to.be.oneOf([204]); });"
                 ],
                 "type": "text/javascript"
@@ -13147,6 +14454,42 @@
                 "{{teacher_id}}"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/teachers/{{teacher_id}}"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 204', function () { pm.expect(pm.response.code).to.be.oneOf([204]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Delete a lesson of a course for every school",
+          "request": {
+            "description": "**Roles:** ADMIN.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "videos",
+                "{{video_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/videos/{{video_id}}"
             }
           }
         },
@@ -13499,7 +14842,7 @@
           }
         }
       ],
-      "name": "34 - Last: sign out, switch off and delete"
+      "name": "35 - Last: sign out, switch off and delete"
     }
   ],
   "variable": [
@@ -13624,7 +14967,17 @@
       "value": ""
     },
     {
+      "key": "course_id",
+      "type": "string",
+      "value": ""
+    },
+    {
       "key": "emergency_id",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "enrolment_id",
       "type": "string",
       "value": ""
     },
@@ -13729,6 +15082,11 @@
       "value": ""
     },
     {
+      "key": "syllabus_id",
+      "type": "string",
+      "value": ""
+    },
+    {
       "key": "teacher_id",
       "type": "string",
       "value": ""
@@ -13739,7 +15097,17 @@
       "value": ""
     },
     {
+      "key": "token",
+      "type": "string",
+      "value": ""
+    },
+    {
       "key": "user_id",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "video_id",
       "type": "string",
       "value": ""
     },

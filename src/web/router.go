@@ -90,6 +90,12 @@ var complaintOverseers = []model.Role{model.RoleAdmin, model.RolePrincipal}
 // principalOnly acts on a complaint.
 var principalOnly = []model.Role{model.RolePrincipal}
 
+// learningReaders read syllabi and courses (each sees only what their role
+// and standard allow; services/learning). courseMakers make courses: the
+// principal, and class teachers for their own standard.
+var learningReaders = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleStudent, model.RoleParent}
+var courseMakers = []model.Role{model.RolePrincipal, model.RoleTeacher}
+
 // complaintReaders open one complaint: the overseers, or its filer.
 var complaintReaders = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleStudent, model.RoleParent, model.RoleTeacher, model.RoleAccountant}
 
@@ -201,6 +207,13 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	authRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		noteStaff(path, method, "", roles)
 		api.Handle(path, Chain(handler, authLimiter, authed, audited, RequireRoles(roles...))).Methods(method)
+	}
+
+	// uploadRoute is route() for a raw file body: named so the global body
+	// limit skips it; the handler caps the size itself (limitUpload).
+	uploadRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
+		noteStaff(path, method, "", roles)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), anyGrant, gate, roleGate)).Methods(method).Name(uploadRouteName)
 	}
 
 	bulkRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
@@ -597,6 +610,49 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/me/complaints/{complaint_id}/resolve", handleResolveMyComplaint(a), http.MethodPost, complaintFilers...)
 	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/meetings", handleScheduleComplaintMeeting(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
 	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel", handleCancelComplaintMeeting(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
+
+	// --------------------------------------------------------- learning ---
+	// Syllabus of each standard (the principal writes; staff read all, a
+	// student their standard, a parent their children's) and courses of
+	// videos in three kinds (docs/product/learning.md).
+	route("/v1/schools/{school_id}/syllabi", handleListSyllabi(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/syllabi", handleCreateSyllabus(a), http.MethodPost, principalOnly...)
+	route("/v1/schools/{school_id}/syllabi/{syllabus_id}", handleGetSyllabus(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/syllabi/{syllabus_id}", handleUpdateSyllabus(a), http.MethodPut, principalOnly...)
+	route("/v1/schools/{school_id}/syllabi/{syllabus_id}", handleDeleteSyllabus(a), http.MethodDelete, principalOnly...)
+	uploadRoute("/v1/schools/{school_id}/syllabi/{syllabus_id}/file", handleUploadSyllabusFile(a), http.MethodPut, principalOnly...)
+	route("/v1/schools/{school_id}/syllabi/{syllabus_id}/file", handleSyllabusFile(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/learning/courses", handleListCourses(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/learning/courses", handleCreateCourse(a), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/learning/courses/{course_id}", handleGetCourse(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/learning/courses/{course_id}", handleUpdateCourse(a), http.MethodPut, courseMakers...)
+	route("/v1/schools/{school_id}/learning/courses/{course_id}/videos", handleAddVideo(a), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/learning/courses/{course_id}/enrolments", handleEnrol(a), http.MethodPost, model.RoleStudent)
+	route("/v1/schools/{school_id}/learning/videos/{video_id}", handleUpdateVideo(a), http.MethodPut, courseMakers...)
+	route("/v1/schools/{school_id}/learning/videos/{video_id}", handleDeleteVideo(a), http.MethodDelete, courseMakers...)
+	uploadRoute("/v1/schools/{school_id}/learning/videos/{video_id}/file", handleUploadVideo(a), http.MethodPut, courseMakers...)
+	route("/v1/schools/{school_id}/learning/videos/{video_id}/play", handlePlayVideo(a), http.MethodPost, learningReaders...)
+	route("/v1/schools/{school_id}/learning/videos/{video_id}/progress", handleVideoProgress(a), http.MethodPost, model.RoleStudent)
+	route("/v1/schools/{school_id}/learning/enrolments", handleListEnrolments(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve", handleDecideEnrolment(a, model.EnrolmentApproved), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject", handleDecideEnrolment(a, model.EnrolmentRejected), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke", handleDecideEnrolment(a, model.EnrolmentRevoked), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/students/{student_id}/learning", handleStudentLearning(a), http.MethodGet, learningReaders...)
+	// Courses for every school, made by the platform admin.
+	route("/v1/learning/courses", handlePlatformCourses(a), http.MethodGet, adminOnly...)
+	route("/v1/learning/courses", handleCreatePlatformCourse(a), http.MethodPost, adminOnly...)
+	route("/v1/learning/courses/{course_id}", handleGetPlatformCourse(a), http.MethodGet, adminOnly...)
+	route("/v1/learning/courses/{course_id}", handleUpdatePlatformCourse(a), http.MethodPut, adminOnly...)
+	route("/v1/learning/courses/{course_id}/videos", handleAddPlatformVideo(a), http.MethodPost, adminOnly...)
+	route("/v1/learning/videos/{video_id}", handleUpdatePlatformVideo(a), http.MethodPut, adminOnly...)
+	route("/v1/learning/videos/{video_id}", handleDeletePlatformVideo(a), http.MethodDelete, adminOnly...)
+	uploadRoute("/v1/learning/videos/{video_id}/file", handleUploadPlatformVideo(a), http.MethodPut, adminOnly...)
+	route("/v1/learning/videos/{video_id}/play", handlePlayPlatformVideo(a), http.MethodPost, adminOnly...)
+	// The video bytes behind a signed play link (a <video> element sends no
+	// bearer token). Reviewed public route: the link names one user and one
+	// video, expires in 2 hours, and the user's right to watch is checked
+	// again on every request (services/learning OpenStream).
+	public("/v1/media/videos/{token}", handleStreamVideo(a), http.MethodGet)
 
 	// ---------------------------------------------------------- analytics ---
 	// Trustees and management-committee members get a custom role with

@@ -65,7 +65,7 @@ var folderOrder = []string{
 	"Auth", "Two-factor sign-in", "Schools", "Onboarding", "Users", "Calendar", "Classes and subjects", "People", "Students",
 	"Timetable and homework", "Attendance", "Exams and marks", "Fees", "Announcements", "Leave",
 	"Departments", "Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Role permissions", "Settings",
-	"Me", "Profile changes", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "Emergency button", "System",
+	"Me", "Profile changes", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "Emergency button", "Learning", "System",
 }
 
 // pmAlias maps a request field to the path variable holding its value.
@@ -343,6 +343,15 @@ var pmOverrides = map[string]map[string]interface{}{
 		"startDate": "{{next_week}}", "endDate": "{{next_month}}", "audience": map[string]interface{}{"gradeLevels": []int{6}},
 		"inCharges": []interface{}{map[string]interface{}{"userId": "{{teacher_id}}", "duty": "Coach"}}},
 	sp + "/announcements":                                             {"gradeLevel": nil},
+	"POST /v1/learning/courses":                                       {"kind": nil, "gradeLevel": nil, "subjectId": nil, "status": "DRAFT"},
+	"PUT /v1/learning/courses/{course_id}":                            {"status": nil, "subjectId": nil, "kind": nil, "gradeLevel": nil},
+	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":        {"status": nil, "kind": nil, "gradeLevel": nil},
+	sp + "/learning/courses":                                          {"kind": "SYLLABUS", "gradeLevel": 6, "status": "DRAFT"},
+	sp + "/syllabi":                                                   {"gradeLevel": 6, "academicYear": "2026-27"},
+	"POST /v1/learning/courses/{course_id}/videos":                    {"youtubeUrl": nil},
+	"PUT /v1/learning/videos/{video_id}":                              {"youtubeUrl": nil},
+	"PUT /v1/schools/{school_id}/learning/videos/{video_id}":          {"youtubeUrl": nil},
+	sp + "/learning/courses/{course_id}/videos":                       {"youtubeUrl": nil},
 	sp + "/attendance":                                                {"status": string(model.AttendancePresent), "date": "{{today}}"},
 	sp + "/meetings":                                                  {"mode": model.MeetingInPerson, "location": "Room 12"},
 	sp + "/students/{student_id}/payments":                            {"mode": "CASH", "paidOn": "{{today}}"},
@@ -459,6 +468,38 @@ var pmExpect = map[string][]int{
 	sp + "/emergencies/{emergency_id}/acknowledge":           {200, 403},
 	sp + "/emergencies/{emergency_id}/people":                {200, 403},
 	sp + "/emergencies/{emergency_id}/close":                 {200, 403},
+	// Learning: the run signs in as the platform admin, who makes the
+	// courses for every school (/v1/learning) and reads a school's
+	// syllabi, courses and enrolments, but never writes inside a school:
+	// the principal and class teachers do (403 here). Sign in as the
+	// principal to see 201/200. Lessons in a school course need one.
+	sp + "/syllabi": {201, 403},
+	"PUT /v1/schools/{school_id}/syllabi/{syllabus_id}":           {200, 403, 404},
+	"DELETE /v1/schools/{school_id}/syllabi/{syllabus_id}":        {204, 403, 404},
+	"PUT /v1/schools/{school_id}/syllabi/{syllabus_id}/file":      {200, 403, 404},
+	"GET /v1/schools/{school_id}/syllabi/{syllabus_id}":           {200, 404},
+	"GET /v1/schools/{school_id}/syllabi/{syllabus_id}/file":      {200, 404},
+	sp + "/learning/courses":                                      {201, 403},
+	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":    {200, 403, 404},
+	sp + "/learning/courses/{course_id}/videos":                   {201, 403, 404},
+	sp + "/learning/courses/{course_id}/enrolments":               {201, 403, 404},
+	"PUT /v1/schools/{school_id}/learning/videos/{video_id}":      {200, 403, 404},
+	"DELETE /v1/schools/{school_id}/learning/videos/{video_id}":   {204, 403, 404},
+	"PUT /v1/schools/{school_id}/learning/videos/{video_id}/file": {200, 403, 404, 415},
+	sp + "/learning/videos/{video_id}/play":                       {200, 403, 404, 409},
+	sp + "/learning/videos/{video_id}/progress":                   {200, 403, 404},
+	sp + "/learning/enrolments/{enrolment_id}/approve":            {200, 403, 404},
+	sp + "/learning/enrolments/{enrolment_id}/reject":             {200, 403, 404},
+	sp + "/learning/enrolments/{enrolment_id}/revoke":             {200, 403, 404},
+	// A lesson plays only once its video file is uploaded (a raw MP4 body,
+	// which the collection does not carry), so the sample lesson has no
+	// file: play and stream say 409 or 404.
+	"POST /v1/learning/videos/{video_id}/play": {200, 404, 409},
+	"PUT /v1/learning/videos/{video_id}/file":  {200, 415},
+	"GET /v1/media/videos/{token}":             {200, 404},
+	// A draft platform course is the admin's alone until published; it
+	// cannot be published without a ready lesson.
+	"GET /v1/schools/{school_id}/learning/courses/{course_id}": {200, 404},
 	// The sample fee was paid in full in the setup folder.
 	sp + "/student-fees/{student_fee_id}/waive": {200, 409},
 	// Deleting refuses while the sample data still uses the record
@@ -486,6 +527,8 @@ var pmSaves = map[string]map[string]string{
 	sp + "/students/{student_id}/payments":         {"payment_id": "j.id || (j.payment && j.payment.id)"},
 	sp + "/classes/divisions":                      {"class2_id": "j[1].id"},
 	"GET /v1/schools/{school_id}/me/notifications": {"notification_id": "j.notifications[0].id"},
+	"POST /v1/learning/courses/{course_id}/videos": {"video_id": "j.id"},
+	sp + "/learning/courses/{course_id}/videos":    {"video_id": "j.id"},
 }
 
 // pmRank fixes the order inside a folder where a state machine needs it

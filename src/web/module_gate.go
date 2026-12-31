@@ -29,6 +29,8 @@ var moduleByKey = map[string]string{
 	"announcements":  model.ModuleAnnouncements,
 	"leave-requests": model.ModuleLeave,
 	"activities":     model.ModuleActivities,
+	"learning":       model.ModuleLearning,
+	"syllabi":        model.ModuleLearning,
 }
 
 // moduleOfRoute returns the module a route template belongs to, or "" for

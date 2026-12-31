@@ -52,6 +52,9 @@ var publicRoutes = map[string]bool{
 	"/v1/auth/refresh":                true,
 	"/v1/auth/password-reset/request": true,
 	"/v1/auth/password-reset/confirm": true,
+	// A signed, expiring play link for one user and one video; the right
+	// to watch is re-checked on every request (services/learning).
+	"/v1/media/videos/{token}": true,
 }
 
 type checker struct {
@@ -148,7 +151,7 @@ func (c *checker) goFiles() []string {
 // Every route is authenticated and role-gated except the public allow-list.
 
 var (
-	reRouteCall = regexp.MustCompile(`^\s*(public|publicAuth|route|authRoute|bulkRoute)\("([^"]+)",\s*(\w+)\(`)
+	reRouteCall = regexp.MustCompile(`^\s*(public|publicAuth|route|authRoute|bulkRoute|uploadRoute)\("([^"]+)",\s*(\w+)\(`)
 	reRawHandle = regexp.MustCompile(`\b(api|router)\.(Handle|HandleFunc)\(`)
 )
 
@@ -196,7 +199,7 @@ func (c *checker) checkRouter() {
 		if isPublic && !publicRoutes[r.path] {
 			c.report("SEC-01", path, r.line, "%s is registered without authentication but is not on the reviewed public allow-list", r.path)
 		}
-		if r.kind == "route" || r.kind == "authRoute" || r.kind == "bulkRoute" {
+		if r.kind == "route" || r.kind == "authRoute" || r.kind == "bulkRoute" || r.kind == "uploadRoute" {
 			if !strings.Contains(lines[r.line-1], "...)") && !strings.Contains(lines[r.line-1], "model.Role") {
 				c.report("SEC-02", path, r.line, "route %s must declare an explicit role list", r.path)
 			}

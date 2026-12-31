@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"crypto/subtle"
+	"github.com/gorilla/mux"
 	"net/http"
 	"runtime/debug"
 	"strings"
@@ -248,6 +249,11 @@ func BodyLimitMiddleware(maxBytes int64) func(http.Handler) http.Handler {
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// File uploads (named uploadRouteName) cap their own size.
+			if rt := mux.CurrentRoute(r); rt != nil && rt.GetName() == uploadRouteName {
+				next.ServeHTTP(w, r)
+				return
+			}
 			if r.ContentLength > maxBytes {
 				util.WriteError(w, r, apperrors.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "request body too large"))
 				return

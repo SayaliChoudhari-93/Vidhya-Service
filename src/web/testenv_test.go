@@ -59,6 +59,7 @@ func newTestEnv(t *testing.T, env map[string]string) *testEnv {
 		"APP_SERVER_ALLOWED_ORIGINS": "https://app.vidhya.test",
 		"APP_PUBLIC_URL":             "https://app.vidhya.test",
 		"LOG_LEVEL":                  "ERROR",
+		"MEDIA_DIR":                  t.TempDir(),
 	}
 	for k, v := range env {
 		defaults[k] = v
