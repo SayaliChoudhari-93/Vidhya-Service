@@ -435,6 +435,13 @@ var pmExpect = map[string][]int{
 	// A head decides only pending leave; the sample leave may already be
 	// decided by the principal earlier in the run.
 	sp + "/departments/{subject_id}/leave-requests/{leave_id}/review": {200, 409},
+	// The marks lock: the sample exam may not be published yet (finalise
+	// needs published results), or already published (the exam itself no
+	// longer changes).
+	sp + "/exams/{exam_id}/finalise":                                     {200, 409},
+	"PUT /v1/schools/{school_id}/exams/{exam_id}":                        {200, 409},
+	"DELETE /v1/schools/{school_id}/exams/{exam_id}":                     {204, 409},
+	"DELETE /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}": {204, 409},
 	// The sample fee was paid in full in the setup folder.
 	sp + "/student-fees/{student_fee_id}/waive": {200, 409},
 	// Deleting refuses while the sample data still uses the record
@@ -449,6 +456,7 @@ var pmExpect = map[string][]int{
 // pmQuery fills in query parameters the route needs ("key=value").
 var pmQuery = map[string][]string{
 	"GET /v1/schools/{school_id}/students/search":                        {"q=Riya"},
+	"DELETE /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}": {"reason=re-check"},
 	"GET /v1/schools/{school_id}/classes/{class_id}/attendance-register": {"month={{this_month}}"},
 }
 

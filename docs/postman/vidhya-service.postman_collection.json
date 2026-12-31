@@ -1206,7 +1206,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"marksObtained\": 75,\n  \"remarks\": \"Postman sample remarks\",\n  \"studentId\": \"{{student_id}}\"\n}"
+              "raw": "{\n  \"marksObtained\": 75,\n  \"reason\": \"Recorded while testing the API from Postman\",\n  \"remarks\": \"Postman sample remarks\",\n  \"studentId\": \"{{student_id}}\"\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nThe grade is computed from the school's grading bands.",
             "header": [
@@ -5004,6 +5004,44 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Finalise the marks",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nLocks the marks before the 10-day correction window ends (they lock by themselves when it ends). Final marks can never be changed, deleted or unpublished, by anyone. Results must be published. Recorded in the audit log (EXAM_MARKS_FINALISED).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "exams",
+                "{{exam_id}}",
+                "finalise"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/exams/{{exam_id}}/finalise"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
@@ -5012,7 +5050,7 @@
           ],
           "name": "Publish results",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nShows the exam's results to students and parents and freezes them: marks cannot be entered, changed or deleted until it is unpublished.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nShows the exam's results to students and parents. The first time, it opens the 10-day correction window (correctionUntil): marks may still be corrected for re-checks or totalling errors, each change with a reason, audited with the old and new mark, and the student and parents are told. After the window, or once finalised, the marks are final (marksStage FINAL) and no one can change them.",
             "header": [
               {
                 "key": "Content-Type",
@@ -5050,7 +5088,7 @@
           ],
           "name": "Unpublish results",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nHides the results again so they can be corrected. Recorded in the audit log.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nHides the results again, only inside the correction window; the window keeps running. Refused (409) once the marks are final. Recorded in the audit log.",
             "header": [
               {
                 "key": "Content-Type",
@@ -5090,7 +5128,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"results\": [\n    {\n      \"marksObtained\": 75,\n      \"remarks\": \"Postman sample remarks\",\n      \"studentId\": \"{{student_id}}\"\n    }\n  ]\n}"
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\",\n  \"results\": [\n    {\n      \"marksObtained\": 75,\n      \"reason\": \"Recorded while testing the API from Postman\",\n      \"remarks\": \"Postman sample remarks\",\n      \"studentId\": \"{{student_id}}\"\n    }\n  ]\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nSend an `Idempotency-Key` header.",
             "header": [
@@ -5525,7 +5563,7 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                  "pm.test('status is 200 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
                 ],
                 "type": "text/javascript"
               }
@@ -5666,9 +5704,9 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"marksObtained\": 75,\n  \"remarks\": \"Postman sample remarks\"\n}"
+              "raw": "{\n  \"marksObtained\": 75,\n  \"reason\": \"Recorded while testing the API from Postman\",\n  \"remarks\": \"Postman sample remarks\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nRe-grades the result and records who changed it. Audited.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nRe-grades the result and records who changed it. After results are published a reason is required; refused (409) once the marks are final. Audited as MARKS_CHANGED with the old and new mark.",
             "header": [
               {
                 "key": "Content-Type",
@@ -11962,7 +12000,7 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 204', function () { pm.expect(pm.response.code).to.be.oneOf([204]); });"
+                  "pm.test('status is 204 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([204, 409]); });"
                 ],
                 "type": "text/javascript"
               }
@@ -11970,7 +12008,7 @@
           ],
           "name": "Delete a result",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nAudited.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nRefused (409) once the marks are final. Audited as MARKS_CHANGED with the old mark.",
             "header": [
               {
                 "key": "Content-Type",
@@ -11991,7 +12029,13 @@
                 "results",
                 "{{result_id}}"
               ],
-              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/exams/{{exam_id}}/results/{{result_id}}"
+              "query": [
+                {
+                  "key": "reason",
+                  "value": "re-check"
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/exams/{{exam_id}}/results/{{result_id}}?reason=re-check"
             }
           }
         },
@@ -12303,7 +12347,7 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 204', function () { pm.expect(pm.response.code).to.be.oneOf([204]); });"
+                  "pm.test('status is 204 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([204, 409]); });"
                 ],
                 "type": "text/javascript"
               }

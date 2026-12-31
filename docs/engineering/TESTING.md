@@ -85,6 +85,7 @@ test (rule TEST-01).
 | Role permissions | `role_permissions_http_test.go`: the catalogue only narrows the frozen role table; every permission of every role, switched off, refuses each route it gates, at that school only, never the admin; who may set which role; bad keys change nothing; audit; heads of department switched off | `services/rolepolicy` |
 | Heads of department | `department_http_test.go`: department scope, optional heads, the principal's decision is final | `services/department` |
 | Complaint box | `complaints_http_test.go`: anyone files about anyone, the person named never sees it, admin reads but cannot act, people search | `services/complaint` |
+| Marks lock and attendance window | `marks_lock_http_test.go`: reason needed in the 10-day window, old and new mark audited, family told, finalise by principal or admin only, final for everyone including the admin; `attendance_alerts_http_test.go`: teachers refused outside today and the 3 days before, the principal allowed. The complaint test also proves the principal's audit and email logs say nothing about a complaint about them. | `services/exam/report_card_test.go` (window fixed at first publication, day 10 locks by itself, early finalise) |
 | Activities | `activity_http_test.go` | `services/activity` |
 | Auth, MFA, lockout | `auth_http_test.go` | `services/auth` |
 | Audit of writes | `audit_writes_test.go` | |

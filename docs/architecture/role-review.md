@@ -77,7 +77,12 @@ including meetings. They have:
 
 - no fees or payments;
 - no Aadhaar and no reveal;
-- no publishing of results (the principal publishes);
+- no publishing of results (the principal publishes and finalises);
+- marks: no deadline before publishing; in the 10 days after, corrections
+  only with a reason (audited, family told); after that, or once the
+  principal finalises, no changes by anyone;
+- attendance: only today and the 3 days before; older dates go to the
+  principal;
 - no audit log and no school dashboard.
 
 Teachers see blood group and address, as the owner decided, but only the

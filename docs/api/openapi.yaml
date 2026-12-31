@@ -1035,6 +1035,8 @@ components:
       type: object
     ExamBulkRecordMarksRequest:
       properties:
+        reason:
+          type: string
         results:
           items:
             $ref: '#/components/schemas/ExamRecordMarksRequest'
@@ -1084,6 +1086,8 @@ components:
       properties:
         marksObtained:
           type: number
+        reason:
+          type: string
         remarks:
           type: string
         studentId:
@@ -1194,6 +1198,8 @@ components:
       properties:
         marksObtained:
           type: number
+        reason:
+          type: string
         remarks:
           type: string
       type: object
@@ -2282,6 +2288,9 @@ components:
       properties:
         classId:
           type: string
+        correctionUntil:
+          format: date-time
+          type: string
         createdAt:
           format: date-time
           type: string
@@ -2297,7 +2306,14 @@ components:
             - FINAL
             - QUIZ
           type: string
+        finalizedAt:
+          format: date-time
+          type: string
+        finalizedBy:
+          type: string
         id:
+          type: string
+        marksStage:
           type: string
         maxMarks:
           type: number
@@ -4771,6 +4787,9 @@ components:
           type: string
         className:
           type: string
+        correctionUntil:
+          format: date-time
+          type: string
         createdAt:
           format: date-time
           type: string
@@ -4786,7 +4805,14 @@ components:
             - FINAL
             - QUIZ
           type: string
+        finalizedAt:
+          format: date-time
+          type: string
+        finalizedBy:
+          type: string
         id:
+          type: string
+        marksStage:
           type: string
         maxMarks:
           type: number
@@ -11738,12 +11764,67 @@ paths:
         - ADMIN
         - PRINCIPAL
         - TEACHER
+  /v1/schools/{school_id}/exams/{exam_id}/finalise:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Locks the marks before the 10-day correction window ends (they lock by themselves when it ends). Final marks can never be changed, deleted or unpublished, by anyone. Results must be published. Recorded in the audit log (EXAM_MARKS_FINALISED).
+      operationId: postSchoolsSchoolIdExamsExamIdFinalise
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: exam_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelExam'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Finalise the marks
+      tags:
+        - Exams and marks
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/exams/{exam_id}/publish:
     post:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        Shows the exam's results to students and parents and freezes them: marks cannot be entered, changed or deleted until it is unpublished.
+        Shows the exam's results to students and parents. The first time, it opens the 10-day correction window (correctionUntil): marks may still be corrected for re-checks or totalling errors, each change with a reason, audited with the old and new mark, and the student and parents are told. After the window, or once finalised, the marks are final (marksStage FINAL) and no one can change them.
       operationId: postSchoolsSchoolIdExamsExamIdPublish
       parameters:
         - in: path
@@ -11931,7 +12012,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL, TEACHER.
 
-        Audited.
+        Refused (409) once the marks are final. Audited as MARKS_CHANGED with the old mark.
       operationId: deleteSchoolsSchoolIdExamsExamIdResultsResultId
       parameters:
         - in: path
@@ -11949,9 +12030,20 @@ paths:
           required: true
           schema:
             type: string
+        - description: Why (required once results are published)
+          in: query
+          name: reason
+          schema:
+            type: string
       responses:
         "204":
           description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
         "401":
           content:
             application/json:
@@ -11970,6 +12062,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
         "429":
           content:
             application/json:
@@ -11987,7 +12085,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL, TEACHER.
 
-        Re-grades the result and records who changed it. Audited.
+        Re-grades the result and records who changed it. After results are published a reason is required; refused (409) once the marks are final. Audited as MARKS_CHANGED with the old and new mark.
       operationId: putSchoolsSchoolIdExamsExamIdResultsResultId
       parameters:
         - in: path
@@ -12042,6 +12140,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
         "429":
           content:
             application/json:
@@ -12136,7 +12240,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        Hides the results again so they can be corrected. Recorded in the audit log.
+        Hides the results again, only inside the correction window; the window keeps running. Refused (409) once the marks are final. Recorded in the audit log.
       operationId: postSchoolsSchoolIdExamsExamIdUnpublish
       parameters:
         - in: path
@@ -12174,6 +12278,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
         "429":
           content:
             application/json:

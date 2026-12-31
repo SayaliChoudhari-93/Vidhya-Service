@@ -81,7 +81,7 @@ export const SECTIONS: Section[] = [
       { id: "calendar", label: "Exam calendar", view: "examcalendar", ops: ["GET ~/exams"], roles: ["ADMIN", "PRINCIPAL"] },
       { id: "exams", label: "Exams", ops: ["GET ~/classes/{class_id}/exams", "POST ~/exams", "POST ~/exams/standard", "GET ~/exams/{exam_id}", "PUT ~/exams/{exam_id}", "DELETE ~/exams/{exam_id}"] },
       { id: "marks", label: "Enter marks", view: "marks", ops: ["GET ~/exams/{exam_id}/results", "POST ~/exams/{exam_id}/results/bulk", "POST ~/exams/{exam_id}/results", "PUT ~/exams/{exam_id}/results/{result_id}", "DELETE ~/exams/{exam_id}/results/{result_id}"] },
-      { id: "publish", label: "Publish results", ops: ["POST ~/exams/{exam_id}/publish", "POST ~/exams/{exam_id}/unpublish"] },
+      { id: "publish", label: "Publish and finalise", ops: ["POST ~/exams/{exam_id}/publish", "POST ~/exams/{exam_id}/unpublish", "POST ~/exams/{exam_id}/finalise"] },
       { id: "report-cards", label: "Report cards", ops: ["GET ~/students/{student_id}/marksheet/report", "GET ~/students/{student_id}/marksheet", "GET ~/students/{student_id}/marksheet/pdf", "GET ~/students/{student_id}/marks/export.csv", "PUT ~/students/{student_id}/remarks"] },
       { id: "grading", label: "Grading bands", ops: ["GET ~/grading-bands", "POST ~/grading-bands", "PUT ~/grading-bands/{band_id}", "DELETE ~/grading-bands/{band_id}"] },
     ] },

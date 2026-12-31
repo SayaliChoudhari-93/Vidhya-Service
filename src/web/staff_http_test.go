@@ -230,7 +230,7 @@ func TestCustomRoles_SubstituteTeacherScopedToDivision(t *testing.T) {
 	e.must(200, "GET", base+"/classes/"+w.Class1+"/attendance?date=2026-07-01", tok, nil)
 	require.Equal(t, 403, e.req("GET", base+"/classes/"+w.Class2+"/attendance?date=2026-07-01", tok, nil).Code)
 	e.must(201, "POST", base+"/attendance", tok, map[string]string{
-		"studentId": w.Student1, "classId": w.Class1, "date": "2026-07-02", "status": "ABSENT",
+		"studentId": w.Student1, "classId": w.Class1, "date": istToday(0), "status": "ABSENT",
 	})
 	require.Equal(t, 403, e.req("POST", base+"/attendance", tok, map[string]string{
 		"studentId": w.Student2, "classId": w.Class2, "date": "2026-07-02", "status": "ABSENT",

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,18 +33,25 @@ type RecordMarksRequest struct {
 	StudentID     string  `json:"studentId"`
 	MarksObtained float64 `json:"marksObtained"`
 	Remarks       string  `json:"remarks,omitempty"`
+	// Reason is required once results are published (re-check, totalling
+	// error) and kept in the audit log.
+	Reason string `json:"reason,omitempty"`
 }
 
 // BulkRecordMarksRequest records marks for multiple students in one call -
 // the common "enter today's exam marks for the whole class" workflow.
 type BulkRecordMarksRequest struct {
 	Results []RecordMarksRequest `json:"results"`
+	// Reason applies to every row that gives none of its own.
+	Reason string `json:"reason,omitempty"`
 }
 
 // Service implements exam CRUD and marks entry/retrieval.
 type Service struct {
 	repo    *repository.ExamRepository
 	grading GradingLookup
+	changes ChangeLog
+	now     func() time.Time
 }
 
 // GradingLookup resolves grades from school-specific bands when configured.
@@ -53,7 +61,7 @@ type GradingLookup interface {
 
 // NewService creates an exam Service.
 func NewService(repo *repository.ExamRepository, grading GradingLookup) *Service {
-	return &Service{repo: repo, grading: grading}
+	return &Service{repo: repo, grading: grading, now: time.Now}
 }
 
 // CreateExam inserts a new exam for a school/class/subject.
@@ -204,7 +212,11 @@ func (s *Service) DeleteExam(ctx context.Context, schoolID, id string) error {
 
 // RecordMarks records (or corrects) one student's marks for an exam.
 func (s *Service) RecordMarks(ctx context.Context, schoolID, examID, evaluatedBy string, req RecordMarksRequest) (*model.ExamResult, error) {
-	exam, err := s.editableExam(ctx, schoolID, examID)
+	exam, err := s.examForMarks(ctx, schoolID, examID)
+	if err != nil {
+		return nil, err
+	}
+	reason, err := checkReason(exam.MarksStage, req.Reason)
 	if err != nil {
 		return nil, err
 	}
@@ -224,9 +236,18 @@ func (s *Service) RecordMarks(ctx context.Context, schoolID, examID, evaluatedBy
 		Remarks:       req.Remarks,
 		EvaluatedBy:   evaluatedBy,
 	}
+	old, err := s.repo.FindResult(ctx, examID, req.StudentID)
+	if err != nil {
+		return nil, fmt.Errorf("exam.RecordMarks: %w", err)
+	}
 	if err := s.repo.UpsertResult(ctx, result); err != nil {
 		return nil, fmt.Errorf("exam.RecordMarks: %w", err)
 	}
+	c := MarkChange{StudentID: result.StudentID, ResultID: result.ID, After: f64(result.MarksObtained), AfterRemarks: result.Remarks, Reason: reason}
+	if old != nil {
+		c.Before, c.BeforeRemarks = f64(old.MarksObtained), old.Remarks
+	}
+	s.report(ctx, exam, c)
 	return result, nil
 }
 
@@ -237,6 +258,9 @@ func (s *Service) RecordMarksBulk(ctx context.Context, schoolID, examID, evaluat
 	}
 	results := make([]model.ExamResult, 0, len(req.Results))
 	for _, r := range req.Results {
+		if strings.TrimSpace(r.Reason) == "" {
+			r.Reason = req.Reason
+		}
 		res, err := s.RecordMarks(ctx, schoolID, examID, evaluatedBy, r)
 		if err != nil {
 			return nil, err

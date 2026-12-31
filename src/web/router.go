@@ -113,6 +113,9 @@ var routePermissions = map[string]model.Permission{}
 //     own(...) for every referenced ID.
 func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is intentionally linear and easy to scan
 	cfg := a.Config
+	// Mark changes are audited with the old and new mark (see marks lock).
+	a.ExamService.OnMarksChanged(marksChangeAuditor(a))
+	a.AttendanceService.OnChanged(attendanceChangeAuditor(a))
 	router := mux.NewRouter().StrictSlash(true)
 	// Order matters: the correlation ID is assigned first, so the access
 	// log and a recovered panic both carry it, and AccessLog sits outside
@@ -387,6 +390,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}", handleDeleteExamResult(a), http.MethodDelete, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}/publish", handlePublishExam(a, true), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/exams/{exam_id}/unpublish", handlePublishExam(a, false), http.MethodPost, staff...)
+	// Lock the marks before the 10-day correction window ends (it locks by
+	// itself then). Final marks never change, for anyone.
+	route("/v1/schools/{school_id}/exams/{exam_id}/finalise", handleFinaliseExam(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}/remarks", handleSaveRemark(a), http.MethodPut, staffAndTeachers...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet", handleGetMarksheet(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet/report", handleGetMarksheetReport(a), http.MethodGet, anyRole...)

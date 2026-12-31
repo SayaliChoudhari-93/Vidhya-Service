@@ -4032,12 +4032,45 @@
    "response": "ModelExam"
   },
   {
+   "key": "POST /v1/schools/{school_id}/exams/{exam_id}/finalise",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/exams/{exam_id}/finalise",
+   "tag": "Exams and marks",
+   "summary": "Finalise the marks",
+   "description": "Locks the marks before the 10-day correction window ends (they lock by themselves when it ends). Final marks can never be changed, deleted or unpublished, by anyone. Results must be published. Recorded in the audit log (EXAM_MARKS_FINALISED).",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "exam_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "ModelExam"
+  },
+  {
    "key": "POST /v1/schools/{school_id}/exams/{exam_id}/publish",
    "method": "POST",
    "path": "/v1/schools/{school_id}/exams/{exam_id}/publish",
    "tag": "Exams and marks",
    "summary": "Publish results",
-   "description": "Shows the exam's results to students and parents and freezes them: marks cannot be entered, changed or deleted until it is unpublished.",
+   "description": "Shows the exam's results to students and parents. The first time, it opens the 10-day correction window (correctionUntil): marks may still be corrected for re-checks or totalling errors, each change with a reason, audited with the old and new mark, and the student and parents are told. After the window, or once finalised, the marks are final (marksStage FINAL) and no one can change them.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
@@ -4140,7 +4173,7 @@
    "path": "/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}",
    "tag": "Exams and marks",
    "summary": "Delete a result",
-   "description": "Audited.",
+   "description": "Refused (409) once the marks are final. Audited as MARKS_CHANGED with the old mark.",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
@@ -4169,6 +4202,13 @@
      "required": true,
      "description": "",
      "type": "string"
+    },
+    {
+     "name": "reason",
+     "in": "query",
+     "required": false,
+     "description": "Why (required once results are published)",
+     "type": "string"
     }
    ],
    "bodyRequired": false,
@@ -4180,7 +4220,7 @@
    "path": "/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}",
    "tag": "Exams and marks",
    "summary": "Correct a result",
-   "description": "Re-grades the result and records who changed it. Audited.",
+   "description": "Re-grades the result and records who changed it. After results are published a reason is required; refused (409) once the marks are final. Audited as MARKS_CHANGED with the old and new mark.",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
@@ -4257,7 +4297,7 @@
    "path": "/v1/schools/{school_id}/exams/{exam_id}/unpublish",
    "tag": "Exams and marks",
    "summary": "Unpublish results",
-   "description": "Hides the results again so they can be corrected. Recorded in the audit log.",
+   "description": "Hides the results again, only inside the correction window; the window keeps running. Refused (409) once the marks are final. Recorded in the audit log.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
@@ -11177,6 +11217,9 @@
     "results"
    ],
    "properties": {
+    "reason": {
+     "type": "string"
+    },
     "results": {
      "type": "array",
      "ref": "ExamRecordMarksRequest"
@@ -11245,6 +11288,9 @@
    "properties": {
     "marksObtained": {
      "type": "number"
+    },
+    "reason": {
+     "type": "string"
     },
     "remarks": {
      "type": "string"
@@ -11401,6 +11447,9 @@
    "properties": {
     "marksObtained": {
      "type": "number"
+    },
+    "reason": {
+     "type": "string"
     },
     "remarks": {
      "type": "string"
@@ -12968,6 +13017,10 @@
     "classId": {
      "type": "string"
     },
+    "correctionUntil": {
+     "type": "string",
+     "format": "date-time"
+    },
     "createdAt": {
      "type": "string",
      "format": "date-time"
@@ -12988,7 +13041,17 @@
       "QUIZ"
      ]
     },
+    "finalizedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "finalizedBy": {
+     "type": "string"
+    },
     "id": {
+     "type": "string"
+    },
+    "marksStage": {
      "type": "string"
     },
     "maxMarks": {
@@ -16547,6 +16610,10 @@
     "className": {
      "type": "string"
     },
+    "correctionUntil": {
+     "type": "string",
+     "format": "date-time"
+    },
     "createdAt": {
      "type": "string",
      "format": "date-time"
@@ -16567,7 +16634,17 @@
       "QUIZ"
      ]
     },
+    "finalizedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "finalizedBy": {
+     "type": "string"
+    },
     "id": {
+     "type": "string"
+    },
+    "marksStage": {
      "type": "string"
     },
     "maxMarks": {

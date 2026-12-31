@@ -61,7 +61,7 @@ func TestSchoolAlerts(t *testing.T) {
 		if i < 2 {
 			status = "PRESENT"
 		}
-		e.must(201, "POST", base+"/attendance", w.Teacher2Tok, map[string]string{
+		e.must(201, "POST", base+"/attendance", w.PrincipalTok, map[string]string{ // old dates: the principal
 			"studentId": w.Student2, "classId": w.Class2, "date": d, "status": status})
 	}
 

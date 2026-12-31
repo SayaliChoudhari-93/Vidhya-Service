@@ -98,9 +98,10 @@ func TestMonthlyAttendanceRegister(t *testing.T) {
 	other := e.seedSchool("MAS")
 	base := "/v1/schools/" + w.SchoolID
 	// The seed marked Student1 PRESENT on 2026-07-01.
-	e.must(201, "POST", base+"/attendance", w.Teacher1Tok, map[string]string{
+	// Old dates: only the principal may fill them in.
+	e.must(201, "POST", base+"/attendance", w.PrincipalTok, map[string]string{
 		"studentId": w.Student1, "classId": w.Class1, "date": "2026-07-02", "status": "ABSENT"})
-	e.must(201, "POST", base+"/attendance", w.Teacher1Tok, map[string]string{
+	e.must(201, "POST", base+"/attendance", w.PrincipalTok, map[string]string{
 		"studentId": w.Student1, "classId": w.Class1, "date": "2026-07-03", "status": "LATE"})
 
 	reg := e.must(200, "GET", base+"/classes/"+w.Class1+"/attendance-register?month=2026-07", w.Teacher1Tok, nil).m()

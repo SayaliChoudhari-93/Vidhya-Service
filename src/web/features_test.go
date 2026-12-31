@@ -74,14 +74,15 @@ func TestFeatureHappyPaths(t *testing.T) {
 
 	t.Run("attendance", func(t *testing.T) {
 		e.must(200, "GET", base+"/classes/"+w.Class1+"/attendance?date=2026-07-01", w.Teacher1Tok, nil)
-		r := e.req("POST", base+"/attendance/bulk", w.Teacher1Tok, map[string]interface{}{"classId": w.Class1, "date": "2026-07-06",
+		r := e.req("POST", base+"/attendance/bulk", w.Teacher1Tok, map[string]interface{}{"classId": w.Class1, "date": istToday(0),
 			"entries": []map[string]string{{"studentId": w.Student1, "status": "ABSENT"}}})
 		require.Contains(t, []int{200, 201}, r.Code, r.Body.String())
 		e.must(200, "GET", base+"/students/"+w.Student1+"/attendance", w.Parent1Tok, nil)
 		e.must(200, "GET", base+"/students/"+w.Student1+"/attendance/summary", w.Student1Tok, nil)
 		csv := e.must(200, "GET", base+"/students/"+w.Student1+"/attendance/export.csv", w.Parent1Tok, nil)
 		require.Contains(t, csv.Header().Get("Content-Type"), "csv")
-		e.must(204, "DELETE", base+"/attendance/"+w.Attendance1, w.Teacher1Tok, nil)
+		require.Equal(t, 403, e.req("DELETE", base+"/attendance/"+w.Attendance1, w.Teacher1Tok, nil).Code, "1 July is outside the teacher's 3-day window")
+		e.must(204, "DELETE", base+"/attendance/"+w.Attendance1, w.PrincipalTok, nil)
 	})
 
 	t.Run("exams, marks and report cards", func(t *testing.T) {

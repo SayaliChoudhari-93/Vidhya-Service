@@ -18,12 +18,12 @@ func TestAttendanceAndMarksStayInTheStudentsDivision(t *testing.T) {
 	for _, tok := range []string{w.PrincipalTok, w.Teacher1Tok} {
 		// Student2 is in Class2, not Class1.
 		r := e.req("POST", base+"/attendance", tok, map[string]string{
-			"studentId": w.Student2, "classId": w.Class1, "date": "2026-07-03", "status": "PRESENT"})
+			"studentId": w.Student2, "classId": w.Class1, "date": istToday(0), "status": "PRESENT"})
 		require.Equal(t, 400, r.Code, r.Body.String())
 		require.Contains(t, r.Body.String(), "class division")
 
 		r = e.req("POST", base+"/attendance/bulk", tok, map[string]interface{}{
-			"classId": w.Class1, "date": "2026-07-03", "entries": []map[string]string{
+			"classId": w.Class1, "date": istToday(0), "entries": []map[string]string{
 				{"studentId": w.Student1, "status": "PRESENT"},
 				{"studentId": w.Student2, "status": "ABSENT"}}})
 		require.Equal(t, 400, r.Code, r.Body.String())
@@ -41,7 +41,7 @@ func TestAttendanceAndMarksStayInTheStudentsDivision(t *testing.T) {
 
 	// The right division still works, and a repeated id is not a mismatch.
 	e.must(201, "POST", base+"/attendance/bulk", w.Teacher1Tok, map[string]interface{}{
-		"classId": w.Class1, "date": "2026-07-03", "entries": []map[string]string{
+		"classId": w.Class1, "date": istToday(0), "entries": []map[string]string{
 			{"studentId": w.Student1, "status": "PRESENT"}}})
 	e.must(201, "POST", base+"/exams/"+w.Exam1+"/results", w.Teacher1Tok, map[string]interface{}{
 		"studentId": w.Student1, "marksObtained": 30})

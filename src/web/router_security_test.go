@@ -370,6 +370,7 @@ var expectedRBAC = map[string]string{
 	"POST /v1/schools/{school_id}/exams/{exam_id}/results":                                   "ADMIN,PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/exams/{exam_id}/results/bulk":                              "ADMIN,PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/exams/{exam_id}/unpublish":                                 "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/exams/{exam_id}/finalise":                                  "ADMIN,PRINCIPAL",
 	"POST /v1/schools/{school_id}/fee-items":                                                 "ADMIN,PRINCIPAL",
 	"POST /v1/schools/{school_id}/fee-plans":                                                 "ADMIN,PRINCIPAL",
 	"POST /v1/schools/{school_id}/fee-plans/{fee_plan_id}/generate":                          "ADMIN,PRINCIPAL",

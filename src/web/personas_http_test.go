@@ -90,7 +90,7 @@ func TestPersonaTeacherDay(t *testing.T) {
 	} {
 		e.must(200, "GET", base+p, T, nil)
 	}
-	e.must(201, "POST", base+"/attendance", T, map[string]string{"studentId": w.Student1, "classId": w.Class1, "date": "2026-07-02", "status": "PRESENT"})
+	e.must(201, "POST", base+"/attendance", T, map[string]string{"studentId": w.Student1, "classId": w.Class1, "date": istToday(0), "status": "PRESENT"})
 	e.must(201, "POST", base+"/meetings", T, ptmBody(w.Class1, time.Now().Add(48*time.Hour).Truncate(time.Minute)))
 	// Safe: not another division, no fees, no admin screens, no Aadhaar.
 	for _, p := range []string{
