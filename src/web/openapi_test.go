@@ -39,6 +39,7 @@ import (
 	"vidhya-service/src/services/childprotection"
 	"vidhya-service/src/services/complaint"
 	"vidhya-service/src/services/compliance"
+	"vidhya-service/src/services/department"
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/familyconcern"
 	"vidhya-service/src/services/fees"
@@ -264,11 +265,13 @@ var apiDocs = map[string]apiOp{
 	"POST /v1/schools/{school_id}/parents/{parent_id}/children/{student_id}":   {Tag: "People", Summary: "Link a parent to a student", Resp: linkStatus{}, Status: 201},
 	"DELETE /v1/schools/{school_id}/parents/{parent_id}/children/{student_id}": {Tag: "People", Summary: "Unlink a parent from a student", Status: 204, Desc: "The parent loses access to the child's records at once."},
 	"POST /v1/schools/{school_id}/teachers":                                    {Tag: "People", Summary: "Create a teacher", Req: teacher.CreateRequest{}, Resp: teacher.TeacherView{}, Status: 201, Desc: "Without a password, the teacher is invited by email."},
-	"GET /v1/schools/{school_id}/teachers":                                     {Tag: "People", Summary: "List teachers", Resp: []teacher.TeacherView{}, Paged: true},
-	"GET /v1/schools/{school_id}/teachers/{teacher_id}":                        {Tag: "People", Summary: "Get a teacher", Resp: teacher.TeacherView{}},
-	"PUT /v1/schools/{school_id}/teachers/{teacher_id}":                        {Tag: "People", Summary: "Update a teacher", Req: teacher.UpdateRequest{}, Resp: teacher.TeacherView{}, Desc: "Omitted fields keep their value. Email cannot be changed."},
-	"DELETE /v1/schools/{school_id}/teachers/{teacher_id}":                     {Tag: "People", Summary: "Deactivate a teacher", Status: 204},
-	"POST /v1/schools/{school_id}/students":                                    {Tag: "People", Summary: "Create a student", Req: student.CreateRequest{}, Resp: model.StudentWithUser{}, Status: 201},
+	"GET /v1/schools/{school_id}/teachers": {Tag: "People", Summary: "List teachers", Resp: []teacher.TeacherView{}, Paged: true,
+		Query: []string{"subjectId:Only the experts in this subject (what the timetable and subject allocation offer)"},
+		Desc:  "With each teacher's expertise (subjects) and the departments they head."},
+	"GET /v1/schools/{school_id}/teachers/{teacher_id}":    {Tag: "People", Summary: "Get a teacher", Resp: teacher.TeacherView{}},
+	"PUT /v1/schools/{school_id}/teachers/{teacher_id}":    {Tag: "People", Summary: "Update a teacher", Req: teacher.UpdateRequest{}, Resp: teacher.TeacherView{}, Desc: "Omitted fields keep their value. Email cannot be changed."},
+	"DELETE /v1/schools/{school_id}/teachers/{teacher_id}": {Tag: "People", Summary: "Deactivate a teacher", Status: 204},
+	"POST /v1/schools/{school_id}/students":                {Tag: "People", Summary: "Create a student", Req: student.CreateRequest{}, Resp: model.StudentWithUser{}, Status: 201},
 	"POST /v1/schools/{school_id}/students/bulk-import": {Tag: "People", Summary: "Import students from CSV", ReqContent: "text/csv", Resp: operations.BulkImportResult{}, Status: 201,
 		Desc: "CSV header: `firstName,lastName,email,phone,password,admissionNumber,rollNumber,classId`. Send an `Idempotency-Key` header."},
 	"POST /v1/schools/{school_id}/students/moves": {Tag: "People", Summary: "Move students between divisions", Req: operations.BulkMoveRequest{}, Resp: operations.BulkMoveResult{},
@@ -613,7 +616,25 @@ var apiDocs = map[string]apiOp{
 	"PUT /v1/schools/{school_id}/retention-policy": {Tag: "Data protection", Summary: "Set the data retention policy", Req: model.DataRetentionPolicy{}, Resp: model.DataRetentionPolicy{}},
 	"GET /v1/schools/{school_id}/analytics/trends": {Tag: "Reports", Summary: "Attendance and fee collection by month", Resp: []schoolview.MonthTrend{},
 		Query: []string{"months:How many months up to this one, 1 to 12 (default 6)"}},
-	"GET /v1/schools/{school_id}/analytics/dashboard": {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
+	"GET /v1/schools/{school_id}/analytics/dashboard":             {Tag: "Reports", Summary: "School dashboard numbers", Resp: analytics.DashboardStats{}},
+	"GET /v1/schools/{school_id}/teachers/{teacher_id}/expertise": {Tag: "Departments", Summary: "A teacher's subjects (expertise)", Resp: []department.SubjectRef{}},
+	"PUT /v1/schools/{school_id}/teachers/{teacher_id}/expertise": {Tag: "Departments", Summary: "Set a teacher's subjects (expertise)", Req: department.SetExpertiseRequest{}, Resp: []department.SubjectRef{},
+		Desc: "Replaces the subjects the teacher may teach. Only an expert can be given a subject in a division or a timetable period (400 otherwise). " +
+			"A subject the teacher still teaches somewhere, or whose department they head, cannot be removed until that changes (409). Audited."},
+	"PUT /v1/schools/{school_id}/subjects/{subject_id}/hod": {Tag: "Departments", Summary: "Appoint the head of department", Req: department.SetHODRequest{}, Resp: department.Department{},
+		Desc: "Appoints an active teacher expert in the subject as its head of department (HOD); an empty teacherId removes the head. " +
+			"An HOD keeps every teacher's access and gains, for this department only, its teachers, their attendance and their leave. Audited."},
+	"GET /v1/schools/{school_id}/departments": {Tag: "Departments", Summary: "Departments with their heads and teachers", Resp: []department.Department{},
+		Desc: "Each subject with its head and its teachers (the subject's experts; a teacher expert in two subjects is in both). ADMIN and PRINCIPAL see every department; a teacher only the departments they head (none otherwise)."},
+	"GET /v1/schools/{school_id}/departments/{subject_id}/teacher-attendance": {Tag: "Departments", Summary: "The department's teacher attendance", Resp: []model.TeacherAttendance{},
+		Query: []string{"from:First day, YYYY-MM-DD (default: the 1st of this month)", "to:Last day, YYYY-MM-DD (default: today)"},
+		Desc:  "For the head of the department (or ADMIN, PRINCIPAL). Only the department's teachers."},
+	"POST /v1/schools/{school_id}/departments/{subject_id}/teacher-attendance": {Tag: "Departments", Summary: "Mark a department teacher's attendance", Req: operations.TeacherAttendanceRequest{}, Resp: model.TeacherAttendance{}, Status: 201,
+		Desc: "For the head of the department (or ADMIN, PRINCIPAL), for a teacher of the department only. An HOD never marks their own attendance."},
+	"GET /v1/schools/{school_id}/departments/{subject_id}/leave-requests": {Tag: "Departments", Summary: "The department's teachers' leave", Resp: []model.LeaveRequest{}, Paged: true,
+		Query: []string{"status:PENDING, APPROVED or REJECTED"}, Desc: "For the head of the department (or ADMIN, PRINCIPAL). Only the department's teachers, newest first."},
+	"POST /v1/schools/{school_id}/departments/{subject_id}/leave-requests/{leave_id}/review": {Tag: "Departments", Summary: "Approve or reject a department teacher's leave", Req: operations.ReviewLeaveRequest{}, Resp: model.LeaveRequest{},
+		Desc: "For the head of the department (or ADMIN, PRINCIPAL), for a teacher of the department only. An HOD's own leave goes to the principal."},
 	"GET /v1/schools/{school_id}/analytics/insights": {Tag: "Reports", Summary: "School charts: students, gender, staff, attendance", Resp: orgchart.Insights{},
 		Desc: "The numbers behind the charts screen, for the current academic year: students by gender, by standard and by division (boys, girls, other or not recorded); " +
 			"staff by kind; today's attendance of students and teachers; the attendance rate of each of the last 30 days and of each division. Aggregates only: nothing names a child."},

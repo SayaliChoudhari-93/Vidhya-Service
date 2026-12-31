@@ -47,6 +47,19 @@ type Person struct {
 	Teaches        []Teaching `json:"teaches,omitempty"`
 	// CustomRoles are a STAFF member's custom roles in force today.
 	CustomRoles []string `json:"customRoles,omitempty"`
+	// Expertise is the subjects a teacher may teach; HeadOf the subjects
+	// whose department they head.
+	Expertise []string `json:"expertise,omitempty"`
+	HeadOf    []string `json:"headOf,omitempty"`
+}
+
+// Dept is a department on the chart: a subject, its head and its teachers
+// (the subject's experts; a teacher expert in two subjects is in both).
+type Dept struct {
+	SubjectID string `json:"subjectId"`
+	Subject   string `json:"subject"`
+	HOD       *Lite  `json:"hod,omitempty"`
+	Teachers  []Lite `json:"teachers"`
 }
 
 // Lite names a person in a division card.
@@ -112,6 +125,7 @@ type Chart struct {
 	Principals     []Person   `json:"principals"`
 	VicePrincipals []Person   `json:"vicePrincipals"`
 	Teachers       []Person   `json:"teachers,omitempty"`
+	Departments    []Dept     `json:"departments,omitempty"`
 	Accountants    []Person   `json:"accountants"`
 	Staff          []Person   `json:"staff"`
 	Divisions      []Division `json:"divisions,omitempty"`
@@ -123,6 +137,7 @@ type Totals struct {
 	Principals     int `json:"principals"`
 	VicePrincipals int `json:"vicePrincipals"`
 	Teachers       int `json:"teachers"` // vice principals included
+	HODs           int `json:"hods"`     // teachers heading a department
 	Accountants    int `json:"accountants"`
 	Staff          int `json:"staff"`
 	Students       int `json:"students"`
@@ -281,16 +296,27 @@ func (s *Service) Build(ctx context.Context, schoolID string, opt Options) (*Cha
 	if err != nil {
 		return nil, fmt.Errorf("orgchart.Build: %w", err)
 	}
+	depts, expertise, headOf, err := s.departments(ctx, schoolID, names)
+	if err != nil {
+		return nil, fmt.Errorf("orgchart.Build: %w", err)
+	}
 
 	ch := &Chart{School: school.Name, AcademicYear: year,
 		Principals: []Person{}, VicePrincipals: []Person{}, Accountants: []Person{}, Staff: []Person{}}
 	if opt.Teachers {
 		ch.Teachers = []Person{}
 	}
+	if opt.Teachers && opt.Workload {
+		ch.Departments = depts
+	}
 	for _, u := range users {
 		p := Person{UserID: u.ID, Name: name(u.FirstName, u.LastName), Role: u.Role}
 		if opt.Workload && u.Role == model.RoleTeacher {
 			p.ClassTeacherOf, p.Teaches = classTeacherOf[u.ID], teaches[u.ID]
+			p.Expertise = expertise[u.ID]
+		}
+		if u.Role == model.RoleTeacher {
+			p.HeadOf = headOf[u.ID]
 		}
 		switch u.Role {
 		case model.RolePrincipal:
@@ -304,7 +330,13 @@ func (s *Service) Build(ctx context.Context, schoolID string, opt Options) (*Cha
 				ch.VicePrincipals = append(ch.VicePrincipals, p)
 			} else if opt.Teachers {
 				p.Designation = "Teacher"
+				if len(p.HeadOf) > 0 {
+					p.Designation = "HOD " + strings.Join(p.HeadOf, ", ")
+				}
 				ch.Teachers = append(ch.Teachers, p)
+			}
+			if len(p.HeadOf) > 0 {
+				ch.Totals.HODs++
 			}
 		case model.RoleAccountant:
 			p.Designation = "Accountant"
@@ -586,4 +618,45 @@ func standardLabel(name string, grade *int) string {
 		return fmt.Sprintf("Class %d", *grade)
 	}
 	return name
+}
+
+// departments lists each subject with its head and expert teachers (active
+// teachers only), and maps each teacher to their subjects and to the
+// subjects they head.
+func (s *Service) departments(ctx context.Context, schoolID string, names map[string]string) ([]Dept, map[string][]string, map[string][]string, error) {
+	db := s.db.WithContext(ctx)
+	var subs []model.Subject
+	if err := db.Where("school_id = ?", schoolID).Order("name").Find(&subs).Error; err != nil {
+		return nil, nil, nil, err
+	}
+	var rows []struct{ SubjectID, TeacherUserID string }
+	if err := db.Table("teacher_subjects").Select("subject_id, teacher_user_id").Where("school_id = ?", schoolID).Scan(&rows).Error; err != nil {
+		return nil, nil, nil, err
+	}
+	bySubject := map[string][]string{}
+	for _, r := range rows {
+		if names[r.TeacherUserID] != "" { // active teachers of the school only
+			bySubject[r.SubjectID] = append(bySubject[r.SubjectID], r.TeacherUserID)
+		}
+	}
+	expertise, headOf := map[string][]string{}, map[string][]string{}
+	out := []Dept{}
+	for _, sb := range subs {
+		d := Dept{SubjectID: sb.ID, Subject: sb.Name, Teachers: []Lite{}}
+		if sb.HODTeacherID != nil && names[*sb.HODTeacherID] != "" {
+			d.HOD = &Lite{UserID: *sb.HODTeacherID, Name: names[*sb.HODTeacherID]}
+			headOf[*sb.HODTeacherID] = append(headOf[*sb.HODTeacherID], sb.Name)
+		}
+		ids := bySubject[sb.ID]
+		sort.Slice(ids, func(i, j int) bool { return names[ids[i]] < names[ids[j]] })
+		for _, id := range ids {
+			expertise[id] = append(expertise[id], sb.Name)
+			if d.HOD != nil && d.HOD.UserID == id {
+				continue // shown as the head, not again below
+			}
+			d.Teachers = append(d.Teachers, Lite{UserID: id, Name: names[id]})
+		}
+		out = append(out, d)
+	}
+	return out, expertise, headOf, nil
 }

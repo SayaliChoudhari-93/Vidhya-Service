@@ -31,6 +31,9 @@ func TestFeatureHappyPaths(t *testing.T) {
 		e.must(200, "PUT", base+"/classes/"+c, P, map[string]string{"name": "9", "section": "D", "academicYear": "2026-27"})
 		s := id(e.must(201, "POST", base+"/subjects", P, map[string]string{"name": "Hindi", "code": "HIN"}))
 		e.must(200, "PUT", base+"/subjects/"+s, P, map[string]string{"name": "Hindi", "code": "HN"})
+		// Only an expert may be given the subject.
+		e.must(400, "POST", base+"/classes/"+c+"/subjects", P, map[string]string{"subjectId": s, "teacherId": w.Teacher2})
+		e.expert(w, w.Teacher2, s)
 		cs := id(e.must(201, "POST", base+"/classes/"+c+"/subjects", P, map[string]string{"subjectId": s, "teacherId": w.Teacher2}))
 		require.Len(t, listOf(t, e.must(200, "GET", base+"/classes/"+c+"/subjects", P, nil)), 1)
 		e.must(204, "DELETE", base+"/classes/"+c+"/subjects/"+cs, P, nil)

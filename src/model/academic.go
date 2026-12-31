@@ -21,16 +21,32 @@ func (Class) TableName() string { return "classes" }
 
 // Subject represents a teachable subject, e.g. "Mathematics".
 type Subject struct {
-	ID        string    `json:"id" gorm:"column:id;primaryKey"`
-	SchoolID  string    `json:"schoolId" gorm:"column:school_id"`
-	Name      string    `json:"name" gorm:"column:name"`
-	Code      string    `json:"code,omitempty" gorm:"column:code"`
-	CreatedAt time.Time `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt time.Time `json:"updatedAt" gorm:"column:updated_at"`
+	ID       string `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID string `json:"schoolId" gorm:"column:school_id"`
+	Name     string `json:"name" gorm:"column:name"`
+	Code     string `json:"code,omitempty" gorm:"column:code"`
+	// HODTeacherID is the head of the subject's department: a teacher
+	// expert in it, appointed by the principal. Set only through
+	// PUT .../subjects/{id}/hod.
+	HODTeacherID *string   `json:"hodTeacherId,omitempty" gorm:"column:hod_teacher_id"`
+	CreatedAt    time.Time `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt    time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the GORM table name explicitly.
 func (Subject) TableName() string { return "subjects" }
+
+// TeacherSubject records that a teacher is expert in a subject. Only an
+// expert may teach the subject in a division or a timetable period.
+type TeacherSubject struct {
+	TeacherUserID string    `json:"teacherUserId" gorm:"column:teacher_user_id;primaryKey"`
+	SubjectID     string    `json:"subjectId" gorm:"column:subject_id;primaryKey"`
+	SchoolID      string    `json:"schoolId" gorm:"column:school_id"`
+	CreatedAt     time.Time `json:"createdAt" gorm:"column:created_at"`
+}
+
+// TableName pins the GORM table name explicitly.
+func (TeacherSubject) TableName() string { return "teacher_subjects" }
 
 // ClassSubject links a subject to a class and assigns the teacher who
 // teaches it, e.g. "10-A takes Mathematics, taught by Mr. Sharma".

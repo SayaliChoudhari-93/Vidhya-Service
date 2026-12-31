@@ -20,6 +20,7 @@ import (
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/repository"
 )
 
 // Service implements the views.
@@ -106,6 +107,9 @@ func (s *Service) UpdateSlot(ctx context.Context, schoolID, id string, req SlotU
 	}
 	if slot.StartTime != "" && slot.EndTime != "" && slot.EndTime <= slot.StartTime {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "endTime must be after startTime")
+	}
+	if err := repository.RequireExpert(ctx, s.db, slot.TeacherID, slot.SubjectID); err != nil {
+		return nil, err
 	}
 	var clash int64
 	if err := s.db.WithContext(ctx).Model(&model.TimetableSlot{}).

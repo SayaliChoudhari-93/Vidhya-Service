@@ -741,6 +741,48 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Set a teacher's subjects (expertise)",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectIds\": [\n    \"{{subject_id}}\"\n  ]\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nReplaces the subjects the teacher may teach. Only an expert can be given a subject in a division or a timetable period (400 otherwise). A subject the teacher still teaches somewhere, or whose department they head, cannot be removed until that changes (409). Audited.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "teachers",
+                "{{teacher_id}}",
+                "expertise"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/teachers/{{teacher_id}}/expertise"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
                   "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('activity_id', v); } catch (e) {} }"
                 ],
@@ -3710,7 +3752,7 @@
           ],
           "name": "List teachers",
           "request": {
-            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.\n\nWith each teacher's expertise (subjects) and the departments they head.",
             "header": [
               {
                 "key": "Content-Type",
@@ -3729,6 +3771,12 @@
                 "teachers"
               ],
               "query": [
+                {
+                  "description": "Only the experts in this subject (what the timetable and subject allocation offer)",
+                  "disabled": true,
+                  "key": "subjectId",
+                  "value": ""
+                },
                 {
                   "description": "Page size (default 25, max 200)",
                   "disabled": true,
@@ -6839,6 +6887,324 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Mark a department teacher's attendance",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{today}}\",\n  \"status\": \"PRESENT\",\n  \"teacherUserId\": \"{{teacher_id}}\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nFor the head of the department (or ADMIN, PRINCIPAL), for a teacher of the department only. An HOD never marks their own attendance.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "departments",
+                "{{subject_id}}",
+                "teacher-attendance"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/departments/{{subject_id}}/teacher-attendance"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Approve or reject a department teacher's leave",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nFor the head of the department (or ADMIN, PRINCIPAL), for a teacher of the department only. An HOD's own leave goes to the principal.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "departments",
+                "{{subject_id}}",
+                "leave-requests",
+                "{{leave_id}}",
+                "review"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/departments/{{subject_id}}/leave-requests/{{leave_id}}/review"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Departments with their heads and teachers",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nEach subject with its head and its teachers (the subject's experts; a teacher expert in two subjects is in both). ADMIN and PRINCIPAL see every department; a teacher only the departments they head (none otherwise).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "departments"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/departments"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "The department's teachers' leave",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nFor the head of the department (or ADMIN, PRINCIPAL). Only the department's teachers, newest first.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "departments",
+                "{{subject_id}}",
+                "leave-requests"
+              ],
+              "query": [
+                {
+                  "description": "PENDING, APPROVED or REJECTED",
+                  "disabled": true,
+                  "key": "status",
+                  "value": ""
+                },
+                {
+                  "description": "Page size (default 25, max 200)",
+                  "disabled": true,
+                  "key": "limit",
+                  "value": ""
+                },
+                {
+                  "description": "Rows to skip",
+                  "disabled": true,
+                  "key": "offset",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/departments/{{subject_id}}/leave-requests"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "The department's teacher attendance",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nFor the head of the department (or ADMIN, PRINCIPAL). Only the department's teachers.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "departments",
+                "{{subject_id}}",
+                "teacher-attendance"
+              ],
+              "query": [
+                {
+                  "description": "First day, YYYY-MM-DD (default: the 1st of this month)",
+                  "disabled": true,
+                  "key": "from",
+                  "value": ""
+                },
+                {
+                  "description": "Last day, YYYY-MM-DD (default: today)",
+                  "disabled": true,
+                  "key": "to",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/departments/{{subject_id}}/teacher-attendance"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "A teacher's subjects (expertise)",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "teachers",
+                "{{teacher_id}}",
+                "expertise"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/teachers/{{teacher_id}}/expertise"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Appoint the head of department",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"teacherId\": \"{{teacher_id}}\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nAppoints an active teacher expert in the subject as its head of department (HOD); an empty teacherId removes the head. An HOD keeps every teacher's access and gains, for this department only, its teachers, their attendance and their leave. Audited.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "subjects",
+                "{{subject_id}}",
+                "hod"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/subjects/{{subject_id}}/hod"
+            }
+          }
+        }
+      ],
+      "name": "17 - Departments"
+    },
+    {
+      "description": "",
+      "item": [
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
@@ -7201,7 +7567,7 @@
           }
         }
       ],
-      "name": "17 - Parent-teacher meetings"
+      "name": "18 - Parent-teacher meetings"
     },
     {
       "description": "",
@@ -7408,7 +7774,7 @@
           }
         }
       ],
-      "name": "18 - Notifications"
+      "name": "19 - Notifications"
     },
     {
       "description": "",
@@ -7974,7 +8340,7 @@
           }
         }
       ],
-      "name": "19 - Co-curricular activities"
+      "name": "20 - Co-curricular activities"
     },
     {
       "description": "",
@@ -8219,7 +8585,7 @@
           }
         }
       ],
-      "name": "20 - Custom roles"
+      "name": "21 - Custom roles"
     },
     {
       "description": "",
@@ -8301,7 +8667,7 @@
           }
         }
       ],
-      "name": "21 - Settings"
+      "name": "22 - Settings"
     },
     {
       "description": "",
@@ -8506,7 +8872,7 @@
           }
         }
       ],
-      "name": "22 - Me"
+      "name": "23 - Me"
     },
     {
       "description": "",
@@ -8699,7 +9065,7 @@
           }
         }
       ],
-      "name": "23 - Profile changes"
+      "name": "24 - Profile changes"
     },
     {
       "description": "",
@@ -9027,7 +9393,7 @@
           }
         }
       ],
-      "name": "24 - Reports"
+      "name": "25 - Reports"
     },
     {
       "description": "",
@@ -9804,7 +10170,7 @@
           }
         }
       ],
-      "name": "25 - Data protection"
+      "name": "26 - Data protection"
     },
     {
       "description": "",
@@ -9933,7 +10299,7 @@
           }
         }
       ],
-      "name": "26 - Child protection"
+      "name": "27 - Child protection"
     },
     {
       "description": "",
@@ -10110,7 +10476,7 @@
           }
         }
       ],
-      "name": "27 - Family concerns"
+      "name": "28 - Family concerns"
     },
     {
       "description": "",
@@ -10333,7 +10699,7 @@
           }
         }
       ],
-      "name": "28 - Complaint box"
+      "name": "29 - Complaint box"
     },
     {
       "description": "",
@@ -10550,7 +10916,7 @@
           }
         }
       ],
-      "name": "29 - System"
+      "name": "30 - System"
     },
     {
       "description": "Worst cases. Each request passes only when the API refuses it (401, 403 or 400).",
@@ -10963,7 +11329,7 @@
           }
         }
       ],
-      "name": "30 - Negative checks (must be refused)"
+      "name": "31 - Negative checks (must be refused)"
     },
     {
       "description": "Deletes, exits, deactivation and sign-out. They run last so they do not break the requests before them.",
@@ -12401,7 +12767,7 @@
           }
         }
       ],
-      "name": "31 - Last: sign out, switch off and delete"
+      "name": "32 - Last: sign out, switch off and delete"
     }
   ],
   "variable": [

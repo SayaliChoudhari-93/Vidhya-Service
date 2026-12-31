@@ -313,3 +313,19 @@ func (e *testEnv) serve(h http.Handler, method, path string) resp {
 	h.ServeHTTP(w, httptest.NewRequest(method, path, nil))
 	return resp{ResponseRecorder: w, t: e.t}
 }
+
+// expert records the teacher as expert in the subjects (keeping any
+// expertise they already have), as the principal does before giving them
+// a subject in a division or a timetable period.
+func (e *testEnv) expert(w *world, teacherID string, subjectIDs ...string) {
+	e.t.Helper()
+	var have []struct {
+		SubjectID string `json:"subjectId"`
+	}
+	e.must(200, "GET", "/v1/schools/"+w.SchoolID+"/teachers/"+teacherID+"/expertise", w.PrincipalTok, nil).json(&have)
+	ids := append([]string{}, subjectIDs...)
+	for _, h := range have {
+		ids = append(ids, h.SubjectID)
+	}
+	e.must(200, "PUT", "/v1/schools/"+w.SchoolID+"/teachers/"+teacherID+"/expertise", w.PrincipalTok, map[string]interface{}{"subjectIds": ids})
+}

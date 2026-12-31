@@ -212,8 +212,8 @@ const (
 type TeacherAttendance struct {
 	ID            string                  `json:"id" gorm:"column:id;primaryKey"`
 	SchoolID      string                  `json:"schoolId" gorm:"column:school_id"`
-	TeacherUserID string                  `json:"teacherUserId" gorm:"column:teacher_user_id"`
-	Date          time.Time               `json:"date" gorm:"column:date"`
+	TeacherUserID string                  `json:"teacherUserId" gorm:"column:teacher_user_id;uniqueIndex:ux_teacher_attendance_teacher_date"`
+	Date          time.Time               `json:"date" gorm:"column:date;uniqueIndex:ux_teacher_attendance_teacher_date"`
 	Status        TeacherAttendanceStatus `json:"status" gorm:"column:status"`
 	MarkedBy      *string                 `json:"markedBy,omitempty" gorm:"column:marked_by"`
 	CreatedAt     time.Time               `json:"createdAt" gorm:"column:created_at"`

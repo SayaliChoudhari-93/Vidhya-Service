@@ -14,6 +14,7 @@ import (
 	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/auth"
+	"vidhya-service/src/services/department"
 	"vidhya-service/src/util"
 )
 
@@ -44,6 +45,10 @@ type TeacherView struct {
 	EmployeeNumber string `json:"employeeNumber,omitempty"`
 	Designation    string `json:"designation"`
 	IsActive       bool   `json:"isActive"`
+	// Expertise is the subjects the teacher may teach; HeadOf the subjects
+	// whose department they head. Filled by the handler.
+	Expertise []department.SubjectRef `json:"expertise"`
+	HeadOf    []department.SubjectRef `json:"headOf,omitempty"`
 }
 
 // Service implements teacher CRUD.

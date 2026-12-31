@@ -64,7 +64,7 @@ const pmSetup = "Set up a sample school"
 var folderOrder = []string{
 	"Auth", "Two-factor sign-in", "Schools", "Onboarding", "Users", "Calendar", "Classes and subjects", "People", "Students",
 	"Timetable and homework", "Attendance", "Exams and marks", "Fees", "Announcements", "Leave",
-	"Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Settings",
+	"Departments", "Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Settings",
 	"Me", "Profile changes", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "System",
 }
 
@@ -311,6 +311,15 @@ var pmTokens = map[string]string{
 // variable later requests need (the parent-child link).
 var pmProvides = map[string][]string{
 	sp + "/parents/{parent_id}/children/{student_id}": {"parent_link"},
+	// The sample teacher is made an expert in the sample subject before
+	// any division or timetable period gives it to them.
+	"PUT /v1/schools/{school_id}/teachers/{teacher_id}/expertise": {"expertise"},
+}
+
+// pmNeeds are extra variables a request must run after.
+var pmNeeds = map[string][]string{
+	sp + "/timetable":                   {"expertise"},
+	sp + "/classes/{class_id}/subjects": {"expertise"},
 }
 
 // pmOverrides fix the routes whose example cannot be guessed from field
@@ -331,25 +340,28 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/activities": {"category": model.ActivitySports, "capacity": 30, "registrationOpens": "{{today}}", "registrationCloses": "{{next_week}}",
 		"startDate": "{{next_week}}", "endDate": "{{next_month}}", "audience": map[string]interface{}{"gradeLevels": []int{6}},
 		"inCharges": []interface{}{map[string]interface{}{"userId": "{{teacher_id}}", "duty": "Coach"}}},
-	sp + "/announcements":                                          {"gradeLevel": nil},
-	sp + "/attendance":                                             {"status": string(model.AttendancePresent), "date": "{{today}}"},
-	sp + "/meetings":                                               {"mode": model.MeetingInPerson, "location": "Room 12"},
-	sp + "/students/{student_id}/payments":                         {"mode": "CASH", "paidOn": "{{today}}"},
-	sp + "/students/{student_id}/parent-blocks":                    {"orderReference": "Family court order 12/2026"},
-	"PUT /v1/schools/{school_id}/classes/{class_id}":               {"name": "Class 6", "section": "A", "gradeLevel": 6},
-	"PUT /v1/schools/{school_id}/students/{student_id}":            {"dobProof": model.DOBProofBirthCertificate, "parentId": nil},
-	"PUT /v1/schools/{school_id}/exams/{exam_id}":                  {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_week}}"},
-	sp + "/fee-plans/{fee_plan_id}/classes":                        {"gradeLevels": []int{6}, "classIds": nil},
-	sp + "/student-fees/{student_fee_id}/waive":                    {"amount": nil},
-	sp + "/leave-requests/{leave_id}/review":                       {"status": "APPROVED"},
-	sp + "/me/profile-changes":                                     {"field": model.ProfileFieldPhone, "newValue": "+91 98100 00999", "studentUserId": nil, "note": "My new mobile number"},
-	"PUT /v1/schools/{school_id}/custom-roles/{role_id}":           {"permissions": []string{string(model.PermStudentsDirectory)}},
-	"PUT /v1/schools/{school_id}/settings":                         {"childProtectionOfficerId": "{{teacher_id}}", "disabledModules": []string{}, "board": "CBSE", "attendanceMinPercent": 75},
-	"PUT /v1/schools/{school_id}/fee-policy":                       {"lateFeeType": "FLAT", "paymentModes": []string{"CASH", "UPI"}, "lateFeeMax": 500, "lateFeeAmount": 50},
-	sp + "/consents":                                               {"verification": "SIGNED_FORM", "consentType": "DATA_PROCESSING", "noticeVersion": 1, "studentUserId": "{{student_id}}", "granted": true},
-	sp + "/security-incidents/{incident_id}/notify-families":       {"allStudents": true, "studentIds": nil, "classIds": nil},
-	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}": {"severity": "LOW", "status": "CONTAINED", "detectedAt": "{{now}}", "certInReportedAt": nil, "boardReportedAt": nil, "familiesNotifiedAt": nil, "containedAt": nil, "resolvedAt": nil},
-	sp + "/child-protection-concerns/{concern_id}/status":          {"status": "CLOSED"},
+	sp + "/announcements":                                             {"gradeLevel": nil},
+	sp + "/attendance":                                                {"status": string(model.AttendancePresent), "date": "{{today}}"},
+	sp + "/meetings":                                                  {"mode": model.MeetingInPerson, "location": "Room 12"},
+	sp + "/students/{student_id}/payments":                            {"mode": "CASH", "paidOn": "{{today}}"},
+	sp + "/students/{student_id}/parent-blocks":                       {"orderReference": "Family court order 12/2026"},
+	"PUT /v1/schools/{school_id}/classes/{class_id}":                  {"name": "Class 6", "section": "A", "gradeLevel": 6},
+	"PUT /v1/schools/{school_id}/students/{student_id}":               {"dobProof": model.DOBProofBirthCertificate, "parentId": nil},
+	"PUT /v1/schools/{school_id}/exams/{exam_id}":                     {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_week}}"},
+	sp + "/fee-plans/{fee_plan_id}/classes":                           {"gradeLevels": []int{6}, "classIds": nil},
+	sp + "/student-fees/{student_fee_id}/waive":                       {"amount": nil},
+	sp + "/leave-requests/{leave_id}/review":                          {"status": "APPROVED"},
+	sp + "/departments/{subject_id}/leave-requests/{leave_id}/review": {"status": "APPROVED"},
+	"PUT /v1/schools/{school_id}/teachers/{teacher_id}/expertise":     {"subjectIds": []string{"{{subject_id}}"}},
+	"PUT /v1/schools/{school_id}/subjects/{subject_id}/hod":           {"teacherId": "{{teacher_id}}"},
+	sp + "/me/profile-changes":                                        {"field": model.ProfileFieldPhone, "newValue": "+91 98100 00999", "studentUserId": nil, "note": "My new mobile number"},
+	"PUT /v1/schools/{school_id}/custom-roles/{role_id}":              {"permissions": []string{string(model.PermStudentsDirectory)}},
+	"PUT /v1/schools/{school_id}/settings":                            {"childProtectionOfficerId": "{{teacher_id}}", "disabledModules": []string{}, "board": "CBSE", "attendanceMinPercent": 75},
+	"PUT /v1/schools/{school_id}/fee-policy":                          {"lateFeeType": "FLAT", "paymentModes": []string{"CASH", "UPI"}, "lateFeeMax": 500, "lateFeeAmount": 50},
+	sp + "/consents":                                                  {"verification": "SIGNED_FORM", "consentType": "DATA_PROCESSING", "noticeVersion": 1, "studentUserId": "{{student_id}}", "granted": true},
+	sp + "/security-incidents/{incident_id}/notify-families":          {"allStudents": true, "studentIds": nil, "classIds": nil},
+	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}":    {"severity": "LOW", "status": "CONTAINED", "detectedAt": "{{now}}", "certInReportedAt": nil, "boardReportedAt": nil, "familiesNotifiedAt": nil, "containedAt": nil, "resolvedAt": nil},
+	sp + "/child-protection-concerns/{concern_id}/status":             {"status": "CLOSED"},
 	sp + "/complaints": {"category": model.ComplaintBullying, "aboutPrincipal": false,
 		"description": "Older boys take my son's lunch every day near the bus stop and push him."},
 	sp + "/students/{student_id}/family-concerns": {"topic": "WELLBEING", "subject": "Seems quiet after lunch",
@@ -608,6 +620,7 @@ func generatePostmanRequests(t *testing.T) []pmRequest {
 		r.SaveFromBody = pmSaveFromBody[key]
 		r.Token = map[bool]string{true: r.Token, false: pmTokens[key]}[pmTokens[key] == ""]
 		r.Provides = pmProvides[key]
+		r.Needs = append(r.Needs, pmNeeds[key]...)
 		if len(r.Provides) > 0 {
 			r.Folder = pmSetup
 		}

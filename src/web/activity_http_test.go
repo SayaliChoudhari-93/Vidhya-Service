@@ -26,6 +26,7 @@ func TestActivityLifecycle(t *testing.T) {
 	tokA, tokB, tokC := e.tokenFor(s6a), e.tokenFor(s6b), e.tokenFor(s6c)
 	e.must(201, "POST", base+"/parents/"+w.Parent1+"/children/"+s6b, w.PrincipalTok, nil)
 	// Teacher1 teaches 10-A only; Teacher2 is put in charge.
+	e.expert(w, w.Teacher1, w.Science)
 	e.must(201, "POST", base+"/classes/"+c6["B"]+"/subjects", w.PrincipalTok, map[string]string{"subjectId": w.Science, "teacherId": w.Teacher1})
 
 	body := map[string]interface{}{

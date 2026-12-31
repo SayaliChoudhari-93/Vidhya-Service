@@ -34,7 +34,7 @@ var moduleByKey = map[string]string{
 // moduleOfRoute returns the module a route template belongs to, or "" for
 // routes that are always on (settings, people, classes, subjects, ...).
 // The feature segment is the first one after the school, or the one after
-// the ID in classes/{id}/x, students/{id}/x and me/x.
+// the ID in classes/{id}/x, students/{id}/x, departments/{id}/x and me/x.
 func moduleOfRoute(tmpl string) string {
 	i := strings.Index(tmpl, schoolPrefix)
 	if i < 0 {
@@ -43,7 +43,7 @@ func moduleOfRoute(tmpl string) string {
 	parts := strings.Split(tmpl[i+len(schoolPrefix):], "/")
 	key := parts[0]
 	switch {
-	case (key == "classes" || key == "students") && len(parts) >= 3:
+	case (key == "classes" || key == "students" || key == "departments") && len(parts) >= 3:
 		key = parts[2]
 	case key == "me" && len(parts) >= 2:
 		key = parts[1]

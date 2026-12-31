@@ -148,6 +148,9 @@ func (s *Service) UpsertTimetableSlot(ctx context.Context, schoolID string, req 
 	if req.StartTime != "" && req.EndTime != "" && req.EndTime <= req.StartTime {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "endTime must be after startTime")
 	}
+	if err := s.repo.RequireExpert(ctx, req.TeacherID, req.SubjectID); err != nil {
+		return nil, err
+	}
 	slot := &model.TimetableSlot{
 		ID:           uuid.NewString(),
 		SchoolID:     schoolID,

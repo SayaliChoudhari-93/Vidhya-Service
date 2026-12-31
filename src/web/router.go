@@ -307,6 +307,23 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	permRoute("/v1/schools/{school_id}/teachers/{teacher_id}", handleGetTeacher(a), http.MethodGet, model.PermTeachersDirectory, staff...)
 	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleUpdateTeacher(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleDeleteTeacher(a), http.MethodDelete, staff...)
+	// Subject expertise: only an expert may teach a subject in a division or
+	// a timetable period. Set by ADMIN and PRINCIPAL.
+	route("/v1/schools/{school_id}/teachers/{teacher_id}/expertise", handleGetExpertise(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/teachers/{teacher_id}/expertise", handleSetExpertise(a), http.MethodPut, staff...)
+
+	// ------------------------------------- departments and their heads ---
+	// The principal appoints a head of department (HOD) for each subject
+	// from its experts. An HOD is a TEACHER; for their own department only
+	// they see its teachers, their attendance and leave, mark that
+	// attendance and approve that leave (never their own). The handlers
+	// narrow a teacher to the departments they head (requireHead).
+	route("/v1/schools/{school_id}/subjects/{subject_id}/hod", handleSetHOD(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/departments", handleListDepartments(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/departments/{subject_id}/teacher-attendance", handleDepartmentAttendance(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/departments/{subject_id}/teacher-attendance", handleDepartmentMarkAttendance(a), http.MethodPost, staffAndTeachers...)
+	route("/v1/schools/{school_id}/departments/{subject_id}/leave-requests", handleDepartmentLeave(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/departments/{subject_id}/leave-requests/{leave_id}/review", handleDepartmentReviewLeave(a), http.MethodPost, staffAndTeachers...)
 
 	// ---------------------------------------------------------- students ---
 	route("/v1/schools/{school_id}/students", handleCreateStudent(a), http.MethodPost, staff...)

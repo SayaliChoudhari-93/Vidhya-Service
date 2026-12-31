@@ -956,6 +956,53 @@ components:
         studentUserId:
           type: string
       type: object
+    DepartmentDepartment:
+      properties:
+        code:
+          type: string
+        hod:
+          $ref: '#/components/schemas/DepartmentMember'
+        subject:
+          type: string
+        subjectId:
+          type: string
+        teachers:
+          items:
+            $ref: '#/components/schemas/DepartmentMember'
+          type: array
+      type: object
+    DepartmentMember:
+      properties:
+        employeeNumber:
+          type: string
+        isHod:
+          type: boolean
+        name:
+          type: string
+        userId:
+          type: string
+      type: object
+    DepartmentSetExpertiseRequest:
+      properties:
+        subjectIds:
+          items:
+            type: string
+          type: array
+      type: object
+    DepartmentSetHODRequest:
+      properties:
+        teacherId:
+          type: string
+      type: object
+    DepartmentSubjectRef:
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        subjectId:
+          type: string
+      type: object
     Error:
       properties:
         error:
@@ -2968,6 +3015,8 @@ components:
         createdAt:
           format: date-time
           type: string
+        hodTeacherId:
+          type: string
         id:
           type: string
         name:
@@ -3629,6 +3678,10 @@ components:
           items:
             $ref: '#/components/schemas/OrgchartPerson'
           type: array
+        departments:
+          items:
+            $ref: '#/components/schemas/OrgchartDept'
+          type: array
         divisions:
           items:
             $ref: '#/components/schemas/OrgchartDivision'
@@ -3675,6 +3728,19 @@ components:
           type: integer
         rate:
           type: number
+      type: object
+    OrgchartDept:
+      properties:
+        hod:
+          $ref: '#/components/schemas/OrgchartLite'
+        subject:
+          type: string
+        subjectId:
+          type: string
+        teachers:
+          items:
+            $ref: '#/components/schemas/OrgchartLite'
+          type: array
       type: object
     OrgchartDivision:
       properties:
@@ -3775,6 +3841,14 @@ components:
           type: array
         designation:
           type: string
+        expertise:
+          items:
+            type: string
+          type: array
+        headOf:
+          items:
+            type: string
+          type: array
         name:
           type: string
         role:
@@ -3827,6 +3901,8 @@ components:
         accountants:
           type: integer
         divisions:
+          type: integer
+        hods:
           type: integer
         principals:
           type: integer
@@ -4961,8 +5037,16 @@ components:
           type: string
         employeeNumber:
           type: string
+        expertise:
+          items:
+            $ref: '#/components/schemas/DepartmentSubjectRef'
+          type: array
         firstName:
           type: string
+        headOf:
+          items:
+            $ref: '#/components/schemas/DepartmentSubjectRef'
+          type: array
         isActive:
           type: boolean
         lastName:
@@ -10758,6 +10842,358 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/departments:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        Each subject with its head and its teachers (the subject's experts; a teacher expert in two subjects is in both). ADMIN and PRINCIPAL see every department; a teacher only the departments they head (none otherwise).
+      operationId: getSchoolsSchoolIdDepartments
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/DepartmentDepartment'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Departments with their heads and teachers
+      tags:
+        - Departments
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/departments/{subject_id}/leave-requests:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        For the head of the department (or ADMIN, PRINCIPAL). Only the department's teachers, newest first.
+      operationId: getSchoolsSchoolIdDepartmentsSubjectIdLeaveRequests
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: subject_id
+          required: true
+          schema:
+            type: string
+        - description: Page size (default 25, max 200)
+          in: query
+          name: limit
+          schema:
+            type: integer
+        - description: Rows to skip
+          in: query
+          name: offset
+          schema:
+            type: integer
+        - description: PENDING, APPROVED or REJECTED
+          in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelLeaveRequest'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: The department's teachers' leave
+      tags:
+        - Departments
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/departments/{subject_id}/leave-requests/{leave_id}/review:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        For the head of the department (or ADMIN, PRINCIPAL), for a teacher of the department only. An HOD's own leave goes to the principal.
+      operationId: postSchoolsSchoolIdDepartmentsSubjectIdLeaveRequestsLeaveIdReview
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: subject_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: leave_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationsReviewLeaveRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelLeaveRequest'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Approve or reject a department teacher's leave
+      tags:
+        - Departments
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+  /v1/schools/{school_id}/departments/{subject_id}/teacher-attendance:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        For the head of the department (or ADMIN, PRINCIPAL). Only the department's teachers.
+      operationId: getSchoolsSchoolIdDepartmentsSubjectIdTeacherAttendance
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: subject_id
+          required: true
+          schema:
+            type: string
+        - description: 'First day, YYYY-MM-DD (default: the 1st of this month)'
+          in: query
+          name: from
+          schema:
+            type: string
+        - description: 'Last day, YYYY-MM-DD (default: today)'
+          in: query
+          name: to
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelTeacherAttendance'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: The department's teacher attendance
+      tags:
+        - Departments
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL, TEACHER.
+
+        For the head of the department (or ADMIN, PRINCIPAL), for a teacher of the department only. An HOD never marks their own attendance.
+      operationId: postSchoolsSchoolIdDepartmentsSubjectIdTeacherAttendance
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: subject_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationsTeacherAttendanceRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelTeacherAttendance'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Mark a department teacher's attendance
+      tags:
+        - Departments
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+        - TEACHER
   /v1/schools/{school_id}/departures:
     get:
       description: '**Roles:** ADMIN, PRINCIPAL.'
@@ -20607,6 +21043,73 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/subjects/{subject_id}/hod:
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Appoints an active teacher expert in the subject as its head of department (HOD); an empty teacherId removes the head. An HOD keeps every teacher's access and gains, for this department only, its teachers, their attendance and their leave. Audited.
+      operationId: putSchoolsSchoolIdSubjectsSubjectIdHod
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: subject_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentSetHODRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentDepartment'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Appoint the head of department
+      tags:
+        - Departments
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
   /v1/schools/{school_id}/teacher-attendance:
     get:
       description: |-
@@ -20751,6 +21254,8 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL, STAFF.
 
+        With each teacher's expertise (subjects) and the departments they head.
+
         STAFF callers need the `teachers.directory` custom-role permission, and reach only the divisions it is assigned for.
       operationId: getSchoolsSchoolIdTeachers
       parameters:
@@ -20769,6 +21274,11 @@ paths:
           name: offset
           schema:
             type: integer
+        - description: Only the experts in this subject (what the timetable and subject allocation offer)
+          in: query
+          name: subjectId
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -20778,6 +21288,12 @@ paths:
                   $ref: '#/components/schemas/TeacherTeacherView'
                 type: array
           description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
         "401":
           content:
             application/json:
@@ -21044,6 +21560,134 @@ paths:
       summary: Update a teacher
       tags:
         - People
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/teachers/{teacher_id}/expertise:
+    get:
+      description: '**Roles:** ADMIN, PRINCIPAL.'
+      operationId: getSchoolsSchoolIdTeachersTeacherIdExpertise
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: teacher_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/DepartmentSubjectRef'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: A teacher's subjects (expertise)
+      tags:
+        - Departments
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    put:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Replaces the subjects the teacher may teach. Only an expert can be given a subject in a division or a timetable period (400 otherwise). A subject the teacher still teaches somewhere, or whose department they head, cannot be removed until that changes (409). Audited.
+      operationId: putSchoolsSchoolIdTeachersTeacherIdExpertise
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: teacher_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentSetExpertiseRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/DepartmentSubjectRef'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Set a teacher's subjects (expertise)
+      tags:
+        - Departments
       x-roles:
         - ADMIN
         - PRINCIPAL

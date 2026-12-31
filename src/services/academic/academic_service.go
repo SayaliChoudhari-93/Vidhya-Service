@@ -293,6 +293,9 @@ func (s *Service) AssignSubjectToClass(ctx context.Context, classID string, req 
 	if exists {
 		return nil, apperrors.WithMessage(apperrors.ErrConflict, "this subject is already assigned to this class")
 	}
+	if err := s.repo.RequireExpert(ctx, req.TeacherID, req.SubjectID); err != nil {
+		return nil, err
+	}
 	cs := &model.ClassSubject{
 		ID:        uuid.NewString(),
 		ClassID:   classID,

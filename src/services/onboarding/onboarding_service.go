@@ -15,8 +15,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
@@ -244,6 +246,14 @@ func (s *Service) onboardTx(ctx context.Context, tx *gorm.DB, req Request) (*Res
 			tid, err := teacherID(cs.TeacherEmail)
 			if err != nil {
 				return nil, wrap(sf, err)
+			}
+			if tid != nil {
+				// Naming the teacher of a subject at onboarding records
+				// them as an expert in it (teacher_subjects).
+				if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&model.TeacherSubject{
+					TeacherUserID: *tid, SubjectID: sid, SchoolID: schoolID, CreatedAt: time.Now()}).Error; err != nil {
+					return nil, wrap(sf, err)
+				}
 			}
 			if _, err := academicSvc.AssignSubjectToClass(ctx, class.ID, academic.AssignSubjectRequest{
 				SubjectID: sid, TeacherID: tid,
