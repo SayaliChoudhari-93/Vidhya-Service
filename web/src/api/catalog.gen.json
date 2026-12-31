@@ -465,12 +465,13 @@
    "path": "/v1/schools/{school_id}/teacher-attendance",
    "tag": "Attendance",
    "summary": "Staff attendance",
-   "description": "",
+   "description": "STAFF callers need the `teachers.attendance.read` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
-    "PRINCIPAL"
+    "PRINCIPAL",
+    "STAFF"
    ],
-   "staffPermission": null,
+   "staffPermission": "teachers.attendance.read",
    "public": false,
    "params": [
     {
@@ -505,12 +506,13 @@
    "path": "/v1/schools/{school_id}/teacher-attendance",
    "tag": "Attendance",
    "summary": "Mark staff attendance",
-   "description": "",
+   "description": "STAFF callers need the `teachers.attendance.mark` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
-    "PRINCIPAL"
+    "PRINCIPAL",
+    "STAFF"
    ],
-   "staffPermission": null,
+   "staffPermission": "teachers.attendance.mark",
    "public": false,
    "params": [
     {
@@ -2448,7 +2450,8 @@
    "summary": "List custom roles",
    "description": "",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL"
    ],
    "staffPermission": null,
    "public": false,
@@ -2473,7 +2476,8 @@
    "summary": "Create a custom role",
    "description": "A named set of permissions for a school's own needs, such as \"Substitute teacher\" or \"Temporary librarian\". Names are unique in the school and may not be a built-in role. Audited.",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL"
    ],
    "staffPermission": null,
    "public": false,
@@ -2499,7 +2503,8 @@
    "summary": "Get a custom role",
    "description": "",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL"
    ],
    "staffPermission": null,
    "public": false,
@@ -2531,7 +2536,8 @@
    "summary": "Update or switch off a custom role",
    "description": "Changes apply to every holder on their next request. `isActive: false` suspends every assignment of the role at once. Audited.",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL"
    ],
    "staffPermission": null,
    "public": false,
@@ -2562,9 +2568,10 @@
    "path": "/v1/schools/{school_id}/custom-roles/permissions",
    "tag": "Custom roles",
    "summary": "The permission catalogue",
-   "description": "The fixed list of permissions a custom role may hold, with what each includes. Nothing outside it can be granted.",
+   "description": "The fixed list of permissions a custom role may hold, grouped by area, with what each includes and whether it is narrowed to the assignment's divisions (`DIVISION`) or covers the whole school (`SCHOOL`: teachers, staff, reports). It is read-mostly by design: the only changes a custom role can make are marking attendance (students or teachers) and, for trustees, acting on complaints. Nothing creates, deletes, records marks, takes money, waives fees, changes settings or manages roles.",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL"
    ],
    "staffPermission": null,
    "public": false,
@@ -2587,11 +2594,13 @@
    "path": "/v1/schools/{school_id}/staff",
    "tag": "Custom roles",
    "summary": "List STAFF users",
-   "description": "",
+   "description": "STAFF holding `staff.directory` see names only; phone and email need `staff.contact`.\n\nSTAFF callers need the `staff.directory` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL",
+    "STAFF"
    ],
-   "staffPermission": null,
+   "staffPermission": "staff.directory",
    "public": false,
    "params": [
     {
@@ -2628,7 +2637,8 @@
    "summary": "Create a STAFF user",
    "description": "A STAFF user is invited by email, always signs in with two-factor authentication, and reaches nothing until a custom role is assigned. Audited.",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL"
    ],
    "staffPermission": null,
    "public": false,
@@ -2654,7 +2664,8 @@
    "summary": "A STAFF user's assignments",
    "description": "Includes ended and revoked assignments, for review.",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL"
    ],
    "staffPermission": null,
    "public": false,
@@ -2684,9 +2695,10 @@
    "path": "/v1/schools/{school_id}/staff/{user_id}/assignments",
    "tag": "Custom roles",
    "summary": "Assign a custom role",
-   "description": "Gives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). Audited.",
+   "description": "Gives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). A role holding only school-wide permissions (teachers, staff, reports) needs no divisions. ADMIN and PRINCIPAL only; only STAFF users can take a custom role. Audited.",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL"
    ],
    "staffPermission": null,
    "public": false,
@@ -2719,7 +2731,8 @@
    "summary": "Revoke an assignment",
    "description": "Access ends on the user's next request. Audited.",
    "roles": [
-    "ADMIN"
+    "ADMIN",
+    "PRINCIPAL"
    ],
    "staffPermission": null,
    "public": false,
@@ -3421,12 +3434,320 @@
    "response": "ComplianceStudentDataExport"
   },
   {
+   "key": "GET /v1/schools/{school_id}/departments",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/departments",
+   "tag": "Departments",
+   "summary": "Departments with their heads and teachers",
+   "description": "Each subject with its head and its teachers (the subject's experts; a teacher expert in two subjects is in both). ADMIN and PRINCIPAL see every department; a teacher only the departments they head (none otherwise).",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "DepartmentDepartment[]"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/departments/{subject_id}/leave-requests",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/departments/{subject_id}/leave-requests",
+   "tag": "Departments",
+   "summary": "The department's teachers' leave",
+   "description": "For the head of the department (or ADMIN, PRINCIPAL). Only the department's teachers, newest first.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "subject_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 25, max 200)",
+     "type": "integer"
+    },
+    {
+     "name": "offset",
+     "in": "query",
+     "required": false,
+     "description": "Rows to skip",
+     "type": "integer"
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "required": false,
+     "description": "PENDING, APPROVED or REJECTED",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "ModelLeaveRequest[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/departments/{subject_id}/leave-requests/{leave_id}/review",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/departments/{subject_id}/leave-requests/{leave_id}/review",
+   "tag": "Departments",
+   "summary": "Approve or reject a department teacher's leave",
+   "description": "For the head of the department (or ADMIN, PRINCIPAL), for a teacher of the department only. An HOD's own leave goes to the principal.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "subject_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "leave_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "OperationsReviewLeaveRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "ModelLeaveRequest"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/departments/{subject_id}/teacher-attendance",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/departments/{subject_id}/teacher-attendance",
+   "tag": "Departments",
+   "summary": "The department's teacher attendance",
+   "description": "For the head of the department (or ADMIN, PRINCIPAL). Only the department's teachers.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "subject_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "from",
+     "in": "query",
+     "required": false,
+     "description": "First day, YYYY-MM-DD (default: the 1st of this month)",
+     "type": "string"
+    },
+    {
+     "name": "to",
+     "in": "query",
+     "required": false,
+     "description": "Last day, YYYY-MM-DD (default: today)",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "ModelTeacherAttendance[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/departments/{subject_id}/teacher-attendance",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/departments/{subject_id}/teacher-attendance",
+   "tag": "Departments",
+   "summary": "Mark a department teacher's attendance",
+   "description": "For the head of the department (or ADMIN, PRINCIPAL), for a teacher of the department only. An HOD never marks their own attendance.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "subject_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "OperationsTeacherAttendanceRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "ModelTeacherAttendance"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/subjects/{subject_id}/hod",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/subjects/{subject_id}/hod",
+   "tag": "Departments",
+   "summary": "Appoint the head of department",
+   "description": "Appoints an active teacher expert in the subject as its head of department (HOD); an empty teacherId removes the head. An HOD keeps every teacher's access and gains, for this department only, its teachers, their attendance and their leave. Audited.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "subject_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "DepartmentSetHODRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "DepartmentDepartment"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/teachers/{teacher_id}/expertise",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/teachers/{teacher_id}/expertise",
+   "tag": "Departments",
+   "summary": "A teacher's subjects (expertise)",
+   "description": "",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "teacher_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "DepartmentSubjectRef[]"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/teachers/{teacher_id}/expertise",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/teachers/{teacher_id}/expertise",
+   "tag": "Departments",
+   "summary": "Set a teacher's subjects (expertise)",
+   "description": "Replaces the subjects the teacher may teach. Only an expert can be given a subject in a division or a timetable period (400 otherwise). A subject the teacher still teaches somewhere, or whose department they head, cannot be removed until that changes (409). Audited.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "teacher_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "DepartmentSetExpertiseRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "DepartmentSubjectRef[]"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/classes/{class_id}/exams",
    "method": "GET",
    "path": "/v1/schools/{school_id}/classes/{class_id}/exams",
    "tag": "Exams and marks",
    "summary": "Exams of a class",
-   "description": "STAFF callers need the `marks.read` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "STAFF callers need the `exams.read` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -3435,7 +3756,7 @@
     "STUDENT",
     "TEACHER"
    ],
-   "staffPermission": "marks.read",
+   "staffPermission": "exams.read",
    "public": false,
    "params": [
     {
@@ -3599,14 +3920,14 @@
    "path": "/v1/schools/{school_id}/exams/{exam_id}",
    "tag": "Exams and marks",
    "summary": "Get an exam",
-   "description": "STAFF callers need the `marks.read` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "STAFF callers need the `exams.read` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
     "STAFF",
     "TEACHER"
    ],
-   "staffPermission": "marks.read",
+   "staffPermission": "exams.read",
    "public": false,
    "params": [
     {
@@ -3737,14 +4058,13 @@
    "path": "/v1/schools/{school_id}/exams/{exam_id}/results",
    "tag": "Exams and marks",
    "summary": "Record (or correct) one student's marks",
-   "description": "The grade is computed from the school's grading bands.\n\nSTAFF callers need the `marks.record` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "The grade is computed from the school's grading bands.",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
-    "STAFF",
     "TEACHER"
    ],
-   "staffPermission": "marks.record",
+   "staffPermission": null,
    "public": false,
    "params": [
     {
@@ -3813,14 +4133,13 @@
    "path": "/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}",
    "tag": "Exams and marks",
    "summary": "Correct a result",
-   "description": "Re-grades the result and records who changed it. Audited.\n\nSTAFF callers need the `marks.record` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "Re-grades the result and records who changed it. Audited.",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
-    "STAFF",
     "TEACHER"
    ],
-   "staffPermission": "marks.record",
+   "staffPermission": null,
    "public": false,
    "params": [
     {
@@ -3856,14 +4175,13 @@
    "path": "/v1/schools/{school_id}/exams/{exam_id}/results/bulk",
    "tag": "Exams and marks",
    "summary": "Record marks for many students",
-   "description": "Send an `Idempotency-Key` header.\n\nSTAFF callers need the `marks.record` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "Send an `Idempotency-Key` header.",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
-    "STAFF",
     "TEACHER"
    ],
-   "staffPermission": "marks.record",
+   "staffPermission": null,
    "public": false,
    "params": [
     {
@@ -5544,14 +5862,13 @@
    "path": "/v1/schools/{school_id}/students/{student_id}/payments",
    "tag": "Fees",
    "summary": "Collect a payment",
-   "description": "Issues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice. The child's parents are told at once (amount, date, mode, receipt number), in the app and by email. Separately, every morning families are reminded 3 days before an instalment falls due (with the late fee that applies) and told the day after it falls due unpaid.\n\nSTAFF callers need the `fees.collect` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "Issues a receipt number and settles the student's dues, oldest first (or the rows in studentFeeIds). Refuses more than is due. Send an Idempotency-Key header so a retried request cannot charge twice. The child's parents are told at once (amount, date, mode, receipt number), in the app and by email. Separately, every morning families are reminded 3 days before an instalment falls due (with the late fee that applies) and told the day after it falls due unpaid.",
    "roles": [
     "ACCOUNTANT",
     "ADMIN",
-    "PRINCIPAL",
-    "STAFF"
+    "PRINCIPAL"
    ],
-   "staffPermission": "fees.collect",
+   "staffPermission": null,
    "public": false,
    "params": [
     {
@@ -6470,12 +6787,13 @@
    "path": "/v1/schools/{school_id}/parents",
    "tag": "People",
    "summary": "Find parents",
-   "description": "The school's parents with their linked children, by name.",
+   "description": "The school's parents with their linked children, by name.\n\nSTAFF callers need the `parents.directory` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
-    "PRINCIPAL"
+    "PRINCIPAL",
+    "STAFF"
    ],
-   "staffPermission": null,
+   "staffPermission": "parents.directory",
    "public": false,
    "params": [
     {
@@ -6544,12 +6862,13 @@
    "path": "/v1/schools/{school_id}/parents/{parent_id}",
    "tag": "People",
    "summary": "A parent and their children",
-   "description": "",
+   "description": "STAFF callers need the `parents.directory` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
-    "PRINCIPAL"
+    "PRINCIPAL",
+    "STAFF"
    ],
-   "staffPermission": null,
+   "staffPermission": "parents.directory",
    "public": false,
    "params": [
     {
@@ -7427,12 +7746,13 @@
    "path": "/v1/schools/{school_id}/teachers",
    "tag": "People",
    "summary": "List teachers",
-   "description": "",
+   "description": "With each teacher's expertise (subjects) and the departments they head.\n\nSTAFF callers need the `teachers.directory` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
-    "PRINCIPAL"
+    "PRINCIPAL",
+    "STAFF"
    ],
-   "staffPermission": null,
+   "staffPermission": "teachers.directory",
    "public": false,
    "params": [
     {
@@ -7455,6 +7775,13 @@
      "required": false,
      "description": "Rows to skip",
      "type": "integer"
+    },
+    {
+     "name": "subjectId",
+     "in": "query",
+     "required": false,
+     "description": "Only the experts in this subject (what the timetable and subject allocation offer)",
+     "type": "string"
     }
    ],
    "bodyRequired": false,
@@ -7526,12 +7853,13 @@
    "path": "/v1/schools/{school_id}/teachers/{teacher_id}",
    "tag": "People",
    "summary": "Get a teacher",
-   "description": "",
+   "description": "STAFF callers need the `teachers.directory` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
-    "PRINCIPAL"
+    "PRINCIPAL",
+    "STAFF"
    ],
-   "staffPermission": null,
+   "staffPermission": "teachers.directory",
    "public": false,
    "params": [
     {
@@ -7925,6 +8253,33 @@
    "response": "AnalyticsDashboardStats"
   },
   {
+   "key": "GET /v1/schools/{school_id}/analytics/insights",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/analytics/insights",
+   "tag": "Reports",
+   "summary": "School charts: students, gender, staff, attendance",
+   "description": "The numbers behind the charts screen, for the current academic year: students by gender, by standard and by division (boys, girls, other or not recorded); staff by kind; today's attendance of students and teachers; the attendance rate of each of the last 30 days and of each division. Aggregates only: nothing names a child.\n\nSTAFF callers need the `reports.read` custom-role permission, and reach only the divisions it is assigned for.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL",
+    "STAFF"
+   ],
+   "staffPermission": "reports.read",
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "OrgchartInsights"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/analytics/trends",
    "method": "GET",
    "path": "/v1/schools/{school_id}/analytics/trends",
@@ -8065,6 +8420,33 @@
    "bodyRequired": false,
    "status": 200,
    "response": "AuditVerifyResult"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/org-chart",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/org-chart",
+   "tag": "Reports",
+   "summary": "Organisation chart",
+   "description": "The principal, vice principals, teachers (with the divisions they are class teacher of and the subjects they teach), accountants and staff (with their custom roles), and the class-wise chart: each division of the current year with its class teacher, subject teachers and head count by gender. Names and designations only, never contact details. A vice principal is a teacher with a title: the designation grants nothing. STAFF holding `staff.directory` get the teacher list only with `teachers.directory`, what teachers teach only with `teachers.workload`, and the divisions only with `reports.read`.\n\nSTAFF callers need the `staff.directory` custom-role permission, and reach only the divisions it is assigned for.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL",
+    "STAFF"
+   ],
+   "staffPermission": "staff.directory",
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "OrgchartChart"
   },
   {
    "key": "GET /v1/schools",
@@ -8440,7 +8822,7 @@
    "path": "/v1/schools/{school_id}/classes/{class_id}/homework",
    "tag": "Timetable and homework",
    "summary": "Homework of a class",
-   "description": "STAFF callers need the `homework.manage` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "STAFF callers need the `homework.read` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -8449,7 +8831,7 @@
     "STUDENT",
     "TEACHER"
    ],
-   "staffPermission": "homework.manage",
+   "staffPermission": "homework.read",
    "public": false,
    "params": [
     {
@@ -8528,14 +8910,13 @@
    "path": "/v1/schools/{school_id}/homework",
    "tag": "Timetable and homework",
    "summary": "Set homework",
-   "description": "Teachers only for classes they teach.\n\nSTAFF callers need the `homework.manage` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "Teachers only for classes they teach.",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
-    "STAFF",
     "TEACHER"
    ],
-   "staffPermission": "homework.manage",
+   "staffPermission": null,
    "public": false,
    "params": [
     {
@@ -8557,14 +8938,13 @@
    "path": "/v1/schools/{school_id}/homework/{homework_id}",
    "tag": "Timetable and homework",
    "summary": "Delete homework",
-   "description": "STAFF callers need the `homework.manage` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
-    "STAFF",
     "TEACHER"
    ],
-   "staffPermission": "homework.manage",
+   "staffPermission": null,
    "public": false,
    "params": [
     {
@@ -8591,14 +8971,13 @@
    "path": "/v1/schools/{school_id}/homework/{homework_id}",
    "tag": "Timetable and homework",
    "summary": "Update homework",
-   "description": "The class cannot change. Teachers only for classes they teach.\n\nSTAFF callers need the `homework.manage` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "The class cannot change. Teachers only for classes they teach.",
    "roles": [
     "ADMIN",
     "PRINCIPAL",
-    "STAFF",
     "TEACHER"
    ],
-   "staffPermission": "homework.manage",
+   "staffPermission": null,
    "public": false,
    "params": [
     {
@@ -8627,12 +9006,13 @@
    "path": "/v1/schools/{school_id}/timetable",
    "tag": "Timetable and homework",
    "summary": "The whole school's timetable",
-   "description": "Every division's periods with class, subject and teacher names, by day and period.",
+   "description": "Every division's periods with class, subject and teacher names, by day and period.\n\nSTAFF callers need the `teachers.timetable` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
     "ADMIN",
-    "PRINCIPAL"
+    "PRINCIPAL",
+    "STAFF"
    ],
-   "staffPermission": null,
+   "staffPermission": "teachers.timetable",
    "public": false,
    "params": [
     {
@@ -10512,6 +10892,76 @@
      "type": "string"
     },
     "studentUserId": {
+     "type": "string"
+    }
+   }
+  },
+  "DepartmentDepartment": {
+   "required": [],
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "hod": {
+     "type": "object",
+     "ref": "DepartmentMember"
+    },
+    "subject": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "teachers": {
+     "type": "array",
+     "ref": "DepartmentMember"
+    }
+   }
+  },
+  "DepartmentMember": {
+   "required": [],
+   "properties": {
+    "employeeNumber": {
+     "type": "string"
+    },
+    "isHod": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "userId": {
+     "type": "string"
+    }
+   }
+  },
+  "DepartmentSetExpertiseRequest": {
+   "required": [],
+   "properties": {
+    "subjectIds": {
+     "type": "array",
+     "items": "string"
+    }
+   }
+  },
+  "DepartmentSetHODRequest": {
+   "required": [],
+   "properties": {
+    "teacherId": {
+     "type": "string"
+    }
+   }
+  },
+  "DepartmentSubjectRef": {
+   "required": [],
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "subjectId": {
      "type": "string"
     }
    }
@@ -12985,6 +13435,9 @@
   "ModelPermissionInfo": {
    "required": [],
    "properties": {
+    "area": {
+     "type": "string"
+    },
     "description": {
      "type": "string"
     },
@@ -12994,6 +13447,12 @@
     },
     "key": {
      "type": "string"
+    },
+    "scope": {
+     "type": "string"
+    },
+    "writes": {
+     "type": "boolean"
     }
    }
   },
@@ -13402,6 +13861,9 @@
     "createdAt": {
      "type": "string",
      "format": "date-time"
+    },
+    "hodTeacherId": {
+     "type": "string"
     },
     "id": {
      "type": "string"
@@ -14335,6 +14797,351 @@
     },
     "title": {
      "type": "string"
+    }
+   }
+  },
+  "OrgchartChart": {
+   "required": [],
+   "properties": {
+    "academicYear": {
+     "type": "string"
+    },
+    "accountants": {
+     "type": "array",
+     "ref": "OrgchartPerson"
+    },
+    "departments": {
+     "type": "array",
+     "ref": "OrgchartDept"
+    },
+    "divisions": {
+     "type": "array",
+     "ref": "OrgchartDivision"
+    },
+    "principals": {
+     "type": "array",
+     "ref": "OrgchartPerson"
+    },
+    "school": {
+     "type": "string"
+    },
+    "staff": {
+     "type": "array",
+     "ref": "OrgchartPerson"
+    },
+    "teachers": {
+     "type": "array",
+     "ref": "OrgchartPerson"
+    },
+    "totals": {
+     "type": "object",
+     "ref": "OrgchartTotals"
+    },
+    "vicePrincipals": {
+     "type": "array",
+     "ref": "OrgchartPerson"
+    }
+   }
+  },
+  "OrgchartCounts": {
+   "required": [],
+   "properties": {
+    "boys": {
+     "type": "integer"
+    },
+    "girls": {
+     "type": "integer"
+    },
+    "other": {
+     "type": "integer"
+    },
+    "total": {
+     "type": "integer"
+    }
+   }
+  },
+  "OrgchartDayRate": {
+   "required": [],
+   "properties": {
+    "date": {
+     "type": "string"
+    },
+    "marked": {
+     "type": "integer"
+    },
+    "present": {
+     "type": "integer"
+    },
+    "rate": {
+     "type": "number"
+    }
+   }
+  },
+  "OrgchartDept": {
+   "required": [],
+   "properties": {
+    "hod": {
+     "type": "object",
+     "ref": "OrgchartLite"
+    },
+    "subject": {
+     "type": "string"
+    },
+    "subjectId": {
+     "type": "string"
+    },
+    "teachers": {
+     "type": "array",
+     "ref": "OrgchartLite"
+    }
+   }
+  },
+  "OrgchartDivision": {
+   "required": [],
+   "properties": {
+    "classId": {
+     "type": "string"
+    },
+    "classTeacher": {
+     "type": "object",
+     "ref": "OrgchartLite"
+    },
+    "gradeLevel": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "section": {
+     "type": "string"
+    },
+    "standard": {
+     "type": "string"
+    },
+    "students": {
+     "type": "object",
+     "ref": "OrgchartCounts"
+    },
+    "subjects": {
+     "type": "array",
+     "ref": "OrgchartSubjectTeacher"
+    }
+   }
+  },
+  "OrgchartDivisionRate": {
+   "required": [],
+   "properties": {
+    "classId": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "marked": {
+     "type": "integer"
+    },
+    "rate": {
+     "type": "number"
+    }
+   }
+  },
+  "OrgchartGroup": {
+   "required": [],
+   "properties": {
+    "boys": {
+     "type": "integer"
+    },
+    "classId": {
+     "type": "string"
+    },
+    "girls": {
+     "type": "integer"
+    },
+    "gradeLevel": {
+     "type": "integer"
+    },
+    "label": {
+     "type": "string"
+    },
+    "other": {
+     "type": "integer"
+    },
+    "total": {
+     "type": "integer"
+    }
+   }
+  },
+  "OrgchartInsights": {
+   "required": [],
+   "properties": {
+    "academicYear": {
+     "type": "string"
+    },
+    "attendanceByDivision": {
+     "type": "array",
+     "ref": "OrgchartDivisionRate"
+    },
+    "attendanceToday": {
+     "type": "object",
+     "ref": "OrgchartStatusCounts"
+    },
+    "attendanceTrend": {
+     "type": "array",
+     "ref": "OrgchartDayRate"
+    },
+    "byDivision": {
+     "type": "array",
+     "ref": "OrgchartGroup"
+    },
+    "byStandard": {
+     "type": "array",
+     "ref": "OrgchartGroup"
+    },
+    "date": {
+     "type": "string"
+    },
+    "staff": {
+     "type": "object",
+     "ref": "OrgchartTotals"
+    },
+    "students": {
+     "type": "object",
+     "ref": "OrgchartCounts"
+    },
+    "teacherAttendanceToday": {
+     "type": "object",
+     "ref": "OrgchartStatusCounts"
+    }
+   }
+  },
+  "OrgchartLite": {
+   "required": [],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "userId": {
+     "type": "string"
+    }
+   }
+  },
+  "OrgchartPerson": {
+   "required": [],
+   "properties": {
+    "classTeacherOf": {
+     "type": "array",
+     "items": "string"
+    },
+    "customRoles": {
+     "type": "array",
+     "items": "string"
+    },
+    "designation": {
+     "type": "string"
+    },
+    "expertise": {
+     "type": "array",
+     "items": "string"
+    },
+    "headOf": {
+     "type": "array",
+     "items": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string",
+     "enum": [
+      "ADMIN",
+      "PRINCIPAL",
+      "TEACHER",
+      "STUDENT",
+      "PARENT",
+      "ACCOUNTANT"
+     ]
+    },
+    "teaches": {
+     "type": "array",
+     "ref": "OrgchartTeaching"
+    },
+    "userId": {
+     "type": "string"
+    }
+   }
+  },
+  "OrgchartStatusCounts": {
+   "required": [],
+   "properties": {
+    "absent": {
+     "type": "integer"
+    },
+    "halfDay": {
+     "type": "integer"
+    },
+    "late": {
+     "type": "integer"
+    },
+    "leave": {
+     "type": "integer"
+    },
+    "notMarked": {
+     "type": "integer"
+    },
+    "present": {
+     "type": "integer"
+    }
+   }
+  },
+  "OrgchartSubjectTeacher": {
+   "required": [],
+   "properties": {
+    "subject": {
+     "type": "string"
+    },
+    "teacher": {
+     "type": "object",
+     "ref": "OrgchartLite"
+    }
+   }
+  },
+  "OrgchartTeaching": {
+   "required": [],
+   "properties": {
+    "division": {
+     "type": "string"
+    },
+    "subject": {
+     "type": "string"
+    }
+   }
+  },
+  "OrgchartTotals": {
+   "required": [],
+   "properties": {
+    "accountants": {
+     "type": "integer"
+    },
+    "divisions": {
+     "type": "integer"
+    },
+    "hods": {
+     "type": "integer"
+    },
+    "principals": {
+     "type": "integer"
+    },
+    "staff": {
+     "type": "integer"
+    },
+    "students": {
+     "type": "integer"
+    },
+    "teachers": {
+     "type": "integer"
+    },
+    "vicePrincipals": {
+     "type": "integer"
     }
    }
   },
@@ -15914,6 +16721,13 @@
     "employeeNumber"
    ],
    "properties": {
+    "designation": {
+     "type": "string",
+     "enum": [
+      "TEACHER",
+      "VICE_PRINCIPAL"
+     ]
+    },
     "email": {
      "type": "string"
     },
@@ -15937,14 +16751,25 @@
   "TeacherTeacherView": {
    "required": [],
    "properties": {
+    "designation": {
+     "type": "string"
+    },
     "email": {
      "type": "string"
     },
     "employeeNumber": {
      "type": "string"
     },
+    "expertise": {
+     "type": "array",
+     "ref": "DepartmentSubjectRef"
+    },
     "firstName": {
      "type": "string"
+    },
+    "headOf": {
+     "type": "array",
+     "ref": "DepartmentSubjectRef"
     },
     "isActive": {
      "type": "boolean"
@@ -15966,6 +16791,13 @@
   "TeacherUpdateRequest": {
    "required": [],
    "properties": {
+    "designation": {
+     "type": "string",
+     "enum": [
+      "TEACHER",
+      "VICE_PRINCIPAL"
+     ]
+    },
     "employeeNumber": {
      "type": "string"
     },

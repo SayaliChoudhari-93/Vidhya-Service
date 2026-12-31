@@ -30,6 +30,10 @@ explains why it exists (`src/services/<module>/`). For the endpoints, see
 | Police verification register | Records each staff member's police verification (POCSO and NCPCR). Lists those not yet verified. | `services/records` |
 | **Parents directory and contact edits** (new) | The office finds a parent by name, email or phone (with their children), and corrects a parent's, accountant's or STAFF member's name or phone; only the platform admin edits a principal. Email, the sign-in name, is never changed here. | `services/people` |
 | **Profile change requests** (new) | Anyone asks to change their phone; a student, or a parent for their own child, asks to change the home address. Nothing changes until the principal approves; approving applies it once, and two reviewers cannot both apply it. One pending request per field and person. | `services/people/profile_changes.go` |
+| **Teacher expertise** (new) | Each teacher has the subjects they can teach (Sunil: English and Mathematics). A teacher can be given a division subject or a timetable period only in a subject of their expertise; the picker lists only those teachers. A subject still taught or headed cannot be removed. Recorded at onboarding and backfilled from existing assignments, so nothing working breaks. | `services/department`, `repository/expertise.go` |
+| **Heads of department** (new) | The principal appoints one head per subject from that subject's experts. The head keeps every teacher power and also sees the teachers of their department only (expertise, today's attendance, leave), marks their attendance and approves or rejects their leave. A head never acts on their own record: their leave goes to the principal. Profile edits stay with the principal. | `services/department`, `handlers_department.go` |
+| **Vice principal** (new) | A teacher with `designation = VICE_PRINCIPAL`: teacher access only, shown below the principal on the organisation chart. | `services/teacher` |
+| **Organisation chart and school charts** (new) | For the principal and admin: principal → vice principal → departments (head, then teachers) → accountants and staff, a class-wise view, and charts of boys and girls per standard and division, attendance today and over 30 days, and staff present. Numbers only: no chart names a child. | `services/orgchart`, `web/src/pages/Organisation.tsx` |
 | Leaving and erasure | Records the leaving date. Personal data is erased a year later; the audit log is kept for 3 years. | `services/retention` |
 
 ## 2. Academics
@@ -126,7 +130,7 @@ explains why it exists (`src/services/<module>/`). For the endpoints, see
 The school's screens, for every role, built from the design boards
 (top bar for who and where, side menu for sections, tabs for views).
 
-- **Every API is reachable.** All 274 operations are on a screen
+- **Every API is reachable.** All 284 operations are on a screen
   (`docs/ui/api-inventory.md`), and a test fails if a new API has no place
   or if a role is shown a page the server would refuse.
 - **Menus follow the person:** role, a STAFF member's custom-role
@@ -156,6 +160,11 @@ The school's screens, for every role, built from the design boards
   refreshes silently; links from emails drop their token from the address
   bar, downloads never put a token in a URL, errors show a reference for
   support. Rules: `docs/engineering/RULES.md` §7.
+- **School at a glance (new):** donuts (boys and girls, attendance today,
+  teachers today), columns of boys and girls per standard or division,
+  30-day attendance and attendance per division, each with a "Show as a
+  table" view; the organisation chart as a tree and class-wise; a
+  Departments page with Teachers, Attendance and Leave tabs for the head.
 - **What the backend still needs** for the UI: `docs/ui/pending-backend.md`.
 
 ## Proposed next

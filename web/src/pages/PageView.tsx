@@ -22,6 +22,7 @@ import { Counter } from "./Counter";
 import { Inbox, Concerns, Complaints } from "./Comms";
 import { Profile, TwoFactor } from "./Account";
 import { MyClassesView } from "./Academics";
+import { DepartmentsView, InsightsView, OrgChartView } from "./Organisation";
 import { ClassTimetable, ExamCalendar, MonthlyRegister, SchoolTimetable, TrendsView } from "./SchoolViews";
 
 const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
@@ -40,6 +41,10 @@ const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
   monthly: { C: MonthlyRegister, covers: ["GET ~/classes/{class_id}/attendance-register"] },
   examcalendar: { C: ExamCalendar, covers: ["GET ~/exams"] },
   trends: { C: TrendsView, covers: ["GET ~/analytics/trends"] },
+  insights: { C: InsightsView, covers: ["GET ~/analytics/insights"] },
+  orgchart: { C: OrgChartView, covers: ["GET ~/org-chart"] },
+  departments: { C: DepartmentsView, covers: ["GET ~/departments", "PUT ~/subjects/{subject_id}/hod", "GET ~/departments/{subject_id}/teacher-attendance",
+    "POST ~/departments/{subject_id}/teacher-attendance", "GET ~/departments/{subject_id}/leave-requests", "POST ~/departments/{subject_id}/leave-requests/{leave_id}/review"] },
 };
 
 /** Operations a hand-built view covers (used by the coverage test too). */

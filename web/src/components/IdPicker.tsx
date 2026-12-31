@@ -12,7 +12,7 @@ import { humanize } from "./ui";
 /** A tab may fill a record from another list (see Tab.pickers in nav.ts). */
 export const PickerOverrides = createContext<Record<string, string>>({});
 
-export function IdPicker({ param, value, onChange, label, autoSingle }: { param: string; value?: string; onChange: (id: string, label: string) => void; label?: string; autoSingle?: boolean }) {
+export function IdPicker({ param, value, onChange, label, autoSingle, query }: { param: string; value?: string; onChange: (id: string, label: string) => void; label?: string; autoSingle?: boolean; query?: Record<string, string> }) {
   const s = useSession();
   const page = usePage();
   const over = useContext(PickerOverrides);
@@ -22,13 +22,13 @@ export function IdPicker({ param, value, onChange, label, autoSingle }: { param:
   const listOp = p ? op(p.list) : undefined;
   const can = !!listOp && !!s.user && allowed(listOp, s.user.role, s.permissions);
   const missing = p?.needs?.filter((n) => !page.values[n]) ?? [];
-  const deps = (p?.needs ?? []).map((n) => page.values[n]).join("|");
+  const deps = (p?.needs ?? []).map((n) => page.values[n]).join("|") + "|" + JSON.stringify(query ?? {});
 
   useEffect(() => {
     if (!p || !can || missing.length) return;
     let live = true;
     setRows(null);
-    api(listOp!.method, fillPath(listOp!.path, page.values), { query: listOp!.params.some((x) => x.name === "limit") ? { limit: 200 } : undefined })
+    api(listOp!.method, fillPath(listOp!.path, page.values), { query: { ...(listOp!.params.some((x) => x.name === "limit") ? { limit: 200 } : {}), ...(query ?? {}) } })
       .then((d) => live && setRows(rowsOf(d, p)))
       .catch(() => live && setFailed(true));
     return () => { live = false; };
@@ -65,7 +65,7 @@ export function IdPicker({ param, value, onChange, label, autoSingle }: { param:
         const r = rows?.find((x) => p.id(x) === e.target.value);
         onChange(e.target.value, r ? p.label(r) : e.target.value);
       }}>
-        <option value="">{!rows ? "Loading…" : rows.length ? `Choose ${name.toLowerCase()}…` : `No ${name.toLowerCase()} yet`}</option>
+        <option value="">{!rows ? "Loading…" : rows.length ? `Choose ${name.toLowerCase()}…` : query?.subjectId ? "No teacher is an expert in this subject yet" : `No ${name.toLowerCase()} yet`}</option>
         {rows?.map((r) => <option key={p.id(r)} value={p.id(r)}>{p.label(r) || p.id(r)}</option>)}
       </select>
     </label>

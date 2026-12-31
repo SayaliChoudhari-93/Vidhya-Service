@@ -81,9 +81,16 @@ function Ticks({ k, choices, value, onChange }: { k: string; choices: string[]; 
 }
 
 /** One field of a form: the right control for its name and type. */
-function Field({ schema, k, p, value, onChange, required }: { schema?: string; k: string; p: Prop; value: string; onChange: (v: string) => void; required?: boolean }) {
+function Field({ schema, k, p, value, onChange, required, form }: { schema?: string; k: string; p: Prop; value: string; onChange: (v: string) => void; required?: boolean; form?: Record<string, string> }) {
   const label = <>{labelOf(k)}{required && <span className="req" aria-hidden>*</span>}{required && <span className="sr-only"> (required)</span>}</>;
   const param = fieldParam(k);
+  // A teacher for a subject: only the subject's experts are offered (the
+  // server refuses anyone else).
+  const expertsOf = k === "teacherId" && form && "subjectId" in form ? form.subjectId : undefined;
+  if (param && p.type === "string" && expertsOf !== undefined) {
+    if (!expertsOf) return <div className="field"><span>{labelOf(k)}</span><div className="muted">Choose the subject first</div></div>;
+    return <IdPicker param={param} label={labelOf(k)} value={value} onChange={(id) => onChange(id)} query={{ subjectId: expertsOf }} />;
+  }
   if (param && p.type === "string") return <IdPicker param={param} label={labelOf(k)} value={value} onChange={(id) => onChange(id)} />;
   if (param && p.type === "array" && p.items === "string") return <IdMultiPicker param={param} label={labelOf(k)} value={value} onChange={onChange} />;
   if (p.type === "boolean") return <label className="check"><span className="switch"><input type="checkbox" checked={value === "true"} onChange={(e) => onChange(String(e.target.checked))} /><span /></span> {labelOf(k)}</label>;
@@ -193,7 +200,8 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
   return (
     <form onSubmit={submit} className="form">
       {fields.length === 0 && <p className="muted">No details needed.</p>}
-      {fields.map(([k, p]) => <Field key={k} schema={schema} k={k} p={p} value={raw[k] ?? ""} onChange={(v) => set(k, v)} required={required.has(k)} />)}
+      {fields.map(([k, p]) => <Field key={k} schema={schema} k={k} p={p} value={raw[k] ?? ""} onChange={(v) => set(k, v)} required={required.has(k)}
+        form={fields.some(([f]) => f === "subjectId") ? { subjectId: raw.subjectId ?? "" } : undefined} />)}
       {err && <div className="note bad field wide" role="alert">{err}</div>}
       <div className="form-actions">
         {onCancel && <Button kind="ghost" onClick={onCancel}>Cancel</Button>}

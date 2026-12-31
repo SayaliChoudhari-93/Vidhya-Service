@@ -10,7 +10,8 @@ import { allowed, op, type Role } from "./api/catalog";
 
 export type View =
   | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints"
-  | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends";
+  | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends"
+  | "insights" | "orgchart" | "departments";
 
 // pickers: which list fills a record on this tab, when not the usual one
 // (the staff tab picks from STAFF users, not every account).
@@ -34,6 +35,10 @@ export const SECTIONS: Section[] = [
         "GET ~/me/timetable", "GET ~/me/activities", "GET ~/me/meetings", "GET ~/announcements"] },
       { id: "trends", label: "Trends", view: "trends", ops: ["GET ~/analytics/trends"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
     ] },
+    { id: "school", label: "School at a glance", tabs: [
+      { id: "insights", label: "Charts", view: "insights", ops: ["GET ~/analytics/insights"] },
+      { id: "org-chart", label: "Organisation chart", view: "orgchart", ops: ["GET ~/org-chart"] },
+    ] },
     { id: "platform", label: "Platform", tabs: [
       { id: "schools", label: "Schools", ops: ["GET /v1/schools", "POST /v1/schools", "GET ~", "PUT ~", "DELETE ~", "POST ~/activate"], roles: ["ADMIN"] },
       { id: "onboard", label: "Onboard a school", ops: ["POST /v1/onboarding/schools"] },
@@ -51,7 +56,7 @@ export const SECTIONS: Section[] = [
     ] },
     { id: "timetable", label: "Timetable", module: "TIMETABLE", tabs: [
       { id: "class", label: "Class timetable", view: "timetable", ops: ["GET ~/classes/{class_id}/timetable", "POST ~/timetable", "PUT ~/timetable/{slot_id}", "DELETE ~/timetable/{slot_id}"] },
-      { id: "school", label: "Whole school", view: "schooltimetable", ops: ["GET ~/timetable"], roles: ["ADMIN", "PRINCIPAL"] },
+      { id: "school", label: "Whole school", view: "schooltimetable", ops: ["GET ~/timetable"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
       { id: "mine", label: "My timetable", ops: ["GET ~/me/timetable"] },
     ] },
     { id: "homework", label: "Homework", module: "HOMEWORK", tabs: [
@@ -102,11 +107,17 @@ export const SECTIONS: Section[] = [
     ] },
     { id: "teachers", label: "Teachers", tabs: [
       { id: "teachers", label: "Teachers", ops: ["GET ~/teachers", "POST ~/teachers", "GET ~/teachers/{teacher_id}", "PUT ~/teachers/{teacher_id}", "DELETE ~/teachers/{teacher_id}"] },
+      { id: "expertise", label: "Subjects they teach", ops: ["GET ~/teachers/{teacher_id}/expertise", "PUT ~/teachers/{teacher_id}/expertise"] },
       { id: "police", label: "Police verification", ops: ["GET ~/police-verifications/missing", "PUT ~/users/{user_id}/police-verification"] },
       { id: "other-staff", label: "Principals and accountants", ops: ["POST ~/principals", "POST ~/accountants"] },
     ] },
+    { id: "departments", label: "Departments", tabs: [
+      { id: "departments", label: "Departments", view: "departments", ops: ["GET ~/departments", "PUT ~/subjects/{subject_id}/hod",
+        "GET ~/departments/{subject_id}/teacher-attendance", "POST ~/departments/{subject_id}/teacher-attendance",
+        "GET ~/departments/{subject_id}/leave-requests", "POST ~/departments/{subject_id}/leave-requests/{leave_id}/review"] },
+    ] },
     { id: "parents", label: "Parents", tabs: [
-      { id: "directory", label: "Directory", ops: ["GET ~/parents", "GET ~/parents/{parent_id}", "PUT ~/parents/{parent_id}"], roles: ["ADMIN", "PRINCIPAL"] },
+      { id: "directory", label: "Directory", ops: ["GET ~/parents", "GET ~/parents/{parent_id}", "PUT ~/parents/{parent_id}"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
       { id: "parents", label: "Parents and links", ops: ["POST ~/parents", "GET ~/parents/{parent_id}/children", "POST ~/parents/{parent_id}/children/{student_id}", "DELETE ~/parents/{parent_id}/children/{student_id}"], roles: ["ADMIN", "PRINCIPAL", "TEACHER"] },
     ] },
     { id: "admissions", label: "Admissions and leavers", tabs: [

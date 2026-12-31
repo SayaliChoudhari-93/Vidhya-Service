@@ -5,13 +5,15 @@ import {
   Activity, BadgeCheck, BookOpen, Building2, CalendarClock, CalendarDays, ClipboardCheck, DoorOpen, FileText, GraduationCap,
   HeartHandshake, History, IndianRupee, Inbox, LayoutDashboard, Library, Megaphone, MessagesSquare, NotebookPen, Plane,
   Receipt, Settings2, ShieldAlert, ShieldCheck, Siren, Trophy, UserCog, UserRound, Users, UsersRound, Wallet, Bell, Handshake,
-  Contact, Baby, UserCircle, type LucideIcon,
+  Contact, Baby, UserCircle, Network, type LucideIcon,
 } from "lucide-react";
 
 export interface PageMeta { icon: LucideIcon; blurb: string }
 
 const M: Record<string, PageMeta> = {
   "overview/home": { icon: LayoutDashboard, blurb: "Today at a glance, and what needs you" },
+  "overview/school": { icon: Network, blurb: "Charts of students, attendance and staff, and the organisation chart" },
+  "people/departments": { icon: Library, blurb: "Subject departments, their heads, teachers, attendance and leave" },
   "overview/platform": { icon: Building2, blurb: "Schools on the platform, onboarding and health" },
   "academics/classes": { icon: GraduationCap, blurb: "Standards, divisions, subjects and who teaches them" },
   "academics/my-classes": { icon: BookOpen, blurb: "The divisions and subjects you are part of" },

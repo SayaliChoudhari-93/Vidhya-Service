@@ -85,6 +85,25 @@ class teacher sees the date of birth.
 
 **Gaps.** None blocking.
 
+## Head of department (a teacher appointed per subject)
+
+**Happy.** Everything a teacher does, plus, for their own department only
+(the teachers expert in that subject): see the teachers and their
+expertise, today's attendance and leave; mark their attendance; approve or
+reject their leave.
+
+**Safe.** A head sees no teacher outside the department, no other
+department and no other school (`TestHOD_DepartmentScope`). They never act
+on their own record: their own leave goes to the principal. They do not
+edit teacher profiles, appoint heads or change expertise (principal and
+admin only).
+
+## Vice principal
+
+A teacher with the designation `VICE_PRINCIPAL`. Same access as any teacher
+(`TestVicePrincipal_HasTeacherAccessOnly`); shown below the principal on the
+organisation chart.
+
 ## Student
 
 **Happy.** A student can see:
