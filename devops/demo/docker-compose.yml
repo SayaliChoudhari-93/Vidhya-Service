@@ -69,6 +69,9 @@ services:
       # role gives the access, never a key in this file.
       MEDIA_S3_URL: ${MEDIA_S3_URL:-}
       MEDIA_S3_REGION: ${MEDIA_S3_REGION:-ap-south-1}
+      # The demo's test payment: Pay on a premium course succeeds at once.
+      # Empty means pay at the school office. Refused outside APP_ENV=local.
+      LEARNING_PAYMENT_GATEWAY: ${LEARNING_PAYMENT_GATEWAY:-demo}
     volumes:
       - media:/opt/app/data/media
     depends_on:

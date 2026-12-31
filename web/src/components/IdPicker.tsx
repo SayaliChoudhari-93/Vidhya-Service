@@ -9,6 +9,21 @@ import { usePage } from "../pageContext";
 import { useSession } from "../session";
 import { humanize } from "./ui";
 
+/** Every row of a list: page by page (200 a page) when the list pages,
+ * so a school of 450 students offers all of them, up to 5,000. */
+async function loadAll(o: NonNullable<ReturnType<typeof op>>, path: string, query: Record<string, string> | undefined, p: NonNullable<ReturnType<typeof pickerFor>>): Promise<Row[]> {
+  const pages = o.params.some((x) => x.name === "limit");
+  const paged = pages && o.params.some((x) => x.name === "offset");
+  const out: Row[] = [];
+  for (let offset = 0; offset < 5000; offset += 200) {
+    const d = await api(o.method, path, { query: { ...(pages ? { limit: 200 } : {}), ...(paged && offset ? { offset } : {}), ...(query ?? {}) } });
+    const rows = rowsOf(d, p);
+    out.push(...rows);
+    if (!paged || rows.length < 200) break;
+  }
+  return out;
+}
+
 /** A tab may fill a record from another list (see Tab.pickers in nav.ts). */
 export const PickerOverrides = createContext<Record<string, string>>({});
 
@@ -31,8 +46,8 @@ export function IdPicker({ param, value, onChange, label, autoSingle, query, fil
     if (!p || !can || missing.length) return;
     let live = true;
     setRows(null);
-    api(listOp!.method, fillPath(listOp!.path, page.values), { query: { ...(listOp!.params.some((x) => x.name === "limit") ? { limit: 200 } : {}), ...(query ?? {}) } })
-      .then((d) => live && setRows(rowsOf(d, p)))
+    loadAll(listOp!, fillPath(listOp!.path, page.values), query, p)
+      .then((rows) => live && setRows(rows))
       .catch(() => live && setFailed(true));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -92,8 +107,8 @@ export function IdMultiPicker({ param, value, onChange, label, query }: { param:
     if (!p || !can || missing.length) return;
     let live = true;
     setRows(null);
-    api(listOp!.method, fillPath(listOp!.path, page.values), { query: { ...(listOp!.params.some((x) => x.name === "limit") ? { limit: 200 } : {}), ...(query ?? {}) } })
-      .then((d) => live && setRows(rowsOf(d, p)))
+    loadAll(listOp!, fillPath(listOp!.path, page.values), query, p)
+      .then((rows) => live && setRows(rows))
       .catch(() => live && setFailed(true));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

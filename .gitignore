@@ -35,3 +35,6 @@ go.work.sum
 
 # Uploaded lesson videos and syllabus PDFs (MEDIA_DIR) on a local run
 /data/
+
+# Python bytecode (devops/demo seed scripts)
+__pycache__/

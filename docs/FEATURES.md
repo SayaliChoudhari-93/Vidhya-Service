@@ -111,6 +111,7 @@ explains why it exists (`src/services/<module>/`). For the endpoints, see
 
 | Feature | Why / what | Code |
 |---------|------------|------|
+| **Green Valley demo school** (new) | `setup.sh` grows the demo into a whole made-up school: Nursery to Class 12 in 45 divisions, 61 subject teachers (each an expert in what they teach), a weekly timetable where no teacher is in two places at once, 450 students and their parents, attendance, a unit test, fees by stage, the syllabus of every standard and 11 video courses whose lessons ffmpeg makes on the server (YouTube links only if given; nothing is downloaded). It finds what exists and adds only what is missing, so it can run again. | `devops/demo/seed-green-valley.py` |
 | Settings and module switches | A school can switch off modules it does not use. Settings also hold the minority-institution flag, the grievance officer and the child-protection officer. | `services/settings` |
 | Dashboard | Students, teachers, divisions, pending leave, the 30-day attendance rate, fees collected and upcoming meetings. **Trends** give attendance % and fees collected for each of the last 1–12 months. Open to the principal, and to trustees through `reports.read` (school-wide figures only for a role covering every division). | `services/analytics`, `services/schoolview` |
 | Alerts | Daily alerts for the principal: divisions without attendance, long absences, low attendance, results not yet entered. A platform health summary for the ADMIN. | `services/monitoring` |

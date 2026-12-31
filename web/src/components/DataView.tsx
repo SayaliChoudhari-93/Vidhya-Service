@@ -9,6 +9,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import type { Row } from "../pickers";
 import { useNames } from "../names";
 import { Chip, Empty, humanize, initialsOf, rupees } from "./ui";
+import { choiceLabel } from "../enums";
 
 const NONE = new Map<string, string>();
 
@@ -20,13 +21,15 @@ const isUuid = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f-]{
 export function cell(k: string, v: unknown, names: Map<string, string> = NONE): ReactNode {
   if (v === null || v === undefined || v === "") return <span className="muted">—</span>;
   if (typeof v === "boolean") return v ? "Yes" : "No";
+  // A standard reads as Nursery, LKG, UKG or Class 4, not as -3 or 4.
+  if (typeof v === "number" && /^gradeLevel$/.test(k)) return choiceLabel("gradeLevel", String(v));
   if (typeof v === "number") return <span className="num">{MONEY.test(k) ? rupees(v) : v.toLocaleString("en-IN")}</span>;
   if (typeof v === "string") {
     if (STATUS.test(k) && /^[A-Z_]+$/.test(v)) return <Chip value={v} />;
     if (/^\d{4}-\d{2}-\d{2}(T00:00:00Z?)?$/.test(v)) return new Date(v.slice(0, 10) + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
     if (/^\d{4}-\d{2}-\d{2}T/.test(v)) return new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
     if (isUuid(v)) return names.get(v) ?? <code title={v}>{v.slice(0, 8)}</code>;
-    if (/^[A-Z][A-Z_]{2,}$/.test(v)) return humanize(v.toLowerCase());
+    if (/^[A-Z][A-Z_]{2,}$/.test(v) && !/^(LKG|UKG)$/.test(v)) return humanize(v.toLowerCase());
     return v;
   }
   if (Array.isArray(v)) {

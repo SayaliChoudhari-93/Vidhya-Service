@@ -31,6 +31,9 @@ c5b = call("POST", S + "/classes", {"name": "5", "section": "B", "academicYear":
 maths = call("POST", S + "/subjects", {"name": "Mathematics", "code": "MATH"}, A)
 eng = call("POST", S + "/subjects", {"name": "English", "code": "ENG"}, A)
 evs = call("POST", S + "/subjects", {"name": "EVS", "code": "EVS"}, A)
+# Only an expert may teach a subject.
+for t in (t1, t2):
+    call("PUT", S + f"/teachers/{t['userId']}/expertise", {"subjectIds": [maths["id"], eng["id"], evs["id"]]}, A)
 for c, t in ((c5a, t1), (c5b, t2)):
     for sj in (maths, eng, evs):
         call("POST", S + f"/classes/{c['id']}/subjects", {"subjectId": sj["id"], "teacherId": t["userId"]}, A)

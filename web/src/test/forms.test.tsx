@@ -92,6 +92,24 @@ describe("forms offer choices", () => {
     expect(body.gradeLevel).toBeUndefined();
   });
 
+  it("a picker offers every student of a big school, page by page, and moving offers only the same standard", async () => {
+    const many = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({ userId: `st${from + i}`, firstName: "Stu", lastName: `Dent ${from + i}`, admissionNumber: `GV-${from + i}`, classId: "c4a" }));
+    fakeApi(base({
+      [`GET ${S}/students`]: (_: unknown, u: URL) => (u.searchParams.get("offset") === "200" ? many(5, 200) : many(200, 0)),
+      [`GET ${S}/students/st204`]: { userId: "st204", classId: "c4a" },
+      [`GET ${S}/classes`]: [
+        { id: "c4a", name: "4", section: "A", gradeLevel: 4, academicYear: "2026-27" }, { id: "c4b", name: "4", section: "B", gradeLevel: 4, academicYear: "2026-27" },
+        { id: "c5a", name: "5", section: "A", gradeLevel: 5, academicYear: "2026-27" }, { id: "c4x", name: "4", section: "C", gradeLevel: 4, academicYear: "2025-26" },
+      ],
+    }));
+    const d = await open("/people/students/directory", "Move students between divisions");
+    const stu = within(d).getByLabelText("Student");
+    await waitFor(() => expect(within(stu).getAllByRole("option")).toHaveLength(206));
+    fireEvent.change(stu, { target: { value: "st204" } });
+    const to = await within(d).findByLabelText("To division");
+    await waitFor(() => expect(within(to).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose to division…", "4-B"]));
+  });
+
   it("a roll number and an admission number are checked before sending", async () => {
     fakeApi(base({ [`GET ${S}/students`]: [], [`GET ${S}/classes`]: [] }));
     const d = await open("/people/students/directory", "Create a student");
