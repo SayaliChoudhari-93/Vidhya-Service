@@ -9,6 +9,8 @@
 //   POST/PUT/DELETE -> a drawer with a form built from the request schema;
 //           DELETE asks for confirmation. A save shows a toast and lists
 //           reload; a result worth reading (codes, links) stays on screen.
+import { choiceLabel, queryChoices } from "../enums";
+import { orderKeys } from "../fieldOrder";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Download, Info, MoreHorizontal, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { api, download, fillPath, newIdempotencyKey } from "../api/client";
@@ -23,7 +25,11 @@ import { Button, Card, ErrorNote, Modal, Note, Skeleton, humanize, useToast } fr
 
 export const shortKey = (o: Operation) => o.key.replace("/v1/schools/{school_id}", "~");
 const pathParams = (o: Operation) => o.params.filter((p) => p.in === "path").map((p) => p.name);
-const queryParams = (o: Operation) => o.params.filter((p) => p.in === "query" && !["limit", "offset"].includes(p.name));
+const queryParams = (o: Operation) => {
+  const ps = o.params.filter((p) => p.in === "query" && !["limit", "offset"].includes(p.name));
+  const by = new Map(ps.map((p) => [p.name, p]));
+  return orderKeys(ps.map((p) => p.name)).map((n) => by.get(n)!);
+};
 const thisMonth = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 7);
 
 /** Query values a list can start with, from what the page already knows. */
@@ -157,10 +163,17 @@ export function GetPanel({ o, compact, rowOps = [] }: { o: Operation; compact?: 
             <IdPicker key={p.name} param={fieldParam(p.name)!} label={humanize(p.name).replace(/ ID$/i, "")} value={query[p.name]}
               onChange={(id) => { setOffset(0); setQuery((q) => ({ ...q, [p.name]: id })); }} />
           ) : (
+            queryChoices(p.name, p.description) ? (
+              <label key={p.name} className="field small"><span>{humanize(p.name)}</span>
+                <select aria-label={humanize(p.name)} value={query[p.name] ?? ""} onChange={(e) => { setOffset(0); setQuery((q) => ({ ...q, [p.name]: e.target.value })); }}>
+                  <option value="">All</option>{queryChoices(p.name, p.description)!.map((c) => <option key={c} value={c}>{choiceLabel(p.name, c)}</option>)}
+                </select></label>
+            ) : (
             <label key={p.name} className="field small"><span>{humanize(p.name)}</span>
               <input type={p.name === "month" ? "month" : /(date|^from$|^to$|asOf)/i.test(p.name) ? "date" : p.name === "months" ? "number" : "text"}
                 value={query[p.name] ?? ""} placeholder={p.description}
                 onChange={(e) => { setOffset(0); setQuery((q) => ({ ...q, [p.name]: e.target.value })); }} /></label>
+            )
           ))}
         </div>
       )}
@@ -245,8 +258,15 @@ export function ActionDialog({ o, label, initial, values, subtitle, onClose, onD
                 <IdPicker key={p.name} param={fieldParam(p.name)!} label={humanize(p.name).replace(/ ID$/i, "")} value={query[p.name]}
                   onChange={(id) => setQuery((q) => ({ ...q, [p.name]: id }))} />
               ) : (
+                queryChoices(p.name, p.description) ? (
+                  <label key={p.name} className="field"><span>{humanize(p.name)}{p.required && <span className="req">*</span>}</span>
+                    <select aria-label={humanize(p.name)} value={query[p.name] ?? ""} onChange={(e) => setQuery((q) => ({ ...q, [p.name]: e.target.value }))}>
+                      <option value="">{p.required ? "Choose…" : "Any"}</option>{queryChoices(p.name, p.description)!.map((c) => <option key={c} value={c}>{choiceLabel(p.name, c)}</option>)}
+                    </select></label>
+                ) : (
                 <label key={p.name} className="field"><span>{humanize(p.name)}{p.required && <span className="req">*</span>}</span>
                   <input type={/(date|asOf)/i.test(p.name) ? "date" : "text"} value={query[p.name] ?? ""} placeholder={p.description} onChange={(e) => setQuery((q) => ({ ...q, [p.name]: e.target.value }))} /></label>
+                )
               ))}
             </div>
           )}

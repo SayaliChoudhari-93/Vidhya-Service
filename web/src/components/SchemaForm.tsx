@@ -1,6 +1,7 @@
 // A form built from a request schema in the API spec: text, numbers,
 // dates, yes/no, choices from enums, ID pickers for *Id fields, lists, and
 // JSON for nested objects. Required fields are marked and checked.
+import { orderEntries } from "../fieldOrder";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { schemas, type Prop } from "../api/catalog";
 import { fieldParam } from "../pickers";
@@ -29,7 +30,7 @@ export function fieldsOf(schema?: string): [string, Prop][] {
   const name = schema.replace("[]", "");
   const s = schemas[name];
   if (!s) return [];
-  return Object.entries(s.properties).filter(([k]) => !SERVER_SET.has(`${name}.${k}`) && !(name.startsWith("Model") && MODEL_READONLY.has(k)));
+  return orderEntries(Object.entries(s.properties).filter(([k]) => !SERVER_SET.has(`${name}.${k}`) && !(name.startsWith("Model") && MODEL_READONLY.has(k))));
 }
 
 const choicesFor = (schema: string | undefined, k: string, p: Prop) =>
@@ -90,6 +91,16 @@ function Field({ schema, k, p, value, onChange, required, form }: { schema?: str
   if (param && p.type === "string" && expertsOf !== undefined) {
     if (!expertsOf) return <div className="field"><span>{labelOf(k)}</span><div className="muted">Choose the subject first</div></div>;
     return <IdPicker param={param} label={labelOf(k)} value={value} onChange={(id) => onChange(id)} query={{ subjectId: expertsOf }} />;
+  }
+  // Students for a class division (a meeting's invitees, attendance …):
+  // only that division's students are offered, once it is chosen (the
+  // server refuses anyone else).
+  const studentsOf = param === "student_id" && form && "classId" in form ? form.classId : undefined;
+  if (param && studentsOf !== undefined && (p.type === "string" || (p.type === "array" && p.items === "string"))) {
+    if (!studentsOf) return <div className={p.type === "array" ? "field wide" : "field"}><span>{labelOf(k)}</span><div className="muted">Choose the class division first</div></div>;
+    return p.type === "array"
+      ? <IdMultiPicker param={param} label={labelOf(k)} value={value} onChange={onChange} query={{ classId: studentsOf }} />
+      : <IdPicker param={param} label={labelOf(k)} value={value} onChange={(id) => onChange(id)} query={{ classId: studentsOf }} />;
   }
   if (param && p.type === "string") return <IdPicker param={param} label={labelOf(k)} value={value} onChange={(id) => onChange(id)} />;
   if (param && p.type === "array" && p.items === "string") return <IdMultiPicker param={param} label={labelOf(k)} value={value} onChange={onChange} />;
@@ -178,7 +189,12 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
     return r;
   });
   const [err, setErr] = useState<string | null>(null);
-  const set = (k: string, v: string) => setRaw((c) => ({ ...c, [k]: v }));
+  // A new class division clears the students ticked for the old one.
+  const set = (k: string, v: string) => setRaw((c) => {
+    const n = { ...c, [k]: v };
+    if (k === "classId" && c.classId !== v) for (const [f] of fields) if (f !== "classId" && fieldParam(f) === "student_id") n[f] = "";
+    return n;
+  });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -201,7 +217,7 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
     <form onSubmit={submit} className="form">
       {fields.length === 0 && <p className="muted">No details needed.</p>}
       {fields.map(([k, p]) => <Field key={k} schema={schema} k={k} p={p} value={raw[k] ?? ""} onChange={(v) => set(k, v)} required={required.has(k)}
-        form={fields.some(([f]) => f === "subjectId") ? { subjectId: raw.subjectId ?? "" } : undefined} />)}
+        form={formContext(fields, raw)} />)}
       {err && <div className="note bad field wide" role="alert">{err}</div>}
       <div className="form-actions">
         {onCancel && <Button kind="ghost" onClick={onCancel}>Cancel</Button>}
@@ -209,6 +225,16 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
       </div>
     </form>
   );
+}
+
+/** The other values a field depends on: the subject (for its experts) and
+ * the class division (for its students). */
+function formContext(fields: [string, Prop][], raw: Record<string, string>): Record<string, string> | undefined {
+  const has = (f: string) => fields.some(([k]) => k === f);
+  const out: Record<string, string> = {};
+  if (has("subjectId")) out.subjectId = raw.subjectId ?? "";
+  if (has("classId")) out.classId = raw.classId ?? "";
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** datetime-local gives "2026-12-22T10:30"; the API wants RFC 3339. */

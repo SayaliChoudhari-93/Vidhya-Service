@@ -3,6 +3,7 @@
 // chips; money fields are shown in rupees; people show as a name with
 // initials; internal IDs and bookkeeping timestamps are left out. Long
 // lists get a quick filter and sortable columns.
+import { orderEntries, orderKeys } from "../fieldOrder";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import type { Row } from "../pickers";
@@ -63,8 +64,8 @@ export function columns(rows: Row[], names: Map<string, string> = NONE): string[
     seen.set(k, (seen.get(k) ?? 0) + (v === null || v === "" || v === undefined ? 0 : 1));
   }
   const pref = ["name", "title", "studentName", "subject", "subjectName", "className", "admissionNumber", "rollNumber", "date", "status"];
-  const cols = [...seen.entries()].filter(([, n]) => n > 0).map(([k]) => k)
-    .sort((a, b) => (pref.indexOf(a) + 1 || 99) - (pref.indexOf(b) + 1 || 99)).slice(0, person ? 7 : 8);
+  const cols = orderKeys([...seen.entries()].filter(([, n]) => n > 0).map(([k]) => k)
+    .sort((a, b) => (pref.indexOf(a) + 1 || 99) - (pref.indexOf(b) + 1 || 99))).slice(0, person ? 7 : 8);
   return person ? [PERSON, ...cols] : cols;
 }
 
@@ -147,7 +148,7 @@ export function DataView({ data, actions, selected }: { data: unknown; actions?:
   const obj = data as Row;
   const keep = ([k, v]: [string, unknown]) => !HIDE.has(k) && !(k === "id" || (isUuid(v) && !names.has(String(v))));
   const simple = (v: unknown) => v === null || typeof v !== "object" || (Array.isArray(v) && v.every((x) => typeof x !== "object"));
-  const flat = Object.entries(obj).filter(keep).filter(([, v]) => simple(v));
+  const flat = orderEntries(Object.entries(obj).filter(keep).filter(([, v]) => simple(v)));
   const nested = Object.entries(obj).filter(keep).filter(([, v]) => !simple(v));
   return (
     <div>

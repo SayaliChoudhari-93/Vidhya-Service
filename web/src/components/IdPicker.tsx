@@ -74,7 +74,7 @@ export function IdPicker({ param, value, onChange, label, autoSingle, query }: {
 
 /** Several records at once (divisions of a fee plan, students of a
  * meeting): tick boxes over the same list; the value is "id1,id2". */
-export function IdMultiPicker({ param, value, onChange, label }: { param: string; value?: string; onChange: (ids: string) => void; label?: string }) {
+export function IdMultiPicker({ param, value, onChange, label, query }: { param: string; value?: string; onChange: (ids: string) => void; label?: string; query?: Record<string, string> }) {
   const s = useSession();
   const page = usePage();
   const p = pickerFor(param, s.user?.role);
@@ -84,15 +84,17 @@ export function IdMultiPicker({ param, value, onChange, label }: { param: string
   const listOp = p ? op(p.list) : undefined;
   const can = !!listOp && !!s.user && allowed(listOp, s.user.role, s.permissions, s.blocked);
   const missing = p?.needs?.filter((n) => !page.values[n]) ?? [];
+  const q = JSON.stringify(query ?? {});
   useEffect(() => {
     if (!p || !can || missing.length) return;
     let live = true;
-    api(listOp!.method, fillPath(listOp!.path, page.values), { query: listOp!.params.some((x) => x.name === "limit") ? { limit: 200 } : undefined })
+    setRows(null);
+    api(listOp!.method, fillPath(listOp!.path, page.values), { query: { ...(listOp!.params.some((x) => x.name === "limit") ? { limit: 200 } : {}), ...(query ?? {}) } })
       .then((d) => live && setRows(rowsOf(d, p)))
       .catch(() => live && setFailed(true));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [param, can, s.schoolId]);
+  }, [param, can, s.schoolId, q]);
   const name = label ?? humanize(param.replace(/_id$/, ""));
   const on = new Set((value ?? "").split(",").filter(Boolean));
   if (!p || !can || failed) return (

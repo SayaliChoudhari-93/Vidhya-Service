@@ -186,7 +186,9 @@ func TestComplaintDailySummary(t *testing.T) {
 	e.must(201, "POST", base+"/complaints", w.Student1Tok, map[string]interface{}{"category": "BULLYING", "description": complaintText})
 	e.must(201, "POST", base+"/complaints", w.Parent1Tok, fileBody(w.Student1, "PHYSICAL_ABUSE", true))
 	ctx := context.Background()
-	day := time.Now()
+	// The daily job counts days in India time, so the test does too
+	// (with the UTC date it failed every evening after 18:30 UTC).
+	day := time.Now().In(time.FixedZone("IST", 5*3600+1800))
 
 	sent, err := e.a.ComplaintService.SendDigest(ctx, w.SchoolID, day)
 	require.NoError(t, err)

@@ -16,6 +16,12 @@ export const ENUMS: Record<string, string[]> = {
   "*.examType": ["UNIT_TEST", "MID_TERM", "FINAL", "QUIZ"],
   "*.lateFeeType": ["NONE", "FLAT", "PER_DAY"],
   "OperationsTeacherAttendanceRequest.status": ["PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"],
+  "ChildprotectionUpdateRequest.status": ["OPEN", "REPORTED", "CLOSED"],
+  "EmergencyRaiseRequest.kind": ["ACCIDENT", "MEDICAL", "FIRE", "SAFETY", "OTHER"],
+  "FeesRecordPaymentRequest.mode": ["CASH", "UPI", "CARD", "CHEQUE", "NETBANKING", "DD", "ONLINE"],
+  "LearningCourseRequest.kind": ["GENERAL", "SYLLABUS", "PREMIUM"],
+  "LearningCourseRequest.status": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+  "*.userType": ["STUDENT", "TEACHER"],
   "*.bloodGroup": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
   "*.dobProof": ["BIRTH_CERTIFICATE", "HOSPITAL_RECORD", "ANGANWADI_RECORD", "PARENT_DECLARATION", "OTHER"],
   // Lists: shown as tick boxes.
@@ -47,4 +53,15 @@ export const SUGGEST: Record<string, string[]> = {
 export function enumFor(schema: string | undefined, field: string): string[] | undefined {
   const s = (schema ?? "").replace("[]", "");
   return ENUMS[`${s}.${field}`] ?? ENUMS[`*.${field}`];
+}
+
+/** The choices of a list filter (?status=, ?kind= …): from its documented
+ * "A, B or C", or the field's known values. Undefined: a free text box. */
+export function queryChoices(name: string, description: string): string[] | undefined {
+  const known = ENUMS[`*.${name}`];
+  if (known) return known;
+  const m = /^\s*([A-Z][A-Z0-9_]*(?:\s*,\s*[A-Z][A-Z0-9_]*)*(?:\s*,?\s+or\s+[A-Z][A-Z0-9_]*)?)\s*(?:[(.;:]|$)/.exec(description ?? "");
+  if (!m) return undefined;
+  const words = m[1].split(/\s*,\s*|\s+or\s+/).map((w) => w.trim()).filter(Boolean);
+  return words.length >= 2 ? words : undefined;
 }
