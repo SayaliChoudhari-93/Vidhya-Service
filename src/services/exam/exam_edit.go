@@ -28,6 +28,8 @@ type UpdateExamRequest struct {
 type UpdateResultRequest struct {
 	MarksObtained *float64 `json:"marksObtained,omitempty"`
 	Remarks       *string  `json:"remarks,omitempty"`
+	// Reason is required once results are published.
+	Reason string `json:"reason,omitempty"`
 }
 
 // UpdateExam changes an exam. If maxMarks changes, every recorded result is
@@ -106,7 +108,7 @@ func (s *Service) UpdateExam(ctx context.Context, schoolID, id string, req Updat
 
 // resultInSchool loads a result, proving its exam belongs to schoolID.
 func (s *Service) resultInSchool(ctx context.Context, schoolID, examID, resultID string) (*model.Exam, *model.ExamResult, error) {
-	exam, err := s.editableExam(ctx, schoolID, examID)
+	exam, err := s.examForMarks(ctx, schoolID, examID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -126,6 +128,11 @@ func (s *Service) UpdateResult(ctx context.Context, schoolID, examID, resultID, 
 	if err != nil {
 		return nil, err
 	}
+	reason, err := checkReason(exam.MarksStage, req.Reason)
+	if err != nil {
+		return nil, err
+	}
+	c := MarkChange{StudentID: res.StudentID, ResultID: res.ID, Before: f64(res.MarksObtained), BeforeRemarks: res.Remarks, Reason: reason}
 	if req.MarksObtained != nil {
 		if *req.MarksObtained < 0 || *req.MarksObtained > exam.MaxMarks {
 			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, fmt.Sprintf("marksObtained must be between 0 and %.2f", exam.MaxMarks))
@@ -140,17 +147,24 @@ func (s *Service) UpdateResult(ctx context.Context, schoolID, examID, resultID, 
 	if err := s.repo.SaveResult(ctx, res); err != nil {
 		return nil, fmt.Errorf("exam.UpdateResult: %w", err)
 	}
+	c.After, c.AfterRemarks = f64(res.MarksObtained), res.Remarks
+	s.report(ctx, exam, c)
 	return res, nil
 }
 
 // DeleteResult removes one student's result for an exam.
-func (s *Service) DeleteResult(ctx context.Context, schoolID, examID, resultID string) error {
-	_, res, err := s.resultInSchool(ctx, schoolID, examID, resultID)
+func (s *Service) DeleteResult(ctx context.Context, schoolID, examID, resultID, reason string) error {
+	exam, res, err := s.resultInSchool(ctx, schoolID, examID, resultID)
+	if err != nil {
+		return err
+	}
+	reason, err = checkReason(exam.MarksStage, reason)
 	if err != nil {
 		return err
 	}
 	if err := s.repo.DeleteResult(ctx, res.ID); err != nil {
 		return fmt.Errorf("exam.DeleteResult: %w", err)
 	}
+	s.report(ctx, exam, MarkChange{StudentID: res.StudentID, ResultID: res.ID, Before: f64(res.MarksObtained), BeforeRemarks: res.Remarks, Reason: reason})
 	return nil
 }

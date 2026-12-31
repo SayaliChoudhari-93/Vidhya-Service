@@ -36,7 +36,7 @@ func TestDigestTextIsNumbersOnly(t *testing.T) {
 	now := time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC)
 	since := now.Add(-72 * time.Hour)
 	title, body := digestText(now, &repository.ComplaintCounts{Total: 5, Open: 1, InProgress: 1, Pending: 2, Resolved: 3, NewToday: 1, OldestPendingSince: &since}, now)
-	require.Equal(t, "Complaint box, 22 Dec: 2 pending, 3 resolved", title)
+	require.Equal(t, "22 Dec: 2 pending, 3 resolved", title)
 	require.Contains(t, body, "Total complaints: 5")
 	require.Contains(t, body, "Pending: 2 (1 open, 1 in progress)")
 	require.Contains(t, body, "waiting 3 day(s)")

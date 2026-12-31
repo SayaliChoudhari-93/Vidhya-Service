@@ -64,8 +64,8 @@ const pmSetup = "Set up a sample school"
 var folderOrder = []string{
 	"Auth", "Two-factor sign-in", "Schools", "Onboarding", "Users", "Calendar", "Classes and subjects", "People", "Students",
 	"Timetable and homework", "Attendance", "Exams and marks", "Fees", "Announcements", "Leave",
-	"Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Settings",
-	"Me", "Profile changes", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "System",
+	"Departments", "Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Role permissions", "Settings",
+	"Me", "Profile changes", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "Emergency button", "Learning", "System",
 }
 
 // pmAlias maps a request field to the path variable holding its value.
@@ -249,7 +249,9 @@ func pmString(field, low string) interface{} {
 		return "09:45"
 	case low == "code" || strings.HasSuffix(low, "code") || strings.HasSuffix(low, "prefix"):
 		return "{{rand_code}}"
-	case strings.Contains(low, "number") || strings.Contains(low, "roll") || strings.Contains(low, "admission"):
+	case strings.Contains(low, "roll"):
+		return "{{rand_roll}}" // a number from 1 to 999
+	case strings.Contains(low, "number") || strings.Contains(low, "admission"):
 		return "{{rand_num}}"
 	case strings.Contains(low, "url") || strings.Contains(low, "link"):
 		return "https://meet.example.com/vidhya-ptm"
@@ -265,6 +267,8 @@ func pmString(field, low string) interface{} {
 		return "Postman sample " + field
 	case strings.Contains(low, "gender"):
 		return "FEMALE"
+	case low == "designation":
+		return model.DesignationTeacher
 	case strings.Contains(low, "blood"):
 		return "O+"
 	case strings.Contains(low, "grade"):
@@ -300,6 +304,8 @@ var pmTokens = map[string]string{
 	sp + "/students/{student_id}/consents/parent":               "parentToken",
 	sp + "/complaints":                                          "parentToken",
 	"GET /v1/schools/{school_id}/me/complaints":                 "parentToken",
+	"GET /v1/schools/{school_id}/complaints/people":             "parentToken",
+	sp + "/me/complaints/{complaint_id}/resolve":                "parentToken",
 	sp + "/me/profile-changes":                                  "parentToken",
 	"GET /v1/schools/{school_id}/me/profile-changes":            "parentToken",
 	"GET /v1/schools/{school_id}/complaints/{complaint_id}":     "parentToken",
@@ -309,6 +315,15 @@ var pmTokens = map[string]string{
 // variable later requests need (the parent-child link).
 var pmProvides = map[string][]string{
 	sp + "/parents/{parent_id}/children/{student_id}": {"parent_link"},
+	// The sample teacher is made an expert in the sample subject before
+	// any division or timetable period gives it to them.
+	"PUT /v1/schools/{school_id}/teachers/{teacher_id}/expertise": {"expertise"},
+}
+
+// pmNeeds are extra variables a request must run after.
+var pmNeeds = map[string][]string{
+	sp + "/timetable":                   {"expertise"},
+	sp + "/classes/{class_id}/subjects": {"expertise"},
 }
 
 // pmOverrides fix the routes whose example cannot be guessed from field
@@ -329,26 +344,39 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/activities": {"category": model.ActivitySports, "capacity": 30, "registrationOpens": "{{today}}", "registrationCloses": "{{next_week}}",
 		"startDate": "{{next_week}}", "endDate": "{{next_month}}", "audience": map[string]interface{}{"gradeLevels": []int{6}},
 		"inCharges": []interface{}{map[string]interface{}{"userId": "{{teacher_id}}", "duty": "Coach"}}},
-	sp + "/announcements":                                          {"gradeLevel": nil},
-	sp + "/attendance":                                             {"status": string(model.AttendancePresent), "date": "{{today}}"},
-	sp + "/meetings":                                               {"mode": model.MeetingInPerson, "location": "Room 12"},
-	sp + "/students/{student_id}/payments":                         {"mode": "CASH", "paidOn": "{{today}}"},
-	sp + "/students/{student_id}/parent-blocks":                    {"orderReference": "Family court order 12/2026"},
-	"PUT /v1/schools/{school_id}/classes/{class_id}":               {"name": "Class 6", "section": "A", "gradeLevel": 6},
-	"PUT /v1/schools/{school_id}/students/{student_id}":            {"dobProof": model.DOBProofBirthCertificate, "parentId": nil},
-	"PUT /v1/schools/{school_id}/exams/{exam_id}":                  {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_week}}"},
-	sp + "/fee-plans/{fee_plan_id}/classes":                        {"gradeLevels": []int{6}, "classIds": nil},
-	sp + "/student-fees/{student_fee_id}/waive":                    {"amount": nil},
-	sp + "/leave-requests/{leave_id}/review":                       {"status": "APPROVED"},
-	sp + "/me/profile-changes":                                     {"field": model.ProfileFieldPhone, "newValue": "+91 98100 00999", "studentUserId": nil, "note": "My new mobile number"},
-	"PUT /v1/schools/{school_id}/custom-roles/{role_id}":           {"permissions": []string{string(model.PermStudentsDirectory)}},
-	"PUT /v1/schools/{school_id}/settings":                         {"childProtectionOfficerId": "{{teacher_id}}", "disabledModules": []string{}, "board": "CBSE", "attendanceMinPercent": 75},
-	"PUT /v1/schools/{school_id}/fee-policy":                       {"lateFeeType": "FLAT", "paymentModes": []string{"CASH", "UPI"}, "lateFeeMax": 500, "lateFeeAmount": 50},
-	sp + "/consents":                                               {"verification": "SIGNED_FORM", "consentType": "DATA_PROCESSING", "noticeVersion": 1, "studentUserId": "{{student_id}}", "granted": true},
-	sp + "/security-incidents/{incident_id}/notify-families":       {"allStudents": true, "studentIds": nil, "classIds": nil},
-	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}": {"severity": "LOW", "status": "CONTAINED", "detectedAt": "{{now}}", "certInReportedAt": nil, "boardReportedAt": nil, "familiesNotifiedAt": nil, "containedAt": nil, "resolvedAt": nil},
-	sp + "/child-protection-concerns/{concern_id}/status":          {"status": "CLOSED"},
-	sp + "/complaints": {"category": model.ComplaintBullying, "aboutPrincipal": false,
+	sp + "/announcements":                                             {"gradeLevel": nil},
+	"POST /v1/learning/courses":                                       {"kind": nil, "gradeLevel": nil, "subjectId": nil, "status": "DRAFT", "pricePaise": nil},
+	"PUT /v1/learning/courses/{course_id}":                            {"status": nil, "subjectId": nil, "kind": nil, "gradeLevel": nil, "pricePaise": nil},
+	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":        {"status": nil, "kind": nil, "gradeLevel": nil, "pricePaise": nil},
+	sp + "/learning/courses":                                          {"kind": "SYLLABUS", "gradeLevel": 6, "status": "DRAFT", "pricePaise": nil},
+	sp + "/syllabi":                                                   {"gradeLevel": 6, "academicYear": "2026-27"},
+	"POST /v1/learning/courses/{course_id}/videos":                    {"youtubeUrl": nil},
+	"PUT /v1/learning/videos/{video_id}":                              {"youtubeUrl": nil},
+	"PUT /v1/schools/{school_id}/learning/videos/{video_id}":          {"youtubeUrl": nil},
+	sp + "/learning/courses/{course_id}/videos":                       {"youtubeUrl": nil},
+	sp + "/attendance":                                                {"status": string(model.AttendancePresent), "date": "{{today}}"},
+	sp + "/meetings":                                                  {"mode": model.MeetingInPerson, "location": "Room 12"},
+	sp + "/students/{student_id}/payments":                            {"mode": "CASH", "paidOn": "{{today}}"},
+	sp + "/students/{student_id}/parent-blocks":                       {"orderReference": "Family court order 12/2026"},
+	"PUT /v1/schools/{school_id}/classes/{class_id}":                  {"name": "Class 6", "section": "A", "gradeLevel": 6},
+	"PUT /v1/schools/{school_id}/students/{student_id}":               {"dobProof": model.DOBProofBirthCertificate, "parentId": nil},
+	"PUT /v1/schools/{school_id}/exams/{exam_id}":                     {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_week}}"},
+	sp + "/fee-plans/{fee_plan_id}/classes":                           {"gradeLevels": []int{6}, "classIds": nil},
+	sp + "/student-fees/{student_fee_id}/waive":                       {"amount": nil},
+	sp + "/leave-requests/{leave_id}/review":                          {"status": "APPROVED"},
+	sp + "/departments/{subject_id}/leave-requests/{leave_id}/review": {"status": "APPROVED"},
+	"PUT /v1/schools/{school_id}/teachers/{teacher_id}/expertise":     {"subjectIds": []string{"{{subject_id}}"}},
+	"PUT /v1/schools/{school_id}/subjects/{subject_id}/hod":           {"teacherId": "{{teacher_id}}"},
+	sp + "/me/profile-changes":                                        {"field": model.ProfileFieldPhone, "newValue": "+91 98100 00999", "studentUserId": nil, "note": "My new mobile number"},
+	"PUT /v1/schools/{school_id}/role-permissions/{role}":             {"permissions": map[string]bool{"teacher.fees.view": false}},
+	"PUT /v1/schools/{school_id}/custom-roles/{role_id}":              {"permissions": []string{string(model.PermStudentsDirectory)}},
+	"PUT /v1/schools/{school_id}/settings":                            {"childProtectionOfficerId": "{{teacher_id}}", "disabledModules": []string{}, "board": "CBSE", "attendanceMinPercent": 75},
+	"PUT /v1/schools/{school_id}/fee-policy":                          {"lateFeeType": "FLAT", "paymentModes": []string{"CASH", "UPI"}, "lateFeeMax": 500, "lateFeeAmount": 50},
+	sp + "/consents":                                                  {"verification": "SIGNED_FORM", "consentType": "DATA_PROCESSING", "noticeVersion": 1, "studentUserId": "{{student_id}}", "granted": true},
+	sp + "/security-incidents/{incident_id}/notify-families":          {"allStudents": true, "studentIds": nil, "classIds": nil},
+	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}":    {"severity": "LOW", "status": "CONTAINED", "detectedAt": "{{now}}", "certInReportedAt": nil, "boardReportedAt": nil, "familiesNotifiedAt": nil, "containedAt": nil, "resolvedAt": nil},
+	sp + "/child-protection-concerns/{concern_id}/status":             {"status": "CLOSED"},
+	sp + "/complaints": {"category": model.ComplaintBullying, "aboutPrincipal": false, "studentId": "{{student_id}}", "aboutUserId": "{{teacher_id}}",
 		"description": "Older boys take my son's lunch every day near the bus stop and push him."},
 	sp + "/students/{student_id}/family-concerns": {"topic": "WELLBEING", "subject": "Seems quiet after lunch",
 		"message": "She has been quiet after the lunch break this week. Is everything all right at home?"},
@@ -413,11 +441,72 @@ var pmExpect = map[string][]int{
 	"PUT /v1/schools/{school_id}/meetings/{meeting_id}/outcome":    {200, 409},
 	"PUT /v1/schools/{school_id}/activities/{activity_id}/results": {200, 409},
 	sp + "/activities/{activity_id}/complete":                      {200, 409},
-	// The run signs in as the platform admin, who may not read the
-	// complaint box: send these with the principal's token to see 200.
-	"GET /v1/schools/{school_id}/complaints":         {200, 403},
-	"GET /v1/schools/{school_id}/complaints/summary": {200, 403},
-	sp + "/complaints/{complaint_id}/status":         {200, 403},
+	// The run signs in as the platform admin, who reads the complaint box
+	// but does not act on it: send this with the principal's token to see 200.
+	sp + "/complaints/{complaint_id}/status": {200, 403, 409},
+	// The run signs in as the admin, who reads complaints but never acts;
+	// the parent who filed the sample complaint closes it (then 409).
+	sp + "/me/complaints/{complaint_id}/resolve":                             {200, 409},
+	"GET /v1/schools/{school_id}/complaints/invitees":                        {200, 403},
+	sp + "/complaints/{complaint_id}/meetings":                               {201, 403},
+	sp + "/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel": {200, 403, 404},
+	// A head decides only pending leave; the sample leave may already be
+	// decided by the principal earlier in the run.
+	sp + "/departments/{subject_id}/leave-requests/{leave_id}/review": {200, 409},
+	// The marks lock: the sample exam may not be published yet (finalise
+	// needs published results), or already published (the exam itself no
+	// longer changes).
+	sp + "/exams/{exam_id}/finalise":                                     {200, 409},
+	"PUT /v1/schools/{school_id}/exams/{exam_id}":                        {200, 409},
+	"DELETE /v1/schools/{school_id}/exams/{exam_id}":                     {204, 409},
+	"DELETE /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}": {204, 409},
+	// The emergency button is for people at the school; the run signs in as
+	// the platform admin, who reads emergencies but never raises or answers
+	// one (403), so there is no sample emergency to read either (404). Sign
+	// in as a teacher or student to see 201/200.
+	sp + "/emergencies": {201, 403},
+	"GET /v1/schools/{school_id}/emergencies/people":         {200, 403},
+	"GET /v1/schools/{school_id}/emergencies/{emergency_id}": {200, 404},
+	sp + "/emergencies/{emergency_id}/acknowledge":           {200, 403},
+	sp + "/emergencies/{emergency_id}/people":                {200, 403},
+	sp + "/emergencies/{emergency_id}/close":                 {200, 403},
+	// Learning: the run signs in as the platform admin, who makes the
+	// courses for every school (/v1/learning) and reads a school's
+	// syllabi, courses and enrolments, but never writes inside a school:
+	// the principal and class teachers do (403 here). Sign in as the
+	// principal to see 201/200. Lessons in a school course need one.
+	sp + "/syllabi": {201, 403},
+	"PUT /v1/schools/{school_id}/syllabi/{syllabus_id}":           {200, 403, 404},
+	"DELETE /v1/schools/{school_id}/syllabi/{syllabus_id}":        {204, 403, 404},
+	"PUT /v1/schools/{school_id}/syllabi/{syllabus_id}/file":      {200, 403, 404},
+	"GET /v1/schools/{school_id}/syllabi/{syllabus_id}":           {200, 404},
+	"GET /v1/schools/{school_id}/syllabi/{syllabus_id}/file":      {200, 404},
+	sp + "/learning/courses":                                      {201, 403},
+	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":    {200, 403, 404},
+	sp + "/learning/courses/{course_id}/videos":                   {201, 403, 404},
+	sp + "/learning/courses/{course_id}/enrolments":               {201, 403, 404},
+	"PUT /v1/schools/{school_id}/learning/videos/{video_id}":      {200, 403, 404},
+	"DELETE /v1/schools/{school_id}/learning/videos/{video_id}":   {204, 403, 404},
+	"PUT /v1/schools/{school_id}/learning/videos/{video_id}/file": {200, 403, 404, 415},
+	sp + "/learning/videos/{video_id}/play":                       {200, 403, 404, 409},
+	sp + "/learning/videos/{video_id}/progress":                   {200, 403, 404},
+	sp + "/learning/enrolments/{enrolment_id}/approve":            {200, 403, 404},
+	sp + "/learning/enrolments/{enrolment_id}/reject":             {200, 403, 404},
+	sp + "/learning/enrolments/{enrolment_id}/revoke":             {200, 403, 404},
+	// A course fee is due only after approval, and online payment needs a
+	// gateway; a certificate exists only after a course is completed.
+	sp + "/learning/enrolments/{enrolment_id}/payment":                       {200, 403, 404, 409},
+	sp + "/learning/enrolments/{enrolment_id}/pay":                           {200, 403, 404, 409},
+	"GET /v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf": {200, 404},
+	// A lesson plays only once its video file is uploaded (a raw MP4 body,
+	// which the collection does not carry), so the sample lesson has no
+	// file: play and stream say 409 or 404.
+	"POST /v1/learning/videos/{video_id}/play": {200, 404, 409},
+	"PUT /v1/learning/videos/{video_id}/file":  {200, 415},
+	"GET /v1/media/videos/{token}":             {200, 404},
+	// A draft platform course is the admin's alone until published; it
+	// cannot be published without a ready lesson.
+	"GET /v1/schools/{school_id}/learning/courses/{course_id}": {200, 404},
 	// The sample fee was paid in full in the setup folder.
 	sp + "/student-fees/{student_fee_id}/waive": {200, 409},
 	// Deleting refuses while the sample data still uses the record
@@ -432,6 +521,9 @@ var pmExpect = map[string][]int{
 // pmQuery fills in query parameters the route needs ("key=value").
 var pmQuery = map[string][]string{
 	"GET /v1/schools/{school_id}/students/search":                        {"q=Riya"},
+	"GET /v1/schools/{school_id}/emergencies/people":                     {"q=Riya"},
+	"GET /v1/schools/{school_id}/complaints/invitees":                    {"q=Riya"},
+	"DELETE /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}": {"reason=re-check"},
 	"GET /v1/schools/{school_id}/classes/{class_id}/attendance-register": {"month={{this_month}}"},
 }
 
@@ -442,6 +534,8 @@ var pmSaves = map[string]map[string]string{
 	sp + "/students/{student_id}/payments":         {"payment_id": "j.id || (j.payment && j.payment.id)"},
 	sp + "/classes/divisions":                      {"class2_id": "j[1].id"},
 	"GET /v1/schools/{school_id}/me/notifications": {"notification_id": "j.notifications[0].id"},
+	"POST /v1/learning/courses/{course_id}/videos": {"video_id": "j.id"},
+	sp + "/learning/courses/{course_id}/videos":    {"video_id": "j.id"},
 }
 
 // pmRank fixes the order inside a folder where a state machine needs it
@@ -449,6 +543,8 @@ var pmSaves = map[string]map[string]string{
 // approved before the approval is read). Lower runs first; the defaults
 // are POST 0, GET 1, PUT 2, POST on a record 3, DELETE 4.
 var pmRank = map[string]int{
+	// The filer closes the sample complaint last in its folder.
+	sp + "/me/complaints/{complaint_id}/resolve":         6,
 	sp + "/family-concerns/{family_concern_id}/messages": 3,
 	sp + "/family-concerns/{family_concern_id}/close":    5,
 	sp + "/profile-changes/{change_id}/reject":           4,
@@ -606,6 +702,7 @@ func generatePostmanRequests(t *testing.T) []pmRequest {
 		r.SaveFromBody = pmSaveFromBody[key]
 		r.Token = map[bool]string{true: r.Token, false: pmTokens[key]}[pmTokens[key] == ""]
 		r.Provides = pmProvides[key]
+		r.Needs = append(r.Needs, pmNeeds[key]...)
 		if len(r.Provides) > 0 {
 			r.Folder = pmSetup
 		}
@@ -985,7 +1082,7 @@ func renderItem(r pmRequest) map[string]interface{} {
 func pmVariables() [][2]string {
 	vars := [][2]string{{"accessToken", ""}, {"refreshToken", ""}, {"mfaToken", ""}, {"mfaCode", ""},
 		{"parentToken", ""}, {"parentEmail", ""}, {"garbageToken", "not.a.jwt"}, {"newUserPassword", "Vidhya@Test2026"},
-		{"other_school_id", "00000000-0000-0000-0000-000000000000"}}
+		{"other_school_id", "00000000-0000-0000-0000-000000000000"}, {"role", "TEACHER"}}
 	seen := map[string]bool{}
 	for _, v := range vars {
 		seen[v[0]] = true
@@ -1028,6 +1125,7 @@ pm.request.headers.upsert({ key: 'X-Request-Id', value: id });
 // Fresh values, so the run can be repeated without "already exists".
 var n = String(Date.now()).slice(-8) + String(Math.floor(Math.random() * 90 + 10));
 pm.variables.set('run', n); // one value per request, for fields that must match
+pm.variables.set('rand_roll', String(Math.floor(Math.random() * 999) + 1));
 for (var i = 1; i <= 9; i++) {
   var k = n.slice(0, -1) + i;
   pm.variables.set('rand_email_' + i, 'pm' + k + '@vidhya.test');

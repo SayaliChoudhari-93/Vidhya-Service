@@ -72,14 +72,32 @@ var adminOnly = []model.Role{model.RoleAdmin}
 // principal (the service decides which concerns each may see).
 var concernParties = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleParent}
 
-// complaintFilers file in the complaint box and follow what they filed.
-var complaintFilers = []model.Role{model.RoleStudent, model.RoleParent}
+// complaintFilers file in the complaint box and follow what they filed:
+// everyone at the school but the principal, who reads it (STAFF with any
+// custom role in force).
+// emergencyRaisers press the emergency button: students and everyone
+// working at the school. emergencyReaders also include the platform admin,
+// who oversees (reads) but does not raise or respond.
+var emergencyRaisers = withStaff([]model.Role{model.RoleStudent, model.RoleTeacher, model.RoleAccountant, model.RolePrincipal})
+var emergencyReaders = append(append([]model.Role{}, emergencyRaisers...), model.RoleAdmin)
 
-// principalOnly: the complaint box is not the platform admin's to read.
+var complaintFilers = withStaff([]model.Role{model.RoleStudent, model.RoleParent, model.RoleTeacher, model.RoleAccountant})
+
+// complaintOverseers read the whole box: the principal and the platform
+// admin (read only; the service refuses the admin's status changes).
+var complaintOverseers = []model.Role{model.RoleAdmin, model.RolePrincipal}
+
+// principalOnly acts on a complaint.
 var principalOnly = []model.Role{model.RolePrincipal}
 
-// complaintReaders open one complaint: the principal, or its filer.
-var complaintReaders = []model.Role{model.RolePrincipal, model.RoleStudent, model.RoleParent}
+// learningReaders read syllabi and courses (each sees only what their role
+// and standard allow; services/learning). courseMakers make courses: the
+// principal, and class teachers for their own standard.
+var learningReaders = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleStudent, model.RoleParent}
+var courseMakers = []model.Role{model.RolePrincipal, model.RoleTeacher}
+
+// complaintReaders open one complaint: the overseers, or its filer.
+var complaintReaders = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleStudent, model.RoleParent, model.RoleTeacher, model.RoleAccountant}
 
 // withStaff adds STAFF (custom-role holders) to a role list. STAFF reaches
 // such a route only through the custom-role checks in StaffGrants.
@@ -107,6 +125,9 @@ var routePermissions = map[string]model.Permission{}
 //     own(...) for every referenced ID.
 func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is intentionally linear and easy to scan
 	cfg := a.Config
+	// Mark changes are audited with the old and new mark (see marks lock).
+	a.ExamService.OnMarksChanged(marksChangeAuditor(a))
+	a.AttendanceService.OnChanged(attendanceChangeAuditor(a))
 	router := mux.NewRouter().StrictSlash(true)
 	// Order matters: the correlation ID is assigned first, so the access
 	// log and a recovered panic both carry it, and AccessLog sits outside
@@ -150,6 +171,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	authed := AuthMiddleware(a.JWTIssuer, a.UserRepo)
 	// gate refuses routes of a module the caller's school has switched off.
 	gate := ModuleGate(a.SettingsService)
+	// roleGate refuses routes whose role permission the school switched off
+	// for the caller's role (role_gate.go); it never widens access.
+	roleGate := RoleGate(a.RolePolicy)
 
 	// StaffGrants(a, "") is a no-op for every role but STAFF; for STAFF it
 	// loads the custom-role grants so handlers can narrow to their divisions.
@@ -163,19 +187,19 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	}
 	route := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		noteStaff(path, method, "", roles)
-		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), anyGrant, gate)).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), anyGrant, gate, roleGate)).Methods(method)
 	}
 	// permRoute opens a route to STAFF holding perm (on top of roles); the
 	// handler's division checks then use the divisions perm covers.
 	permRoute := func(path string, handler http.Handler, method string, perm model.Permission, roles ...model.Role) {
 		roles = withStaff(roles)
 		noteStaff(path, method, perm, roles)
-		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate)).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate, roleGate)).Methods(method)
 	}
 	permBulkRoute := func(path string, handler http.Handler, method string, perm model.Permission, roles ...model.Role) {
 		roles = withStaff(roles)
 		noteStaff(path, method, perm, roles)
-		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate, roleGate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
 
 	// authRoute is route() behind the stricter auth limiter, for signed-in
@@ -185,9 +209,16 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 		api.Handle(path, Chain(handler, authLimiter, authed, audited, RequireRoles(roles...))).Methods(method)
 	}
 
+	// uploadRoute is route() for a raw file body: named so the global body
+	// limit skips it; the handler caps the size itself (limitUpload).
+	uploadRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
+		noteStaff(path, method, "", roles)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), anyGrant, gate, roleGate)).Methods(method).Name(uploadRouteName)
+	}
+
 	bulkRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		noteStaff(path, method, "", roles)
-		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), gate, roleGate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
 
 	// ---------------------------------------------------------- public ---
@@ -250,22 +281,32 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/admission-register", handleAdmissionRegister(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/notifications", handleListNotifications(a), http.MethodGet, staff...)
 
-	// ------------------------------------- custom roles (ADMIN only) ---
-	// A custom role (e.g. "Substitute teacher", "Temporary librarian") is a
-	// named set of permissions from a fixed catalogue. Only ADMIN defines
-	// one, creates STAFF users and assigns roles to them, for a limited time
-	// and for chosen divisions.
-	route("/v1/schools/{school_id}/custom-roles/permissions", handlePermissionCatalogue(a), http.MethodGet, adminOnly...)
-	route("/v1/schools/{school_id}/custom-roles", handleCreateCustomRole(a), http.MethodPost, adminOnly...)
-	route("/v1/schools/{school_id}/custom-roles", handleListCustomRoles(a), http.MethodGet, adminOnly...)
-	route("/v1/schools/{school_id}/custom-roles/{role_id}", handleGetCustomRole(a), http.MethodGet, adminOnly...)
-	route("/v1/schools/{school_id}/custom-roles/{role_id}", handleUpdateCustomRole(a), http.MethodPut, adminOnly...)
-	route("/v1/schools/{school_id}/staff", handleCreateStaff(a), http.MethodPost, adminOnly...)
-	route("/v1/schools/{school_id}/staff", handleListStaff(a), http.MethodGet, adminOnly...)
-	route("/v1/schools/{school_id}/staff/{user_id}/assignments", handleAssignCustomRole(a), http.MethodPost, adminOnly...)
-	route("/v1/schools/{school_id}/staff/{user_id}/assignments", handleListAssignments(a), http.MethodGet, adminOnly...)
-	route("/v1/schools/{school_id}/staff/{user_id}/assignments/{assignment_id}", handleRevokeAssignment(a), http.MethodDelete, adminOnly...)
+	// ------------------------- custom roles (ADMIN and PRINCIPAL only) ---
+	// A custom role (e.g. "Assistant teacher", "Office assistant") is a
+	// named set of read-mostly permissions from a fixed catalogue. Only
+	// ADMIN and PRINCIPAL define one, create STAFF users and assign roles
+	// to them, for a limited time and for chosen divisions. A STAFF user
+	// never manages roles, and nothing here can raise a built-in role.
+	route("/v1/schools/{school_id}/custom-roles/permissions", handlePermissionCatalogue(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/custom-roles", handleCreateCustomRole(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/custom-roles", handleListCustomRoles(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/custom-roles/{role_id}", handleGetCustomRole(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/custom-roles/{role_id}", handleUpdateCustomRole(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/staff", handleCreateStaff(a), http.MethodPost, staff...)
+	permRoute("/v1/schools/{school_id}/staff", handleListStaff(a), http.MethodGet, model.PermStaffDirectory, staff...)
+	route("/v1/schools/{school_id}/staff/{user_id}/assignments", handleAssignCustomRole(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/staff/{user_id}/assignments", handleListAssignments(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/staff/{user_id}/assignments/{assignment_id}", handleRevokeAssignment(a), http.MethodDelete, staff...)
 	route("/v1/schools/{school_id}/me/permissions", handleMyPermissions(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/me/role-permissions", handleMyRolePermissions(a), http.MethodGet, signedIn...)
+
+	// Role permissions: the principal switches teachers', accountants',
+	// parents' and students' permissions on or off for the school; the
+	// platform admin also the principal's (the service checks who may set
+	// which role; role_gate.go enforces them).
+	route("/v1/schools/{school_id}/role-permissions", handleListRolePermissions(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/role-permissions/{role}", handleSetRolePermissions(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/role-permissions/{role}/reset", handleResetRolePermissions(a), http.MethodPost, staff...)
 
 	// -------------------------------------------------------- principals ---
 	route("/v1/schools/{school_id}/principals", handleCreatePrincipal(a), http.MethodPost, model.RoleAdmin)
@@ -273,8 +314,8 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// ----------------------------------------------------------- parents ---
 	route("/v1/schools/{school_id}/parents", handleCreateParent(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/parents", handleListParents(a), http.MethodGet, staff...)
-	route("/v1/schools/{school_id}/parents/{parent_id}", handleGetParent(a), http.MethodGet, staff...)
+	permRoute("/v1/schools/{school_id}/parents", handleListParents(a), http.MethodGet, model.PermParentsDirectory, staff...)
+	permRoute("/v1/schools/{school_id}/parents/{parent_id}", handleGetParent(a), http.MethodGet, model.PermParentsDirectory, staff...)
 	route("/v1/schools/{school_id}/parents/{parent_id}", handleUpdateParent(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children", handleListParentChildren(a), http.MethodGet, staffTeachersAndParents...)
 	route("/v1/schools/{school_id}/parents/{parent_id}/children/{student_id}", handleLinkParentChild(a), http.MethodPost, staff...)
@@ -302,10 +343,27 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// ---------------------------------------------------------- teachers ---
 	route("/v1/schools/{school_id}/teachers", handleCreateTeacher(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/teachers", handleListTeachers(a), http.MethodGet, staff...)
-	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleGetTeacher(a), http.MethodGet, staff...)
+	permRoute("/v1/schools/{school_id}/teachers", handleListTeachers(a), http.MethodGet, model.PermTeachersDirectory, staff...)
+	permRoute("/v1/schools/{school_id}/teachers/{teacher_id}", handleGetTeacher(a), http.MethodGet, model.PermTeachersDirectory, staff...)
 	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleUpdateTeacher(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/teachers/{teacher_id}", handleDeleteTeacher(a), http.MethodDelete, staff...)
+	// Subject expertise: only an expert may teach a subject in a division or
+	// a timetable period. Set by ADMIN and PRINCIPAL.
+	route("/v1/schools/{school_id}/teachers/{teacher_id}/expertise", handleGetExpertise(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/teachers/{teacher_id}/expertise", handleSetExpertise(a), http.MethodPut, staff...)
+
+	// ------------------------------------- departments and their heads ---
+	// The principal appoints a head of department (HOD) for each subject
+	// from its experts. An HOD is a TEACHER; for their own department only
+	// they see its teachers, their attendance and leave, mark that
+	// attendance and approve that leave (never their own). The handlers
+	// narrow a teacher to the departments they head (requireHead).
+	route("/v1/schools/{school_id}/subjects/{subject_id}/hod", handleSetHOD(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/departments", handleListDepartments(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/departments/{subject_id}/teacher-attendance", handleDepartmentAttendance(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/departments/{subject_id}/teacher-attendance", handleDepartmentMarkAttendance(a), http.MethodPost, staffAndTeachers...)
+	route("/v1/schools/{school_id}/departments/{subject_id}/leave-requests", handleDepartmentLeave(a), http.MethodGet, staffAndTeachers...)
+	route("/v1/schools/{school_id}/departments/{subject_id}/leave-requests/{leave_id}/review", handleDepartmentReviewLeave(a), http.MethodPost, staffAndTeachers...)
 
 	// ---------------------------------------------------------- students ---
 	route("/v1/schools/{school_id}/students", handleCreateStudent(a), http.MethodPost, staff...)
@@ -340,17 +398,20 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/exams", handleCreateExam(a), http.MethodPost, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams", handleSchoolExams(a), http.MethodGet, staff...)
 	bulkRoute("/v1/schools/{school_id}/exams/standard", handleCreateStandardExam(a), http.MethodPost, staff...)
-	permRoute("/v1/schools/{school_id}/classes/{class_id}/exams", handleListClassExams(a), http.MethodGet, model.PermMarksRead, anyRole...)
-	permRoute("/v1/schools/{school_id}/exams/{exam_id}", handleGetExam(a), http.MethodGet, model.PermMarksRead, staffAndTeachers...)
+	permRoute("/v1/schools/{school_id}/classes/{class_id}/exams", handleListClassExams(a), http.MethodGet, model.PermExamsRead, anyRole...)
+	permRoute("/v1/schools/{school_id}/exams/{exam_id}", handleGetExam(a), http.MethodGet, model.PermExamsRead, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}", handleDeleteExam(a), http.MethodDelete, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}", handleUpdateExam(a), http.MethodPut, staffAndTeachers...)
-	permRoute("/v1/schools/{school_id}/exams/{exam_id}/results", handleRecordExamResult(a), http.MethodPost, model.PermMarksRecord, staffAndTeachers...)
-	permBulkRoute("/v1/schools/{school_id}/exams/{exam_id}/results/bulk", handleRecordExamResultsBulk(a), http.MethodPost, model.PermMarksRecord, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams/{exam_id}/results", handleRecordExamResult(a), http.MethodPost, staffAndTeachers...)
+	bulkRoute("/v1/schools/{school_id}/exams/{exam_id}/results/bulk", handleRecordExamResultsBulk(a), http.MethodPost, staffAndTeachers...)
 	permRoute("/v1/schools/{school_id}/exams/{exam_id}/results", handleListExamResults(a), http.MethodGet, model.PermMarksRead, staffAndTeachers...)
-	permRoute("/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}", handleUpdateExamResult(a), http.MethodPut, model.PermMarksRecord, staffAndTeachers...)
+	route("/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}", handleUpdateExamResult(a), http.MethodPut, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}/results/{result_id}", handleDeleteExamResult(a), http.MethodDelete, staffAndTeachers...)
 	route("/v1/schools/{school_id}/exams/{exam_id}/publish", handlePublishExam(a, true), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/exams/{exam_id}/unpublish", handlePublishExam(a, false), http.MethodPost, staff...)
+	// Lock the marks before the 10-day correction window ends (it locks by
+	// itself then). Final marks never change, for anyone.
+	route("/v1/schools/{school_id}/exams/{exam_id}/finalise", handleFinaliseExam(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}/remarks", handleSaveRemark(a), http.MethodPut, staffAndTeachers...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet", handleGetMarksheet(a), http.MethodGet, anyRole...)
 	route("/v1/schools/{school_id}/students/{student_id}/marksheet/report", handleGetMarksheetReport(a), http.MethodGet, anyRole...)
@@ -371,14 +432,14 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	// -------------------------------------------------------- operations ---
 	route("/v1/schools/{school_id}/timetable", handleUpsertTimetable(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/timetable", handleSchoolTimetable(a), http.MethodGet, staff...)
+	permRoute("/v1/schools/{school_id}/timetable", handleSchoolTimetable(a), http.MethodGet, model.PermTeachersTimetable, staff...)
 	route("/v1/schools/{school_id}/timetable/{slot_id}", handleUpdateTimetableSlot(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/timetable/{slot_id}", handleDeleteTimetableSlot(a), http.MethodDelete, staff...)
 	permRoute("/v1/schools/{school_id}/classes/{class_id}/timetable", handleListTimetable(a), http.MethodGet, model.PermTimetableRead, anyRole...)
-	permRoute("/v1/schools/{school_id}/homework", handleCreateHomework(a), http.MethodPost, model.PermHomeworkManage, staffAndTeachers...)
-	permRoute("/v1/schools/{school_id}/classes/{class_id}/homework", handleListHomework(a), http.MethodGet, model.PermHomeworkManage, anyRole...)
-	permRoute("/v1/schools/{school_id}/homework/{homework_id}", handleUpdateHomework(a), http.MethodPut, model.PermHomeworkManage, staffAndTeachers...)
-	permRoute("/v1/schools/{school_id}/homework/{homework_id}", handleDeleteHomework(a), http.MethodDelete, model.PermHomeworkManage, staffAndTeachers...)
+	route("/v1/schools/{school_id}/homework", handleCreateHomework(a), http.MethodPost, staffAndTeachers...)
+	permRoute("/v1/schools/{school_id}/classes/{class_id}/homework", handleListHomework(a), http.MethodGet, model.PermHomeworkRead, anyRole...)
+	route("/v1/schools/{school_id}/homework/{homework_id}", handleUpdateHomework(a), http.MethodPut, staffAndTeachers...)
+	route("/v1/schools/{school_id}/homework/{homework_id}", handleDeleteHomework(a), http.MethodDelete, staffAndTeachers...)
 	// ----------------------------------- parent-teacher meetings (PTM) ---
 	// A teacher of the division or the principal schedules a meeting with an
 	// agenda; parents get an email and an in-app notification, accept or
@@ -409,8 +470,8 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/announcements", handleListAnnouncements(a), http.MethodGet, signedIn...)
 	route("/v1/schools/{school_id}/announcements/{announcement_id}", handleUpdateAnnouncement(a), http.MethodPut, staff...)
 	route("/v1/schools/{school_id}/announcements/{announcement_id}", handleDeleteAnnouncement(a), http.MethodDelete, staff...)
-	route("/v1/schools/{school_id}/teacher-attendance", handleMarkTeacherAttendance(a), http.MethodPost, staff...)
-	route("/v1/schools/{school_id}/teacher-attendance", handleListTeacherAttendance(a), http.MethodGet, staff...)
+	permRoute("/v1/schools/{school_id}/teacher-attendance", handleMarkTeacherAttendance(a), http.MethodPost, model.PermTeachersAttendanceMark, staff...)
+	permRoute("/v1/schools/{school_id}/teacher-attendance", handleListTeacherAttendance(a), http.MethodGet, model.PermTeachersAttendanceRead, staff...)
 	route("/v1/schools/{school_id}/promotions", handleRecordPromotion(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/promotions", handleListPromotions(a), http.MethodGet, staff...)
 	bulkRoute("/v1/schools/{school_id}/promotions/bulk", handlePromoteClass(a), http.MethodPost, staff...)
@@ -462,7 +523,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/students/{student_id}/concessions", handleGrantConcession(a), http.MethodPost, staff...)
 	route("/v1/schools/{school_id}/students/{student_id}/concessions", handleListStudentConcessions(a), http.MethodGet, staffAndAccountant...)
 	route("/v1/schools/{school_id}/students/{student_id}/concessions/{concession_id}", handleRevokeConcession(a), http.MethodDelete, staff...)
-	permBulkRoute("/v1/schools/{school_id}/students/{student_id}/payments", handleCollectPayment(a), http.MethodPost, model.PermFeesCollect, staffAndAccountant...)
+	bulkRoute("/v1/schools/{school_id}/students/{student_id}/payments", handleCollectPayment(a), http.MethodPost, staffAndAccountant...)
 	permRoute("/v1/schools/{school_id}/students/{student_id}/payments", handleListStudentPayments(a), http.MethodGet, model.PermFeesRead, feeReaders...)
 	route("/v1/schools/{school_id}/payments", handleDayBook(a), http.MethodGet, staffAndAccountant...)
 	permRoute("/v1/schools/{school_id}/payments/{payment_id}/receipt", handleGetReceipt(a, false), http.MethodGet, model.PermFeesRead, feeReaders...)
@@ -517,9 +578,18 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}", handleGetConcern(a), http.MethodGet, staffAndTeachers...)
 	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}/status", handleUpdateConcern(a), http.MethodPost, staffAndTeachers...)
 
-	// Complaint box: a student or a parent files; only the filer, the
-	// principal and trustees (STAFF with complaints.handle) read. Teachers,
-	// accountants and the platform admin are left out on purpose.
+	// ------------------------------------------------- emergency button ---
+	route("/v1/schools/{school_id}/emergencies", handleRaiseEmergency(a), http.MethodPost, emergencyRaisers...)
+	route("/v1/schools/{school_id}/emergencies", handleListEmergencies(a), http.MethodGet, emergencyReaders...)
+	route("/v1/schools/{school_id}/emergencies/people", handleEmergencyPeople(a), http.MethodGet, emergencyRaisers...)
+	route("/v1/schools/{school_id}/emergencies/{emergency_id}", handleGetEmergency(a), http.MethodGet, emergencyReaders...)
+	route("/v1/schools/{school_id}/emergencies/{emergency_id}/acknowledge", handleAcknowledgeEmergency(a), http.MethodPost, emergencyRaisers...)
+	route("/v1/schools/{school_id}/emergencies/{emergency_id}/people", handleAddEmergencyPeople(a), http.MethodPost, emergencyRaisers...)
+	route("/v1/schools/{school_id}/emergencies/{emergency_id}/close", handleCloseEmergency(a), http.MethodPost, emergencyRaisers...)
+
+	// Complaint box: everyone at the school files; only the filer, the
+	// principal, trustees (STAFF with complaints.handle) and the platform
+	// admin (read only) read; never the person it is about.
 	route("/v1/schools/{school_id}/complaints", handleFileComplaint(a), http.MethodPost, complaintFilers...)
 	// Family concerns: a two-way thread about a child between the parents
 	// and the school (class teacher, the raiser, the principal).
@@ -529,16 +599,74 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/family-concerns/{family_concern_id}/messages", handleReplyFamilyConcern(a), http.MethodPost, concernParties...)
 	route("/v1/schools/{school_id}/family-concerns/{family_concern_id}/close", handleCloseFamilyConcern(a), http.MethodPost, concernParties...)
 	route("/v1/schools/{school_id}/me/complaints", handleMyComplaints(a), http.MethodGet, complaintFilers...)
-	permRoute("/v1/schools/{school_id}/complaints", handleListComplaints(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)
-	permRoute("/v1/schools/{school_id}/complaints/summary", handleComplaintSummary(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)
+	route("/v1/schools/{school_id}/complaints/people", handleComplaintPeople(a), http.MethodGet, complaintFilers...)
+	permRoute("/v1/schools/{school_id}/complaints", handleListComplaints(a), http.MethodGet, model.PermComplaintsHandle, complaintOverseers...)
+	permRoute("/v1/schools/{school_id}/complaints/summary", handleComplaintSummary(a), http.MethodGet, model.PermComplaintsHandle, complaintOverseers...)
+	permRoute("/v1/schools/{school_id}/complaints/invitees", handleComplaintInvitees(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)
 	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}", handleGetComplaint(a), http.MethodGet, model.PermComplaintsHandle, complaintReaders...)
 	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/status", handleUpdateComplaint(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
+	// Resolved by the filer or by the principal (or a trustee); the principal
+	// or a trustee sets up a meeting with the people concerned.
+	route("/v1/schools/{school_id}/me/complaints/{complaint_id}/resolve", handleResolveMyComplaint(a), http.MethodPost, complaintFilers...)
+	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/meetings", handleScheduleComplaintMeeting(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
+	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel", handleCancelComplaintMeeting(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
+
+	// --------------------------------------------------------- learning ---
+	// Syllabus of each standard (the principal writes; staff read all, a
+	// student their standard, a parent their children's) and courses of
+	// videos in three kinds (docs/product/learning.md).
+	route("/v1/schools/{school_id}/syllabi", handleListSyllabi(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/syllabi", handleCreateSyllabus(a), http.MethodPost, principalOnly...)
+	route("/v1/schools/{school_id}/syllabi/{syllabus_id}", handleGetSyllabus(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/syllabi/{syllabus_id}", handleUpdateSyllabus(a), http.MethodPut, principalOnly...)
+	route("/v1/schools/{school_id}/syllabi/{syllabus_id}", handleDeleteSyllabus(a), http.MethodDelete, principalOnly...)
+	uploadRoute("/v1/schools/{school_id}/syllabi/{syllabus_id}/file", handleUploadSyllabusFile(a), http.MethodPut, principalOnly...)
+	route("/v1/schools/{school_id}/syllabi/{syllabus_id}/file", handleSyllabusFile(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/learning/courses", handleListCourses(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/learning/courses", handleCreateCourse(a), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/learning/courses/{course_id}", handleGetCourse(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/learning/courses/{course_id}", handleUpdateCourse(a), http.MethodPut, courseMakers...)
+	route("/v1/schools/{school_id}/learning/courses/{course_id}/videos", handleAddVideo(a), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/learning/courses/{course_id}/enrolments", handleEnrol(a), http.MethodPost, model.RoleStudent)
+	route("/v1/schools/{school_id}/learning/videos/{video_id}", handleUpdateVideo(a), http.MethodPut, courseMakers...)
+	route("/v1/schools/{school_id}/learning/videos/{video_id}", handleDeleteVideo(a), http.MethodDelete, courseMakers...)
+	uploadRoute("/v1/schools/{school_id}/learning/videos/{video_id}/file", handleUploadVideo(a), http.MethodPut, courseMakers...)
+	route("/v1/schools/{school_id}/learning/videos/{video_id}/play", handlePlayVideo(a), http.MethodPost, learningReaders...)
+	route("/v1/schools/{school_id}/learning/videos/{video_id}/progress", handleVideoProgress(a), http.MethodPost, model.RoleStudent)
+	route("/v1/schools/{school_id}/learning/enrolments", handleListEnrolments(a), http.MethodGet, append(learningReaders, model.RoleAccountant)...)
+	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve", handleDecideEnrolment(a, model.EnrolmentApproved), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject", handleDecideEnrolment(a, model.EnrolmentRejected), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke", handleDecideEnrolment(a, model.EnrolmentRevoked), http.MethodPost, courseMakers...)
+	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment", handleRecordCoursePayment(a), http.MethodPost, model.RolePrincipal, model.RoleAccountant)
+	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay", handlePayCourse(a), http.MethodPost, model.RoleStudent, model.RoleParent)
+	route("/v1/schools/{school_id}/students/{student_id}/learning", handleStudentLearning(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/students/{student_id}/certificates", handleStudentCertificates(a), http.MethodGet, learningReaders...)
+	route("/v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf", handleCertificatePDF(a), http.MethodGet, learningReaders...)
+	// Courses for every school, made by the platform admin.
+	route("/v1/learning/courses", handlePlatformCourses(a), http.MethodGet, adminOnly...)
+	route("/v1/learning/courses", handleCreatePlatformCourse(a), http.MethodPost, adminOnly...)
+	route("/v1/learning/courses/{course_id}", handleGetPlatformCourse(a), http.MethodGet, adminOnly...)
+	route("/v1/learning/courses/{course_id}", handleUpdatePlatformCourse(a), http.MethodPut, adminOnly...)
+	route("/v1/learning/courses/{course_id}/videos", handleAddPlatformVideo(a), http.MethodPost, adminOnly...)
+	route("/v1/learning/videos/{video_id}", handleUpdatePlatformVideo(a), http.MethodPut, adminOnly...)
+	route("/v1/learning/videos/{video_id}", handleDeletePlatformVideo(a), http.MethodDelete, adminOnly...)
+	uploadRoute("/v1/learning/videos/{video_id}/file", handleUploadPlatformVideo(a), http.MethodPut, adminOnly...)
+	route("/v1/learning/videos/{video_id}/play", handlePlayPlatformVideo(a), http.MethodPost, adminOnly...)
+	// The video bytes behind a signed play link (a <video> element sends no
+	// bearer token). Reviewed public route: the link names one user and one
+	// video, expires in 2 hours, and the user's right to watch is checked
+	// again on every request (services/learning OpenStream).
+	public("/v1/media/videos/{token}", handleStreamVideo(a), http.MethodGet)
 
 	// ---------------------------------------------------------- analytics ---
 	// Trustees and management-committee members get a custom role with
 	// reports.read (all divisions): totals only, no child's record.
 	permRoute("/v1/schools/{school_id}/analytics/dashboard", handleSchoolDashboard(a), http.MethodGet, model.PermReportsRead, staff...)
 	permRoute("/v1/schools/{school_id}/analytics/trends", handleSchoolTrends(a), http.MethodGet, model.PermReportsRead, staff...)
+	permRoute("/v1/schools/{school_id}/analytics/insights", handleSchoolInsights(a), http.MethodGet, model.PermReportsRead, staff...)
+	// Organisation chart: principal, vice principals, teachers, accountants,
+	// staff and divisions. Names and designations only.
+	permRoute("/v1/schools/{school_id}/org-chart", handleOrgChart(a), http.MethodGet, model.PermStaffDirectory, staff...)
 
 	// ------------------------------------------------------------ grading ---
 	route("/v1/schools/{school_id}/grading-bands", handleCreateGradingBand(a), http.MethodPost, staff...)
@@ -549,6 +677,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// -------------------------------------------------------------- audit ---
 	route("/v1/schools/{school_id}/audit-logs", handleListAuditLogs(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/audit-logs/verify", handleVerifyAuditLog(a), http.MethodGet, staff...)
+	// The audit log is for the principal and the platform admin only (the
+	// owner's decision): no teacher, student, parent or staff member reads
+	// it, not even their own rows.
 
 	return router
 }

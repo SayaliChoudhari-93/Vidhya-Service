@@ -35,6 +35,16 @@ const (
 	ResNotification Resource = "notification"
 	// ResComplaint is a complaint-box entry.
 	ResComplaint Resource = "complaint"
+	// ResComplaintMeeting is a meeting set up from a complaint.
+	ResComplaintMeeting Resource = "complaint_meeting"
+	// ResEmergency is an emergency raised with the emergency button.
+	ResEmergency Resource = "emergency"
+	// ResSyllabus is a standard's syllabus.
+	ResSyllabus Resource = "syllabus"
+	// ResLearningEnrolment is a student's enrolment in a premium course.
+	ResLearningEnrolment Resource = "learning_enrolment"
+	// ResLearningCertificate is a course completion certificate.
+	ResLearningCertificate Resource = "learning_certificate"
 	// ResFamilyConcern is a parent-school thread about a child.
 	ResFamilyConcern Resource = "family_concern"
 )
@@ -91,6 +101,16 @@ func (r *TenantRepository) BelongsToSchool(ctx context.Context, res Resource, id
 		err = q.Model(&model.Meeting{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResFamilyConcern:
 		err = q.Model(&model.FamilyConcern{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResComplaintMeeting:
+		err = q.Model(&model.ComplaintMeeting{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResSyllabus:
+		err = q.Model(&model.Syllabus{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResLearningEnrolment:
+		err = q.Model(&model.LearningEnrolment{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResLearningCertificate:
+		err = q.Model(&model.LearningCertificate{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResEmergency:
+		err = q.Model(&model.Emergency{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResComplaint:
 		err = q.Model(&model.Complaint{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResNotification:

@@ -90,8 +90,16 @@ func TestAbsenceAlertsSkipOldFuturePeriodAndLeave(t *testing.T) {
 		e.must(201, "POST", base+"/attendance", w.Teacher1Tok, body)
 	}
 
-	mark(w.Student1, istToday(-10), nil)                                   // filling in an old register
-	mark(w.Student1, istToday(1), nil)                                     // a date not yet reached
+	// Old and future dates: teachers are refused (3-day window); the
+	// principal may fill in an old register, and that sends no alert.
+	for _, d := range []string{istToday(-10), istToday(-4), istToday(1)} {
+		require.Equal(t, 403, e.req("POST", base+"/attendance", w.Teacher1Tok, map[string]string{
+			"studentId": w.Student1, "classId": w.Class1, "date": d, "status": "ABSENT"}).Code, d)
+	}
+	for _, d := range []string{istToday(-10), istToday(1)} {
+		e.must(201, "POST", base+"/attendance", w.PrincipalTok, map[string]string{
+			"studentId": w.Student1, "classId": w.Class1, "date": d, "status": "ABSENT"})
+	}
 	mark(w.Student1, istToday(0), map[string]string{"subjectId": w.Maths}) // one period only
 	require.Empty(t, e.inboxKinds(base, w.Parent1Tok))
 	require.EqualValues(t, 0, absenceMails(e, "p1@abl.test"))

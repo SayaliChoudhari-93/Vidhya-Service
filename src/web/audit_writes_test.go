@@ -122,7 +122,7 @@ func TestAuditRecordsWhoWhatWhereAndOutcome(t *testing.T) {
 	role2 := e.customRole(w, "Sub", model.PermAttendanceMark)
 	e.assign(w, staffID, role2, w.Class1)
 	e.must(201, "POST", base+"/attendance", e.tokenFor(staffID), map[string]string{
-		"studentId": w.Student1, "classId": w.Class1, "date": "2026-07-03", "status": "PRESENT"})
+		"studentId": w.Student1, "classId": w.Class1, "date": istToday(0), "status": "PRESENT"})
 	row = lastAudit(t, e, "action = ? AND actor_id = ?", "API_POST", staffID)
 	require.Equal(t, "STAFF", row.ActorRole)
 	require.Equal(t, "attendance", row.EntityType)

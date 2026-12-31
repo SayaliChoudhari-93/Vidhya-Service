@@ -117,6 +117,9 @@ type UpdateRequest struct {
 	StartsAt    *string   `json:"startsAt,omitempty"`
 	EndsAt      *string   `json:"endsAt,omitempty"`
 	SlotMinutes *int      `json:"slotMinutes,omitempty"`
+	// Reason, when given, is told to the families with the new time
+	// ("The teacher is on exam duty"). Not stored on the meeting.
+	Reason *string `json:"reason,omitempty"`
 }
 
 // RespondRequest is a parent's answer.
@@ -443,6 +446,13 @@ func (s *Service) Update(ctx context.Context, schoolID, id string, req UpdateReq
 	if err := s.apply(m, req); err != nil {
 		return nil, err
 	}
+	reason := ""
+	if req.Reason != nil {
+		reason = *req.Reason
+		if err := checkText(&reason, 0, MaxReason, "reason"); err != nil {
+			return nil, err
+		}
+	}
 	rows, err := s.repo.Invites(ctx, schoolID, id, nil)
 	if err != nil {
 		return nil, err
@@ -461,7 +471,10 @@ func (s *Service) Update(ctx context.Context, schoolID, id string, req UpdateReq
 			invites[i] = r.MeetingInvite
 		}
 		assignSlots(m, invites)
-		if err := s.repo.SetSlots(ctx, schoolID, id, invites); err != nil {
+		// A new date or time asks every family again: an answer given for
+		// the old time no longer holds.
+		reask := !m.StartsAt.Equal(before.StartsAt) || !m.EndsAt.Equal(before.EndsAt)
+		if err := s.repo.SetSlots(ctx, schoolID, id, invites, reask); err != nil {
 			return nil, err
 		}
 	}
@@ -470,7 +483,7 @@ func (s *Service) Update(ctx context.Context, schoolID, id string, req UpdateReq
 		if err != nil {
 			return nil, err
 		}
-		if err := s.notify(ctx, m, label, studentIDs(rows), model.NotifyMeetingUpdated, ""); err != nil {
+		if err := s.notify(ctx, m, label, studentIDs(rows), model.NotifyMeetingUpdated, reason); err != nil {
 			return nil, err
 		}
 	}
@@ -703,6 +716,10 @@ func message(m *model.Meeting, label string, children []repository.InviteRow, ki
 	case model.NotifyMeetingUpdated:
 		title = "Meeting changed: " + m.Title
 		fmt.Fprintf(&b, "The parent-teacher meeting for %s has changed. It is now on %s IST.\n", label, when)
+		if reason != "" {
+			fmt.Fprintf(&b, "Reason: %s\n", reason)
+		}
+		b.WriteString("Please confirm again whether you can come.\n")
 	case model.NotifyMeetingCancelled:
 		title = "Meeting cancelled: " + m.Title
 		fmt.Fprintf(&b, "The parent-teacher meeting for %s on %s IST is cancelled. Reason: %s\n", label, when, reason)

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -28,6 +29,9 @@ type ComplaintRow struct {
 	StudentLastName  string
 	FilerFirstName   string
 	FilerLastName    string
+	AboutFirstName   string
+	AboutLastName    string
+	AboutRole        string
 }
 
 // ComplaintFilter narrows a list.
@@ -37,14 +41,19 @@ type ComplaintFilter struct {
 	// them are for the trustees only.
 	IncludeAboutPrincipal bool
 	FiledBy               string // "" = anyone
+	// NotAbout leaves out complaints about this person: nobody reads a
+	// complaint about themself.
+	NotAbout string
 }
 
 func (r *ComplaintRepository) rows(ctx context.Context) *gorm.DB {
 	return r.db.WithContext(ctx).Table("complaints c").
 		Select("c.*, su.first_name AS student_first_name, su.last_name AS student_last_name, " +
-			"fu.first_name AS filer_first_name, fu.last_name AS filer_last_name").
-		Joins("JOIN users su ON su.id = c.student_user_id").
-		Joins("LEFT JOIN users fu ON fu.id = c.filed_by")
+			"fu.first_name AS filer_first_name, fu.last_name AS filer_last_name, " +
+			"au.first_name AS about_first_name, au.last_name AS about_last_name, au.role AS about_role").
+		Joins("LEFT JOIN users su ON su.id = c.student_user_id").
+		Joins("LEFT JOIN users fu ON fu.id = c.filed_by").
+		Joins("LEFT JOIN users au ON au.id = c.about_user_id")
 }
 
 // Create stores a new complaint.
@@ -77,6 +86,9 @@ func (r *ComplaintRepository) List(ctx context.Context, schoolID string, f Compl
 	if f.FiledBy != "" {
 		q = q.Where("c.filed_by = ?", f.FiledBy)
 	}
+	if f.NotAbout != "" {
+		q = q.Where("(c.about_user_id IS NULL OR c.about_user_id <> ?)", f.NotAbout)
+	}
 	var rows []ComplaintRow
 	if err := q.Order("c.filed_at DESC, c.id").Limit(500).Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("ComplaintRepository.List: %w", err)
@@ -90,6 +102,7 @@ func (r *ComplaintRepository) Save(ctx context.Context, c *model.Complaint) erro
 		Updates(map[string]interface{}{
 			"status": c.Status, "outcome_note_enc": c.OutcomeNoteEnc, "resolved_at": c.ResolvedAt,
 			"updated_by": c.UpdatedBy, "updated_at": c.UpdatedAt,
+			"filer_note_enc": c.FilerNoteEnc, "resolved_by_filer": c.ResolvedByFiler,
 		}).Error
 	if err != nil {
 		return fmt.Errorf("ComplaintRepository.Save: %w", err)
@@ -193,6 +206,51 @@ func (r *ComplaintRepository) Person(ctx context.Context, schoolID, userID strin
 	return &out, nil
 }
 
+// SchoolMember returns an active, signed-up member of the school (not the
+// platform admin), for naming who a complaint is about.
+func (r *ComplaintRepository) SchoolMember(ctx context.Context, schoolID, userID string) (*Recipient, error) {
+	var out Recipient
+	err := r.db.WithContext(ctx).Model(&model.User{}).
+		Select("id AS user_id, first_name, email, role").
+		Where("school_id = ? AND id = ? AND is_active = ? AND deleted_at IS NULL AND role <> ?", schoolID, userID, true, model.RoleAdmin).Take(&out).Error
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PersonRef names a member of the school, for choosing who a complaint is
+// about: no contact details.
+type PersonRef struct {
+	UserID string     `json:"userId"`
+	Name   string     `json:"name"`
+	Role   model.Role `json:"role"`
+}
+
+// SearchPeople finds active members of the school by name, among roles.
+func (r *ComplaintRepository) SearchPeople(ctx context.Context, schoolID, q string, roles []model.Role, exclude string, limit int) ([]PersonRef, error) {
+	like := "%" + escapeLike(strings.ToLower(q)) + "%"
+	var rows []struct {
+		UserID    string
+		FirstName string
+		LastName  string
+		Role      model.Role
+	}
+	err := r.db.WithContext(ctx).Model(&model.User{}).
+		Select("id AS user_id, first_name, last_name, role").
+		Where("school_id = ? AND is_active = ? AND deleted_at IS NULL AND role IN ? AND id <> ?", schoolID, true, roles, exclude).
+		Where(`(LOWER(first_name) LIKE ? ESCAPE '\' OR LOWER(last_name) LIKE ? ESCAPE '\' OR LOWER(first_name || ' ' || last_name) LIKE ? ESCAPE '\')`, like, like, like).
+		Order("first_name, last_name, id").Limit(limit).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("ComplaintRepository.SearchPeople: %w", err)
+	}
+	out := make([]PersonRef, 0, len(rows))
+	for _, p := range rows {
+		out = append(out, PersonRef{UserID: p.UserID, Name: strings.TrimSpace(p.FirstName + " " + p.LastName), Role: p.Role})
+	}
+	return out, nil
+}
+
 // ActiveSchools returns the IDs of active schools (for the daily summary).
 func (r *ComplaintRepository) ActiveSchools(ctx context.Context) ([]string, error) {
 	var ids []string
@@ -211,4 +269,119 @@ func (r *ComplaintRepository) ClaimDigest(ctx context.Context, schoolID string, 
 		return false, fmt.Errorf("ComplaintRepository.ClaimDigest: %w", res.Error)
 	}
 	return res.RowsAffected > 0, nil
+}
+
+// HiddenFrom lists the ids of the school's complaints that userID may not
+// see because they are about them (or, for the principal, about the
+// principal). The audit log and the email log hide what touches these.
+func (r *ComplaintRepository) HiddenFrom(ctx context.Context, schoolID, userID string, isPrincipal bool) ([]string, error) {
+	q := r.db.WithContext(ctx).Model(&model.Complaint{}).Where("school_id = ?", schoolID)
+	if isPrincipal {
+		q = q.Where("about_principal = ? OR about_user_id = ?", true, userID)
+	} else {
+		q = q.Where("about_user_id = ?", userID)
+	}
+	var ids []string
+	err := q.Pluck("id", &ids).Error
+	return ids, err
+}
+
+// ------------------------------------------------------- complaint meetings ---
+
+// ComplaintMeetingPersonRef is one invitee, by name and role.
+type ComplaintMeetingPersonRef struct {
+	MeetingID string     `json:"-"`
+	UserID    string     `json:"userId"`
+	Name      string     `json:"name"`
+	Role      model.Role `json:"role"`
+}
+
+// CreateMeeting stores a meeting and its invitees in one transaction.
+func (r *ComplaintRepository) CreateMeeting(ctx context.Context, m *model.ComplaintMeeting, people []string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(m).Error; err != nil {
+			return fmt.Errorf("ComplaintRepository.CreateMeeting: %w", err)
+		}
+		rows := make([]model.ComplaintMeetingPerson, 0, len(people))
+		for _, u := range people {
+			rows = append(rows, model.ComplaintMeetingPerson{MeetingID: m.ID, UserID: u, SchoolID: m.SchoolID})
+		}
+		if len(rows) > 0 {
+			if err := tx.Create(&rows).Error; err != nil {
+				return fmt.Errorf("ComplaintRepository.CreateMeeting people: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// Meetings returns a complaint's meetings, soonest first.
+func (r *ComplaintRepository) Meetings(ctx context.Context, schoolID, complaintID string) ([]model.ComplaintMeeting, error) {
+	var out []model.ComplaintMeeting
+	err := r.db.WithContext(ctx).Where("school_id = ? AND complaint_id = ?", schoolID, complaintID).
+		Order("starts_at, id").Find(&out).Error
+	if err != nil {
+		return nil, fmt.Errorf("ComplaintRepository.Meetings: %w", err)
+	}
+	return out, nil
+}
+
+// Meeting returns one meeting of a complaint.
+func (r *ComplaintRepository) Meeting(ctx context.Context, schoolID, complaintID, id string) (*model.ComplaintMeeting, error) {
+	var m model.ComplaintMeeting
+	err := r.db.WithContext(ctx).Where("school_id = ? AND complaint_id = ? AND id = ?", schoolID, complaintID, id).Take(&m).Error
+	if err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// MeetingPeople returns the invitees of these meetings.
+func (r *ComplaintRepository) MeetingPeople(ctx context.Context, schoolID string, meetingIDs []string) ([]ComplaintMeetingPersonRef, error) {
+	if len(meetingIDs) == 0 {
+		return nil, nil
+	}
+	var rows []struct {
+		MeetingID, UserID, FirstName, LastName string
+		Role                                   model.Role
+	}
+	err := r.db.WithContext(ctx).Table("complaint_meeting_people p").
+		Select("p.meeting_id, p.user_id, u.first_name, u.last_name, u.role").
+		Joins("JOIN users u ON u.id = p.user_id").
+		Where("p.school_id = ? AND p.meeting_id IN ?", schoolID, meetingIDs).
+		Order("u.first_name, u.last_name, u.id").Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("ComplaintRepository.MeetingPeople: %w", err)
+	}
+	out := make([]ComplaintMeetingPersonRef, 0, len(rows))
+	for _, p := range rows {
+		out = append(out, ComplaintMeetingPersonRef{MeetingID: p.MeetingID, UserID: p.UserID, Name: strings.TrimSpace(p.FirstName + " " + p.LastName), Role: p.Role})
+	}
+	return out, nil
+}
+
+// MeetingRecipients returns the active invitees of a meeting, to tell them.
+func (r *ComplaintRepository) MeetingRecipients(ctx context.Context, schoolID, meetingID string) ([]Recipient, error) {
+	var out []Recipient
+	err := r.db.WithContext(ctx).Table("complaint_meeting_people p").
+		Select("u.id AS user_id, u.first_name, u.email, u.role").
+		Joins("JOIN users u ON u.id = p.user_id").
+		Where("p.school_id = ? AND p.meeting_id = ? AND u.is_active = ?", schoolID, meetingID, true).
+		Order("u.id").Scan(&out).Error
+	if err != nil {
+		return nil, fmt.Errorf("ComplaintRepository.MeetingRecipients: %w", err)
+	}
+	return out, nil
+}
+
+// CancelMeeting marks a scheduled meeting cancelled; false when it was not
+// scheduled any more.
+func (r *ComplaintRepository) CancelMeeting(ctx context.Context, m *model.ComplaintMeeting) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&model.ComplaintMeeting{}).
+		Where("school_id = ? AND id = ? AND status = ?", m.SchoolID, m.ID, model.ComplaintMeetingScheduled).
+		Updates(map[string]interface{}{"status": model.ComplaintMeetingCancelled, "cancelled_by": m.CancelledBy, "cancelled_at": m.CancelledAt, "cancel_reason": m.CancelReason})
+	if res.Error != nil {
+		return false, fmt.Errorf("ComplaintRepository.CancelMeeting: %w", res.Error)
+	}
+	return res.RowsAffected == 1, nil
 }

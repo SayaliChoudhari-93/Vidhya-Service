@@ -54,12 +54,29 @@ type StudentWithUser struct {
 
 // Teacher holds the fields for a user with Role=RoleTeacher.
 type Teacher struct {
-	UserID         string    `json:"userId" gorm:"column:user_id;primaryKey"`
-	SchoolID       string    `json:"schoolId" gorm:"column:school_id"`
-	EmployeeNumber string    `json:"employeeNumber,omitempty" gorm:"column:employee_number"`
-	CreatedAt      time.Time `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt      time.Time `json:"updatedAt" gorm:"column:updated_at"`
+	UserID         string `json:"userId" gorm:"column:user_id;primaryKey"`
+	SchoolID       string `json:"schoolId" gorm:"column:school_id"`
+	EmployeeNumber string `json:"employeeNumber,omitempty" gorm:"column:employee_number"`
+	// Designation is how the teacher is shown (TEACHER or VICE_PRINCIPAL).
+	// It is a title only: a vice principal has exactly a teacher's access.
+	Designation string    `json:"designation" gorm:"column:designation;default:TEACHER"`
+	CreatedAt   time.Time `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt   time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the GORM table name explicitly.
 func (Teacher) TableName() string { return "teachers" }
+
+// Teacher designations. A designation never grants access.
+const (
+	DesignationTeacher       = "TEACHER"
+	DesignationVicePrincipal = "VICE_PRINCIPAL"
+)
+
+// Designations lists the teacher designations.
+var Designations = []string{DesignationTeacher, DesignationVicePrincipal}
+
+// ValidDesignation reports whether d is a teacher designation.
+func ValidDesignation(d string) bool {
+	return d == DesignationTeacher || d == DesignationVicePrincipal
+}

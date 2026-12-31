@@ -132,3 +132,30 @@ export async function download(path: string, filename: string, query?: RequestOp
 export function newIdempotencyKey(): string {
   return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
 }
+
+/** Send a file as the raw body of a PUT (a lesson video, a syllabus PDF),
+ * reporting progress (0 to 1). The token goes in the header, never a URL. */
+export function upload<T = unknown>(path: string, file: File, onProgress?: (p: number) => void, signal?: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", API_PREFIX + path);
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.setRequestHeader("Accept", "application/json");
+    // The name shown to readers; the server keeps letters, digits and dots only.
+    xhr.setRequestHeader("X-File-Name", file.name.replace(/[^\x20-\x7e]/g, "_"));
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    xhr.onload = () => {
+      let b: ApiErrorBody & Record<string, unknown> = {};
+      try { b = JSON.parse(xhr.responseText || "{}"); } catch { /* not JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(b as T);
+      if (xhr.status === 401 && onUnauthorized) onUnauthorized();
+      const msg = xhr.status === 413 ? "The file is too large." : xhr.status === 415 ? "This kind of file is not accepted." : b.error?.message || xhr.statusText || "Upload failed";
+      reject(new ApiError(xhr.status, b.error?.code || String(xhr.status), msg, b.requestId || xhr.getResponseHeader("X-Request-ID") || undefined));
+    };
+    xhr.onerror = () => reject(new ApiError(0, "NETWORK", "The upload was interrupted. Check the connection and try again."));
+    xhr.onabort = () => reject(new ApiError(0, "ABORTED", "Upload cancelled."));
+    signal?.addEventListener("abort", () => xhr.abort());
+    xhr.send(file);
+  });
+}

@@ -122,7 +122,7 @@ func handleDeleteExamResult(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		if err := a.ExamService.DeleteResult(r.Context(), schoolID, vars["exam_id"], vars["result_id"]); err != nil {
+		if err := a.ExamService.DeleteResult(r.Context(), schoolID, vars["exam_id"], vars["result_id"], r.URL.Query().Get("reason")); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}

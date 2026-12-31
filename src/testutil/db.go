@@ -45,13 +45,13 @@ func AllModels() []interface{} {
 		&model.StudentFee{}, &model.ConsentRecord{}, &model.DataRetentionPolicy{}, &model.MFARecoveryCode{},
 		&model.FeePolicy{}, &model.FeePlan{}, &model.FeePlanClass{}, &model.FeeConcessionType{},
 		&model.StudentConcession{}, &model.FeePayment{}, &model.PaymentAllocation{}, &model.ReceiptCounter{}, &model.ReportCardRemark{},
-		&model.CustomRole{}, &model.StaffAssignment{}, &model.StaffAssignmentClass{},
+		&model.CustomRole{}, &model.StaffAssignment{}, &model.StaffAssignmentClass{}, &model.TeacherSubject{}, &model.RolePermissionOverride{},
 		&model.Activity{}, &model.ActivityAudience{}, &model.ActivityInCharge{}, &model.ActivityRegistration{},
 		&model.StudentSensitiveProfile{}, &model.ParentAccessBlock{},
 		&model.PrivacyNotice{}, &model.ConsentHistory{}, &model.DataRequest{}, &model.SecurityIncident{},
 		&model.SecurityIncidentStudent{}, &model.AuditSeal{}, &model.FeeApproval{}, &model.ChildProtectionConcern{},
 		&model.Meeting{}, &model.MeetingInvite{}, &model.UserNotification{},
-		&model.Complaint{}, &model.ComplaintDigest{}, &model.FeeNotice{}, &model.FamilyConcern{}, &model.FamilyConcernMessage{},
+		&model.Complaint{}, &model.ComplaintDigest{}, &model.ComplaintMeeting{}, &model.ComplaintMeetingPerson{}, &model.Emergency{}, &model.EmergencyPerson{}, &model.Syllabus{}, &model.LearningCourse{}, &model.LearningVideo{}, &model.LearningEnrolment{}, &model.LearningProgress{}, &model.LearningCertificate{}, &model.FeeNotice{}, &model.FamilyConcern{}, &model.FamilyConcernMessage{},
 		&model.ProfileChangeRequest{},
 	}
 }

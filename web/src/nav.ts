@@ -9,8 +9,10 @@
 import { allowed, op, type Role } from "./api/catalog";
 
 export type View =
-  | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints"
-  | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends";
+  | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints" | "emergency"
+  | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends"
+  | "insights" | "orgchart" | "departments" | "rolepermissions"
+  | "learning" | "learningplatform" | "enrolments" | "learningprogress" | "syllabus";
 
 // pickers: which list fills a record on this tab, when not the usual one
 // (the staff tab picks from STAFF users, not every account).
@@ -34,6 +36,10 @@ export const SECTIONS: Section[] = [
         "GET ~/me/timetable", "GET ~/me/activities", "GET ~/me/meetings", "GET ~/announcements"] },
       { id: "trends", label: "Trends", view: "trends", ops: ["GET ~/analytics/trends"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
     ] },
+    { id: "school", label: "School at a glance", tabs: [
+      { id: "insights", label: "Charts", view: "insights", ops: ["GET ~/analytics/insights"] },
+      { id: "org-chart", label: "Organisation chart", view: "orgchart", ops: ["GET ~/org-chart"] },
+    ] },
     { id: "platform", label: "Platform", tabs: [
       { id: "schools", label: "Schools", ops: ["GET /v1/schools", "POST /v1/schools", "GET ~", "PUT ~", "DELETE ~", "POST ~/activate"], roles: ["ADMIN"] },
       { id: "onboard", label: "Onboard a school", ops: ["POST /v1/onboarding/schools"] },
@@ -51,7 +57,7 @@ export const SECTIONS: Section[] = [
     ] },
     { id: "timetable", label: "Timetable", module: "TIMETABLE", tabs: [
       { id: "class", label: "Class timetable", view: "timetable", ops: ["GET ~/classes/{class_id}/timetable", "POST ~/timetable", "PUT ~/timetable/{slot_id}", "DELETE ~/timetable/{slot_id}"] },
-      { id: "school", label: "Whole school", view: "schooltimetable", ops: ["GET ~/timetable"], roles: ["ADMIN", "PRINCIPAL"] },
+      { id: "school", label: "Whole school", view: "schooltimetable", ops: ["GET ~/timetable"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
       { id: "mine", label: "My timetable", ops: ["GET ~/me/timetable"] },
     ] },
     { id: "homework", label: "Homework", module: "HOMEWORK", tabs: [
@@ -76,9 +82,32 @@ export const SECTIONS: Section[] = [
       { id: "calendar", label: "Exam calendar", view: "examcalendar", ops: ["GET ~/exams"], roles: ["ADMIN", "PRINCIPAL"] },
       { id: "exams", label: "Exams", ops: ["GET ~/classes/{class_id}/exams", "POST ~/exams", "POST ~/exams/standard", "GET ~/exams/{exam_id}", "PUT ~/exams/{exam_id}", "DELETE ~/exams/{exam_id}"] },
       { id: "marks", label: "Enter marks", view: "marks", ops: ["GET ~/exams/{exam_id}/results", "POST ~/exams/{exam_id}/results/bulk", "POST ~/exams/{exam_id}/results", "PUT ~/exams/{exam_id}/results/{result_id}", "DELETE ~/exams/{exam_id}/results/{result_id}"] },
-      { id: "publish", label: "Publish results", ops: ["POST ~/exams/{exam_id}/publish", "POST ~/exams/{exam_id}/unpublish"] },
+      { id: "publish", label: "Publish and finalise", ops: ["POST ~/exams/{exam_id}/publish", "POST ~/exams/{exam_id}/unpublish", "POST ~/exams/{exam_id}/finalise"] },
       { id: "report-cards", label: "Report cards", ops: ["GET ~/students/{student_id}/marksheet/report", "GET ~/students/{student_id}/marksheet", "GET ~/students/{student_id}/marksheet/pdf", "GET ~/students/{student_id}/marks/export.csv", "PUT ~/students/{student_id}/remarks"] },
       { id: "grading", label: "Grading bands", ops: ["GET ~/grading-bands", "POST ~/grading-bands", "PUT ~/grading-bands/{band_id}", "DELETE ~/grading-bands/{band_id}"] },
+    ] },
+  ] },
+  { id: "learning", label: "Learning", pages: [
+    { id: "courses", label: "Courses and videos", module: "LEARNING", tabs: [
+      { id: "courses", label: "Courses", view: "learning", ops: [
+        "GET ~/learning/courses", "POST ~/learning/courses", "GET ~/learning/courses/{course_id}", "PUT ~/learning/courses/{course_id}",
+        "POST ~/learning/courses/{course_id}/videos", "PUT ~/learning/videos/{video_id}", "DELETE ~/learning/videos/{video_id}",
+        "PUT ~/learning/videos/{video_id}/file", "POST ~/learning/videos/{video_id}/play", "POST ~/learning/videos/{video_id}/progress",
+        "POST ~/learning/courses/{course_id}/enrolments", "POST ~/learning/enrolments/{enrolment_id}/pay", "GET ~/learning/certificates/{certificate_id}/pdf"] },
+      { id: "enrolments", label: "Enrolments", view: "enrolments", ops: [
+        "GET ~/learning/enrolments", "POST ~/learning/enrolments/{enrolment_id}/approve", "POST ~/learning/enrolments/{enrolment_id}/reject", "POST ~/learning/enrolments/{enrolment_id}/revoke",
+        "POST ~/learning/enrolments/{enrolment_id}/payment"] },
+    ] },
+    { id: "syllabus", label: "Syllabus", module: "LEARNING", tabs: [
+      { id: "syllabus", label: "Syllabus by standard", view: "syllabus", ops: [
+        "GET ~/syllabi", "POST ~/syllabi", "GET ~/syllabi/{syllabus_id}", "PUT ~/syllabi/{syllabus_id}", "DELETE ~/syllabi/{syllabus_id}",
+        "GET ~/syllabi/{syllabus_id}/file", "PUT ~/syllabi/{syllabus_id}/file"] },
+    ] },
+    { id: "all-schools", label: "Courses for every school", roles: ["ADMIN"], tabs: [
+      { id: "courses", label: "Courses", view: "learningplatform", ops: [
+        "GET /v1/learning/courses", "POST /v1/learning/courses", "GET /v1/learning/courses/{course_id}", "PUT /v1/learning/courses/{course_id}",
+        "POST /v1/learning/courses/{course_id}/videos", "PUT /v1/learning/videos/{video_id}", "DELETE /v1/learning/videos/{video_id}",
+        "PUT /v1/learning/videos/{video_id}/file", "POST /v1/learning/videos/{video_id}/play"] },
     ] },
   ] },
   { id: "people", label: "People", pages: [
@@ -92,6 +121,7 @@ export const SECTIONS: Section[] = [
       { id: "fees", label: "Fees and receipts", ops: ["GET ~/students/{student_id}/fees", "GET ~/students/{student_id}/payments", "GET ~/payments/{payment_id}/receipt", "GET ~/payments/{payment_id}/receipt.pdf", "GET ~/students/{student_id}/concessions", "POST ~/students/{student_id}/concessions", "DELETE ~/students/{student_id}/concessions/{concession_id}"] },
       { id: "activities", label: "Activities", ops: studentOps("activities") },
       { id: "meetings", label: "Meetings", ops: studentOps("meetings") },
+      { id: "learning", label: "Learning", view: "learningprogress", ops: [...studentOps("learning"), ...studentOps("certificates"), "GET ~/learning/certificates/{certificate_id}/pdf"] },
       { id: "parents", label: "Parents", ops: ["GET ~/students/{student_id}/parents", "GET ~/students/{student_id}/parent-blocks", "POST ~/students/{student_id}/parent-blocks", "POST ~/students/{student_id}/parent-blocks/{block_id}/lift"] },
       { id: "sensitive", label: "Sensitive details", ops: ["GET ~/students/{student_id}/sensitive-profile", "PUT ~/students/{student_id}/sensitive-profile", "POST ~/students/{student_id}/aadhaar/reveal"] },
       { id: "consents", label: "Consents", ops: ["GET ~/students/{student_id}/consents", "GET ~/students/{student_id}/consents/history", "POST ~/students/{student_id}/consents/parent"] },
@@ -102,11 +132,17 @@ export const SECTIONS: Section[] = [
     ] },
     { id: "teachers", label: "Teachers", tabs: [
       { id: "teachers", label: "Teachers", ops: ["GET ~/teachers", "POST ~/teachers", "GET ~/teachers/{teacher_id}", "PUT ~/teachers/{teacher_id}", "DELETE ~/teachers/{teacher_id}"] },
+      { id: "expertise", label: "Subjects they teach", ops: ["GET ~/teachers/{teacher_id}/expertise", "PUT ~/teachers/{teacher_id}/expertise"] },
       { id: "police", label: "Police verification", ops: ["GET ~/police-verifications/missing", "PUT ~/users/{user_id}/police-verification"] },
       { id: "other-staff", label: "Principals and accountants", ops: ["POST ~/principals", "POST ~/accountants"] },
     ] },
+    { id: "departments", label: "Departments", tabs: [
+      { id: "departments", label: "Departments", view: "departments", ops: ["GET ~/departments", "PUT ~/subjects/{subject_id}/hod",
+        "GET ~/departments/{subject_id}/teacher-attendance", "POST ~/departments/{subject_id}/teacher-attendance",
+        "GET ~/departments/{subject_id}/leave-requests", "POST ~/departments/{subject_id}/leave-requests/{leave_id}/review"] },
+    ] },
     { id: "parents", label: "Parents", tabs: [
-      { id: "directory", label: "Directory", ops: ["GET ~/parents", "GET ~/parents/{parent_id}", "PUT ~/parents/{parent_id}"], roles: ["ADMIN", "PRINCIPAL"] },
+      { id: "directory", label: "Directory", ops: ["GET ~/parents", "GET ~/parents/{parent_id}", "PUT ~/parents/{parent_id}"], roles: ["ADMIN", "PRINCIPAL", "STAFF"] },
       { id: "parents", label: "Parents and links", ops: ["POST ~/parents", "GET ~/parents/{parent_id}/children", "POST ~/parents/{parent_id}/children/{student_id}", "DELETE ~/parents/{parent_id}/children/{student_id}"], roles: ["ADMIN", "PRINCIPAL", "TEACHER"] },
     ] },
     { id: "admissions", label: "Admissions and leavers", tabs: [
@@ -158,8 +194,11 @@ export const SECTIONS: Section[] = [
     ] },
   ] },
   { id: "safety", label: "Safety and privacy", pages: [
+    { id: "emergency", label: "Emergency", tabs: [
+      { id: "now", label: "Emergency", view: "emergency", ops: ["POST ~/emergencies", "GET ~/emergencies/people", "GET ~/emergencies", "GET ~/emergencies/{emergency_id}", "POST ~/emergencies/{emergency_id}/acknowledge", "POST ~/emergencies/{emergency_id}/people", "POST ~/emergencies/{emergency_id}/close"] },
+    ] },
     { id: "complaints", label: "Complaint box", tabs: [
-      { id: "box", label: "Complaint box", view: "complaints", ops: ["POST ~/complaints", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
+      { id: "box", label: "Complaint box", view: "complaints", ops: ["POST ~/complaints", "GET ~/complaints/people", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status", "POST ~/me/complaints/{complaint_id}/resolve", "GET ~/complaints/invitees", "POST ~/complaints/{complaint_id}/meetings", "POST ~/complaints/{complaint_id}/meetings/{complaint_meeting_id}/cancel"] },
     ] },
     { id: "child-protection", label: "Child protection", tabs: [
       { id: "concerns", label: "Concerns", ops: ["POST ~/child-protection-concerns", "GET ~/child-protection-concerns", "GET ~/child-protection-concerns/{concern_id}", "POST ~/child-protection-concerns/{concern_id}/status"] },
@@ -185,6 +224,9 @@ export const SECTIONS: Section[] = [
       { id: "roles", label: "Custom roles", ops: ["GET ~/custom-roles", "GET ~/custom-roles/permissions", "POST ~/custom-roles", "GET ~/custom-roles/{role_id}", "PUT ~/custom-roles/{role_id}"] },
       { id: "staff", label: "Staff and assignments", pickers: { user_id: "staff_user_id" }, ops: ["GET ~/staff", "POST ~/staff", "GET ~/staff/{user_id}/assignments", "POST ~/staff/{user_id}/assignments", "DELETE ~/staff/{user_id}/assignments/{assignment_id}"] },
     ] },
+    { id: "role-permissions", label: "Role permissions", roles: ["ADMIN", "PRINCIPAL"], tabs: [
+      { id: "roles", label: "Role permissions", view: "rolepermissions", ops: ["GET ~/role-permissions", "PUT ~/role-permissions/{role}", "POST ~/role-permissions/{role}/reset"] },
+    ] },
     { id: "settings", label: "Settings and modules", tabs: [
       { id: "settings", label: "Settings", ops: ["GET ~/settings", "PUT ~/settings"], roles: ["ADMIN", "PRINCIPAL"] },
       { id: "school", label: "School profile", ops: ["GET ~", "PUT ~"], roles: ["ADMIN", "PRINCIPAL"] },
@@ -196,7 +238,7 @@ export const SECTIONS: Section[] = [
 export const ACCOUNT: Page = { id: "account", label: "My account", tabs: [
   { id: "profile", label: "Profile and password", view: "profile", ops: ["GET /v1/auth/me", "POST /v1/auth/password/change", "POST /v1/auth/logout"] },
   { id: "two-factor", label: "Two-factor sign-in", view: "mfa", ops: ["GET /v1/auth/mfa/status", "POST /v1/auth/mfa/setup", "POST /v1/auth/mfa/enable", "POST /v1/auth/mfa/disable", "POST /v1/auth/mfa/recovery-codes"] },
-  { id: "permissions", label: "My permissions", ops: ["GET ~/me/permissions"] },
+  { id: "permissions", label: "My permissions", ops: ["GET ~/me/permissions", "GET ~/me/role-permissions"] },
   { id: "changes", label: "Change my details", ops: ["GET ~/me/profile-changes", "POST ~/me/profile-changes"] },
   { id: "leave", label: "My leave requests", ops: ["GET ~/me/leave-requests"] },
   { id: "data", label: "My data requests", ops: ["GET ~/me/data-requests", "POST ~/data-requests"] },
@@ -206,6 +248,8 @@ export const ACCOUNT: Page = { id: "account", label: "My account", tabs: [
 
 /** Pages outside the shell (no sign-in yet). */
 export const PUBLIC_OPS = [
+  // A lesson video streams from its signed link (the <video> element opens it).
+  "GET /v1/media/videos/{token}",
   "POST /v1/auth/login", "POST /v1/auth/mfa/verify", "POST /v1/auth/refresh",
   "POST /v1/auth/password-reset/request", "POST /v1/auth/password-reset/confirm",
 ];
@@ -213,11 +257,11 @@ export const PUBLIC_OPS = [
 /** Operations the UI deliberately does not call, with the reason. */
 export const NOT_CALLED: Record<string, string> = {};
 
-export interface Who { role: Role; permissions: string[]; disabledModules: string[] }
+export interface Who { role: Role; permissions: string[]; disabledModules: string[]; blocked?: string[] }
 
 export function tabVisible(t: Tab, w: Who): boolean {
   if (t.roles && !t.roles.includes(w.role)) return false;
-  return t.ops.some((k) => allowed(op(k), w.role, w.permissions));
+  return t.ops.some((k) => allowed(op(k), w.role, w.permissions, w.blocked));
 }
 
 export function pageVisible(p: Page, w: Who): boolean {

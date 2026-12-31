@@ -1,19 +1,23 @@
-// Package complaint is the complaint box: a student, or a parent for their
-// child, reports physical, mental or sexual abuse, or bullying, in
-// confidence.
+// Package complaint is the complaint box. Anyone at the school files in
+// confidence: a student, or a parent for their child (abuse, bullying), and
+// a teacher, an accountant or any member of staff, about anyone: another
+// teacher, a student, a parent or someone else (harassment, misconduct).
+// A complaint may name the person it is about (AboutUserID).
 //
 // Who can read a complaint, and why:
 //   - the person who filed it: they follow its progress and read the
 //     outcome note;
 //   - the principal, who acts on it;
 //   - trustees: STAFF whose custom role holds "complaints.handle" for all
-//     divisions. They oversee the principal.
+//     divisions. They oversee the principal;
+//   - the platform admin, who oversees the school: read only.
 //
-// Nobody else can: not teachers (a complaint is often about a teacher),
-// not accountants, not other parents, not the platform admin. A complaint
-// marked "about the principal" is hidden from the principal: it does not
-// appear in their list, their counts or their daily summary, and opening
-// it answers "not found", so its existence does not leak.
+// Nobody else can: not other teachers, accountants or parents. The person
+// a complaint is about never sees it, whoever they are: it is left out of
+// their lists and opening it answers "not found". A complaint about the
+// principal (marked so, or naming them) is hidden from the principal: it
+// does not appear in their list, their counts or their daily summary, and
+// opening it answers "not found", so its existence does not leak.
 //
 // The account and the outcome note are encrypted at rest, bound to the
 // complaint, like child-protection concerns. Emails never carry them, or
@@ -67,6 +71,7 @@ var ist = time.FixedZone("IST", 5*3600+1800)
 const (
 	ctxDescription = "cb-description"
 	ctxOutcome     = "cb-outcome"
+	ctxFilerNote   = "cb-filer-note"
 )
 
 // Grants returns a STAFF user's custom-role permissions.
@@ -133,8 +138,11 @@ func (s *Service) IsTrustee(ctx context.Context, v Viewer) (bool, error) {
 // handles reports whether the viewer is the principal or a trustee, and
 // whether they may see complaints about the principal.
 func (s *Service) handles(ctx context.Context, v Viewer) (ok, seesAboutPrincipal bool, err error) {
-	if v.Role == model.RolePrincipal {
+	switch v.Role {
+	case model.RolePrincipal:
 		return true, false, nil
+	case model.RoleAdmin:
+		return true, true, nil
 	}
 	t, err := s.IsTrustee(ctx, v)
 	return t, t, err
@@ -142,17 +150,28 @@ func (s *Service) handles(ctx context.Context, v Viewer) (ok, seesAboutPrincipal
 
 // Complaint is a decrypted complaint.
 type Complaint struct {
-	ID              string     `json:"id"`
-	StudentID       string     `json:"studentId"`
-	StudentName     string     `json:"studentName"`
-	FiledBy         *string    `json:"filedBy,omitempty"`
-	FiledByName     string     `json:"filedByName,omitempty"`
-	FilerRole       string     `json:"filerRole"`
-	Category        string     `json:"category"`
-	AboutPrincipal  bool       `json:"aboutPrincipal"`
-	Description     string     `json:"description"`
-	Status          string     `json:"status"`
-	OutcomeNote     string     `json:"outcomeNote,omitempty"`
+	ID             string  `json:"id"`
+	StudentID      string  `json:"studentId,omitempty"`
+	StudentName    string  `json:"studentName,omitempty"`
+	AboutUserID    string  `json:"aboutUserId,omitempty"`
+	AboutName      string  `json:"aboutName,omitempty"`
+	AboutRole      string  `json:"aboutRole,omitempty"`
+	FiledBy        *string `json:"filedBy,omitempty"`
+	FiledByName    string  `json:"filedByName,omitempty"`
+	FilerRole      string  `json:"filerRole"`
+	Category       string  `json:"category"`
+	AboutPrincipal bool    `json:"aboutPrincipal"`
+	Description    string  `json:"description"`
+	Status         string  `json:"status"`
+	OutcomeNote    string  `json:"outcomeNote,omitempty"`
+	// ResolvedByFiler is true when the person who filed it closed it;
+	// FilerNote is their closing note.
+	ResolvedByFiler bool   `json:"resolvedByFiler"`
+	FilerNote       string `json:"filerNote,omitempty"`
+	// Meetings set up from this complaint (on the single-complaint read
+	// only). The filer sees only meetings they are invited to, without the
+	// list of other invitees.
+	Meetings        []Meeting  `json:"meetings,omitempty"`
 	MandatoryReport bool       `json:"mandatoryReport"`
 	FiledAt         time.Time  `json:"filedAt"`
 	ResolvedAt      *time.Time `json:"resolvedAt,omitempty"`
@@ -170,7 +189,13 @@ type Receipt struct {
 
 // FileRequest files a complaint.
 type FileRequest struct {
-	StudentID      string `json:"studentId"`
+	// StudentID is the child the complaint concerns: required for a student
+	// (themself) or a parent (their child); optional for staff.
+	StudentID string `json:"studentId,omitempty"`
+	// AboutUserID optionally names the person the complaint is about: any
+	// member of the school. Naming the principal makes it a complaint
+	// about the principal.
+	AboutUserID    string `json:"aboutUserId,omitempty"`
 	Category       string `json:"category"`
 	Description    string `json:"description"`
 	AboutPrincipal bool   `json:"aboutPrincipal"`
@@ -199,11 +224,49 @@ func validCategory(c string) bool {
 	return false
 }
 
+// Filers are the roles that file in the complaint box. The principal and
+// the platform admin read it instead.
+var Filers = []model.Role{model.RoleStudent, model.RoleParent, model.RoleTeacher, model.RoleAccountant, model.RoleStaff}
+
+func isFiler(r model.Role) bool {
+	for _, f := range Filers {
+		if f == r {
+			return true
+		}
+	}
+	return false
+}
+
 // File stores a complaint. The caller has proved the filer may speak for
-// the student (the student themself, or a linked, unblocked parent).
+// the student (the student themself, or a linked, unblocked parent) and
+// that the student and the named person are of the school.
 func (s *Service) File(ctx context.Context, schoolID string, filer Viewer, req FileRequest) (*Receipt, error) {
-	if filer.Role != model.RoleStudent && filer.Role != model.RoleParent {
-		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "only a student or a parent files in the complaint box")
+	if !isFiler(filer.Role) {
+		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "the principal and the platform admin read the complaint box; they do not file in it")
+	}
+	if (filer.Role == model.RoleStudent || filer.Role == model.RoleParent) && strings.TrimSpace(req.StudentID) == "" {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "studentId is required")
+	}
+	var about *string
+	if id := strings.TrimSpace(req.AboutUserID); id != "" {
+		if id == filer.UserID {
+			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "a complaint cannot be about yourself")
+		}
+		p, err := s.repo.SchoolMember(ctx, schoolID, id)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.WithMessage(apperrors.ErrNotFound, "the person this complaint is about was not found in this school")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if p.Role == model.RolePrincipal {
+			req.AboutPrincipal = true
+		}
+		about = &id
+	}
+	var student *string
+	if id := strings.TrimSpace(req.StudentID); id != "" {
+		student = &id
 	}
 	req.Category = strings.ToUpper(strings.TrimSpace(req.Category))
 	if !validCategory(req.Category) {
@@ -220,7 +283,7 @@ func (s *Service) File(ctx context.Context, schoolID string, filer Viewer, req F
 	now := s.now().UTC()
 	by := filer.UserID
 	c := &model.Complaint{
-		ID: id, SchoolID: schoolID, StudentUserID: req.StudentID, FiledBy: &by, FilerRole: string(filer.Role),
+		ID: id, SchoolID: schoolID, StudentUserID: student, AboutUserID: about, FiledBy: &by, FilerRole: string(filer.Role),
 		Category: req.Category, AboutPrincipal: req.AboutPrincipal, DescriptionEnc: enc,
 		Status: model.ComplaintOpen, FiledAt: now, UpdatedBy: &by, UpdatedAt: now,
 	}
@@ -239,10 +302,29 @@ func (s *Service) File(ctx context.Context, schoolID string, filer Viewer, req F
 		logger.Log.ErrorCtx(ctx, "COMPLAINT_NOTICE_FAILED", "complaint %s stored but handlers could not be told: %v", id, err)
 	} else if told == 0 {
 		rec.Notice = "Nobody at the school can read this complaint yet: no trustee has been set up to receive complaints about the principal. " +
-			"It is saved. Please also tell Childline (1098) or the police (112)."
+			"It is saved, and the platform administrator can read it. Please also tell Childline (1098) or the police (112)."
 		logger.Log.WarnCtx(ctx, "COMPLAINT_UNROUTED: complaint %s has no one to receive it (no trustee with complaints.handle)", id)
 	}
 	return rec, nil
+}
+
+// People finds who a complaint can be about, by name (2 to 60
+// characters, at most 20 matches, names and roles only). A student or a
+// parent chooses among the school's staff; staff filers among everyone at
+// the school. Never the platform admin, never the caller.
+func (s *Service) People(ctx context.Context, schoolID string, v Viewer, q string) ([]repository.PersonRef, error) {
+	if !isFiler(v.Role) {
+		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "only those who file in the complaint box search it")
+	}
+	q = strings.TrimSpace(q)
+	if n := utf8.RuneCountInString(q); n < 2 || n > 60 {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "q must be 2 to 60 characters")
+	}
+	roles := []model.Role{model.RolePrincipal, model.RoleTeacher, model.RoleAccountant, model.RoleStaff}
+	if v.Role != model.RoleStudent && v.Role != model.RoleParent {
+		roles = append(roles, model.RoleStudent, model.RoleParent)
+	}
+	return s.repo.SearchPeople(ctx, schoolID, q, roles, v.UserID, 20)
 }
 
 // recipients returns who handles complaints at the school: the principals
@@ -289,7 +371,7 @@ func (s *Service) tellHandlers(ctx context.Context, c *model.Complaint) (int, er
 		title = "New complaint about the principal: " + label
 		body += " It is about the principal, so the principal cannot see it."
 	}
-	if c.Category == model.ComplaintSexualAbuse {
+	if c.Category == model.ComplaintSexualAbuse && c.StudentUserID != nil {
 		body += "\n\nSexual abuse of a child must be reported to the police or the Special Juvenile Police Unit without delay (POCSO Act s.19)."
 	}
 	return len(to), s.send(ctx, c.SchoolID, to, model.NotifyComplaintFiled, title, body, c.ID)
@@ -326,11 +408,19 @@ func (s *Service) open(enc *string, field, id string) (string, error) {
 
 func (s *Service) decrypt(row *repository.ComplaintRow) (*Complaint, error) {
 	c := &Complaint{
-		ID: row.ID, StudentID: row.StudentUserID, StudentName: strings.TrimSpace(row.StudentFirstName + " " + row.StudentLastName),
+		ID: row.ID, StudentName: strings.TrimSpace(row.StudentFirstName + " " + row.StudentLastName),
+		AboutName: strings.TrimSpace(row.AboutFirstName + " " + row.AboutLastName), AboutRole: row.AboutRole,
 		FiledBy: row.FiledBy, FiledByName: strings.TrimSpace(row.FilerFirstName + " " + row.FilerLastName),
 		FilerRole: row.FilerRole, Category: row.Category, AboutPrincipal: row.AboutPrincipal, Status: row.Status,
 		MandatoryReport: row.Category == model.ComplaintSexualAbuse,
 		FiledAt:         row.FiledAt, ResolvedAt: row.ResolvedAt, UpdatedAt: row.UpdatedAt,
+		ResolvedByFiler: row.ResolvedByFiler,
+	}
+	if row.StudentUserID != nil {
+		c.StudentID = *row.StudentUserID
+	}
+	if row.AboutUserID != nil {
+		c.AboutUserID = *row.AboutUserID
 	}
 	var err error
 	desc := row.DescriptionEnc
@@ -338,6 +428,9 @@ func (s *Service) decrypt(row *repository.ComplaintRow) (*Complaint, error) {
 		return nil, err
 	}
 	if c.OutcomeNote, err = s.open(row.OutcomeNoteEnc, ctxOutcome, row.ID); err != nil {
+		return nil, err
+	}
+	if c.FilerNote, err = s.open(row.FilerNoteEnc, ctxFilerNote, row.ID); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -364,16 +457,28 @@ func (s *Service) Get(ctx context.Context, schoolID, id string, v Viewer) (*Comp
 		return nil, err
 	}
 	if c.FiledBy != nil && *c.FiledBy == v.UserID {
-		return c, nil
+		return c, s.attachMeetings(ctx, schoolID, c, v.UserID)
 	}
-	ok, seesAboutPrincipal, err := s.handles(ctx, v)
-	if err != nil {
-		return nil, err
-	}
-	if !ok || (c.AboutPrincipal && !seesAboutPrincipal) {
+	if c.AboutUserID != "" && c.AboutUserID == v.UserID {
 		return nil, errNotFound
 	}
-	return c, nil
+	if err := s.mayHandle(ctx, c, v); err != nil {
+		return nil, err
+	}
+	return c, s.attachMeetings(ctx, schoolID, c, "")
+}
+
+// mayHandle answers not found unless the viewer handles this complaint
+// (principal, trustee or admin; never about the principal for the principal).
+func (s *Service) mayHandle(ctx context.Context, c *Complaint, v Viewer) error {
+	ok, seesAboutPrincipal, err := s.handles(ctx, v)
+	if err != nil {
+		return err
+	}
+	if !ok || (c.AboutPrincipal && !seesAboutPrincipal) {
+		return errNotFound
+	}
+	return nil
 }
 
 func checkStatus(status string) (string, error) {
@@ -398,7 +503,7 @@ func (s *Service) List(ctx context.Context, schoolID, status string, v Viewer) (
 	if !ok {
 		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "the complaint box is read only by the principal and trustees")
 	}
-	rows, err := s.repo.List(ctx, schoolID, repository.ComplaintFilter{Status: status, IncludeAboutPrincipal: seesAboutPrincipal})
+	rows, err := s.repo.List(ctx, schoolID, repository.ComplaintFilter{Status: status, IncludeAboutPrincipal: seesAboutPrincipal, NotAbout: v.UserID})
 	if err != nil {
 		return nil, err
 	}
@@ -451,6 +556,9 @@ func (s *Service) Update(ctx context.Context, schoolID, id string, v Viewer, req
 	cur, err := s.Get(ctx, schoolID, id, v)
 	if err != nil {
 		return nil, err
+	}
+	if v.Role == model.RoleAdmin {
+		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "the platform admin reads complaints; the principal or a trustee acts on them")
 	}
 	if ok, _, err := s.handles(ctx, v); err != nil || !ok {
 		if err != nil {
@@ -530,7 +638,7 @@ func (s *Service) tellFiler(ctx context.Context, c *model.Complaint) error {
 
 // digestText writes the summary: numbers only.
 func digestText(day time.Time, c *repository.ComplaintCounts, now time.Time) (title, body string) {
-	title = fmt.Sprintf("Complaint box, %s: %d pending, %d resolved", day.Format("2 Jan"), c.Pending, c.Resolved)
+	title = fmt.Sprintf("%s: %d pending, %d resolved", day.Format("2 Jan"), c.Pending, c.Resolved)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Complaint box summary for %s.\n\n", day.Format("Monday 2 January 2006"))
 	fmt.Fprintf(&b, "Total complaints: %d\nPending: %d (%d open, %d in progress)\nResolved: %d\nNew in the last 24 hours: %d\n",
@@ -633,4 +741,11 @@ func (s *Service) runOnce(ctx context.Context) {
 	} else if n > 0 {
 		logger.Log.InfoCtx(run, "Complaint box: daily summary sent to %d school(s)", n)
 	}
+}
+
+// HiddenFrom lists the complaints viewer may not know about: those about
+// them, and for the principal those about the principal. The audit log and
+// the email log hide everything that touches them.
+func (s *Service) HiddenFrom(ctx context.Context, schoolID, userID string, role model.Role) ([]string, error) {
+	return s.repo.HiddenFrom(ctx, schoolID, userID, role == model.RolePrincipal)
 }

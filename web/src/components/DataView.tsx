@@ -3,11 +3,13 @@
 // chips; money fields are shown in rupees; people show as a name with
 // initials; internal IDs and bookkeeping timestamps are left out. Long
 // lists get a quick filter and sortable columns.
+import { orderEntries, orderKeys } from "../fieldOrder";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import type { Row } from "../pickers";
 import { useNames } from "../names";
 import { Chip, Empty, humanize, initialsOf, rupees } from "./ui";
+import { choiceLabel } from "../enums";
 
 const NONE = new Map<string, string>();
 
@@ -19,13 +21,15 @@ const isUuid = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f-]{
 export function cell(k: string, v: unknown, names: Map<string, string> = NONE): ReactNode {
   if (v === null || v === undefined || v === "") return <span className="muted">—</span>;
   if (typeof v === "boolean") return v ? "Yes" : "No";
+  // A standard reads as Nursery, LKG, UKG or Class 4, not as -3 or 4.
+  if (typeof v === "number" && /^gradeLevel$/.test(k)) return choiceLabel("gradeLevel", String(v));
   if (typeof v === "number") return <span className="num">{MONEY.test(k) ? rupees(v) : v.toLocaleString("en-IN")}</span>;
   if (typeof v === "string") {
     if (STATUS.test(k) && /^[A-Z_]+$/.test(v)) return <Chip value={v} />;
     if (/^\d{4}-\d{2}-\d{2}(T00:00:00Z?)?$/.test(v)) return new Date(v.slice(0, 10) + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
     if (/^\d{4}-\d{2}-\d{2}T/.test(v)) return new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
     if (isUuid(v)) return names.get(v) ?? <code title={v}>{v.slice(0, 8)}</code>;
-    if (/^[A-Z][A-Z_]{2,}$/.test(v)) return humanize(v.toLowerCase());
+    if (/^[A-Z][A-Z_]{2,}$/.test(v) && !/^(LKG|UKG)$/.test(v)) return humanize(v.toLowerCase());
     return v;
   }
   if (Array.isArray(v)) {
@@ -63,8 +67,8 @@ export function columns(rows: Row[], names: Map<string, string> = NONE): string[
     seen.set(k, (seen.get(k) ?? 0) + (v === null || v === "" || v === undefined ? 0 : 1));
   }
   const pref = ["name", "title", "studentName", "subject", "subjectName", "className", "admissionNumber", "rollNumber", "date", "status"];
-  const cols = [...seen.entries()].filter(([, n]) => n > 0).map(([k]) => k)
-    .sort((a, b) => (pref.indexOf(a) + 1 || 99) - (pref.indexOf(b) + 1 || 99)).slice(0, person ? 7 : 8);
+  const cols = orderKeys([...seen.entries()].filter(([, n]) => n > 0).map(([k]) => k)
+    .sort((a, b) => (pref.indexOf(a) + 1 || 99) - (pref.indexOf(b) + 1 || 99))).slice(0, person ? 7 : 8);
   return person ? [PERSON, ...cols] : cols;
 }
 
@@ -147,7 +151,7 @@ export function DataView({ data, actions, selected }: { data: unknown; actions?:
   const obj = data as Row;
   const keep = ([k, v]: [string, unknown]) => !HIDE.has(k) && !(k === "id" || (isUuid(v) && !names.has(String(v))));
   const simple = (v: unknown) => v === null || typeof v !== "object" || (Array.isArray(v) && v.every((x) => typeof x !== "object"));
-  const flat = Object.entries(obj).filter(keep).filter(([, v]) => simple(v));
+  const flat = orderEntries(Object.entries(obj).filter(keep).filter(([, v]) => simple(v)));
   const nested = Object.entries(obj).filter(keep).filter(([, v]) => !simple(v));
   return (
     <div>

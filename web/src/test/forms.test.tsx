@@ -63,19 +63,61 @@ describe("forms offer choices", () => {
     expect(within(d).getByLabelText("Code")).toHaveAttribute("type", "text");
   });
 
-  it("creating divisions takes rows (section and class teacher), not JSON", async () => {
+  it("creating divisions takes rows (section and class teacher), not JSON, in the 4-A format", async () => {
     const fake = fakeApi(base({ [`GET ${S}/grades`]: [], [`POST ${S}/classes/divisions`]: { created: [] } }));
     const d = await open("/academics/classes/divisions", "Create several divisions of one standard");
     expect(within(d).queryByText(/JSON/)).toBeNull();
-    fireEvent.change(within(d).getByLabelText("Section"), { target: { value: "A" } });
+    // The standard and the division letter are choices, not free text: a
+    // name like "4th standerd" cannot be typed, and the grade level
+    // follows the standard.
+    const std = within(d).getByLabelText("Name");
+    expect(std.tagName).toBe("SELECT");
+    expect(within(std).getByRole("option", { name: "Class 6" })).toHaveValue("6");
+    expect(within(std).getByRole("option", { name: "Nursery" })).toHaveValue("Nursery");
+    expect(within(std).queryByRole("option", { name: /standerd/i })).toBeNull();
+    expect(within(d).queryByLabelText("Grade Level")).toBeNull();
+    const sec = within(d).getByLabelText("Section");
+    expect(sec.tagName).toBe("SELECT");
+    expect(within(sec).queryByRole("option", { name: "4th standerd-A" })).toBeNull();
+    fireEvent.change(sec, { target: { value: "A" } });
     fireEvent.click(within(d).getByRole("button", { name: "Add another" }));
     fireEvent.change(within(d).getAllByLabelText("Section")[1], { target: { value: "B" } });
-    fireEvent.change(within(d).getByLabelText("Grade Level"), { target: { value: "6" } });
+    fireEvent.change(std, { target: { value: "6" } });
     // The year goes by name, as classes store it, and starts at the current one.
     await waitFor(() => expect(within(d).getByLabelText("Academic Year")).toHaveValue("2026-27"));
     fireEvent.click(within(d).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(fake.calls.some((c) => c.method === "POST")).toBe(true));
-    expect(fake.calls.find((c) => c.method === "POST")?.body).toMatchObject({ gradeLevel: 6, academicYear: "2026-27", divisions: [{ section: "A" }, { section: "B" }] });
+    const body = fake.calls.find((c) => c.method === "POST")?.body as Record<string, unknown>;
+    expect(body).toMatchObject({ name: "6", academicYear: "2026-27", divisions: [{ section: "A" }, { section: "B" }] });
+    expect(body.gradeLevel).toBeUndefined();
+  });
+
+  it("a picker offers every student of a big school, page by page, and moving offers only the same standard", async () => {
+    const many = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({ userId: `st${from + i}`, firstName: "Stu", lastName: `Dent ${from + i}`, admissionNumber: `GV-${from + i}`, classId: "c4a" }));
+    fakeApi(base({
+      [`GET ${S}/students`]: (_: unknown, u: URL) => (u.searchParams.get("offset") === "200" ? many(5, 200) : many(200, 0)),
+      [`GET ${S}/students/st204`]: { userId: "st204", classId: "c4a" },
+      [`GET ${S}/classes`]: [
+        { id: "c4a", name: "4", section: "A", gradeLevel: 4, academicYear: "2026-27" }, { id: "c4b", name: "4", section: "B", gradeLevel: 4, academicYear: "2026-27" },
+        { id: "c5a", name: "5", section: "A", gradeLevel: 5, academicYear: "2026-27" }, { id: "c4x", name: "4", section: "C", gradeLevel: 4, academicYear: "2025-26" },
+      ],
+    }));
+    const d = await open("/people/students/directory", "Move students between divisions");
+    const stu = within(d).getByLabelText("Student");
+    await waitFor(() => expect(within(stu).getAllByRole("option")).toHaveLength(206));
+    fireEvent.change(stu, { target: { value: "st204" } });
+    const to = await within(d).findByLabelText("To division");
+    await waitFor(() => expect(within(to).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose to division…", "4-B"]));
+  });
+
+  it("a roll number and an admission number are checked before sending", async () => {
+    fakeApi(base({ [`GET ${S}/students`]: [], [`GET ${S}/classes`]: [] }));
+    const d = await open("/people/students/directory", "Create a student");
+    const roll = within(d).getByLabelText("Roll Number") as HTMLInputElement;
+    expect(roll.pattern).toBe("0*[1-9][0-9]{0,2}");
+    expect(roll.inputMode).toBe("numeric");
+    expect((within(d).getByLabelText(/Admission Number/) as HTMLInputElement).pattern).toContain("A-Za-z0-9");
+    expect(within(d).getByLabelText("Gender").tagName).toBe("SELECT");
   });
 
   it("days of the week read Monday to Sunday and send the server's numbers (0 = Sunday)", async () => {

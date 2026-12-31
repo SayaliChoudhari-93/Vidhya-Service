@@ -16,6 +16,7 @@ import (
 	"vidhya-service/src/messaging"
 	"vidhya-service/src/platform/audit"
 	"vidhya-service/src/platform/idempotency"
+	"vidhya-service/src/platform/media"
 	"vidhya-service/src/platform/notify"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/academic"
@@ -27,22 +28,27 @@ import (
 	"vidhya-service/src/services/childprotection"
 	"vidhya-service/src/services/complaint"
 	"vidhya-service/src/services/compliance"
+	"vidhya-service/src/services/department"
+	"vidhya-service/src/services/emergency"
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/familyconcern"
 	"vidhya-service/src/services/familynotify"
 	"vidhya-service/src/services/fees"
 	"vidhya-service/src/services/grading"
+	"vidhya-service/src/services/learning"
 	"vidhya-service/src/services/me"
 	"vidhya-service/src/services/meeting"
 	"vidhya-service/src/services/monitoring"
 	"vidhya-service/src/services/onboarding"
 	"vidhya-service/src/services/operations"
+	"vidhya-service/src/services/orgchart"
 	"vidhya-service/src/services/parent"
 	"vidhya-service/src/services/people"
 	"vidhya-service/src/services/principal"
 	"vidhya-service/src/services/privacy"
 	"vidhya-service/src/services/records"
 	"vidhya-service/src/services/retention"
+	"vidhya-service/src/services/rolepolicy"
 	"vidhya-service/src/services/school"
 	"vidhya-service/src/services/schoolview"
 	"vidhya-service/src/services/sensitive"
@@ -87,6 +93,12 @@ type App struct {
 	MonitoringService *monitoring.Service
 	ComplianceService *compliance.Service
 	AnalyticsService  *analytics.Service
+	// OrgChart builds the organisation chart and the school charts data.
+	OrgChart *orgchart.Service
+	// Departments holds subject expertise and heads of department.
+	Departments *department.Service
+	// RolePolicy holds each school's role permissions (on or off).
+	RolePolicy        *rolepolicy.Service
 	GradingService    *grading.Service
 	OnboardingService *onboarding.Service
 	StaffService      *staff.Service
@@ -104,6 +116,10 @@ type App struct {
 	// ComplaintService: the complaint box (abuse reported by students and
 	// parents), read only by the filer, the principal and trustees.
 	ComplaintService *complaint.Service
+	// EmergencyService: the emergency button.
+	EmergencyService *emergency.Service
+	// LearningService: syllabus, courses of videos, enrolment, progress.
+	LearningService *learning.Service
 	// FamilyNotifier sends in-app + email notices to parents and staff.
 	FamilyNotifier *familynotify.Notifier
 	// FamilyConcernService is the two-way thread about a child.
@@ -231,6 +247,9 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.MeService = me.NewService(repository.NewMeRepository(gormDB), feeRepo, a.FeesService)
 	a.ComplianceService = compliance.NewService(pilotRepo, attendanceRepo, examRepo, studentRepo, privacyRepo)
 	a.AnalyticsService = analytics.NewService(pilotRepo)
+	a.OrgChart = orgchart.NewService(gormDB)
+	a.Departments = department.NewService(gormDB)
+	a.RolePolicy = rolepolicy.NewService(gormDB)
 	a.OnboardingService = onboarding.NewService(gormDB, a.AuthService)
 	a.StaffService = staff.NewService(repository.NewStaffRepository(gormDB), a.AuthService)
 	a.ActivityService = activity.NewService(repository.NewActivityRepository(gormDB))
@@ -253,6 +272,19 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	// One notifier for every notice to families and staff (fees, holidays,
 	// announcements, family concerns).
 	a.FamilyNotifier = familynotify.New(familyRepo, parentRepo, meetingRepo, a.NotifyOutbox)
+	a.EmergencyService = emergency.NewService(repository.NewEmergencyRepository(gormDB), a.FamilyNotifier)
+	store, err := media.NewStore(cfg.Server.MediaDir)
+	if err != nil {
+		return nil, fmt.Errorf("app.New: media folder: %w", err)
+	}
+	// S3 when MEDIA_S3_URL is set; otherwise the disk folder above.
+	if err := store.EnableS3(context.Background(), media.S3Config{URL: cfg.Server.MediaS3URL, Region: cfg.Server.MediaS3Region, Endpoint: cfg.Server.MediaS3Endpoint}); err != nil {
+		return nil, fmt.Errorf("app.New: %w", err)
+	}
+	logger.Log.Info("", "media: new uploads are stored on %s", store.Location())
+	a.LearningService = learning.NewService(repository.NewLearningRepository(gormDB), store, media.NewSigner(cfg.JWT.Secret),
+		a.FamilyNotifier, int64(cfg.Server.MaxVideoMB)<<20)
+	a.LearningService.SetPaymentGateway(cfg.Server.PaymentGateway)
 	a.FeesService.EnableFamilyNotices(a.FamilyNotifier)
 	a.CalendarService.EnableFamilyNotices(a.FamilyNotifier)
 	a.OperationsService.EnableFamilyNotices(a.FamilyNotifier)

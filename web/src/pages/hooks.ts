@@ -7,7 +7,7 @@ import { useSession } from "../session";
 /** May the signed-in user call this operation? */
 export function useCan(): (key: string) => boolean {
   const s = useSession();
-  return useCallback((key: string) => !!s.user && allowed(op(key), s.user.role, s.permissions), [s.user, s.permissions]);
+  return useCallback((key: string) => !!s.user && allowed(op(key), s.user.role, s.permissions, s.blocked), [s.user, s.permissions, s.blocked]);
 }
 
 /** Load an operation's result when its IDs are known and the user may call it. */

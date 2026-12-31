@@ -44,6 +44,8 @@ func TestModuleOfRoute(t *testing.T) {
 func TestEveryFeatureRouteIsGated(t *testing.T) {
 	e := newTestEnv(t, nil)
 	hints := []struct{ word, module string }{
+		// A learning route (even a course fee) is gated by LEARNING.
+		{"learning", model.ModuleLearning}, {"certificate", model.ModuleLearning},
 		{"fee", model.ModuleFees}, {"payment", model.ModuleFees}, {"concession", model.ModuleFees},
 		{"exam", model.ModuleExams}, {"mark", model.ModuleExams}, {"grading", model.ModuleExams},
 		{"attendance", model.ModuleAttendance}, {"timetable", model.ModuleTimetable},

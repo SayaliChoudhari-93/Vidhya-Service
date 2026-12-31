@@ -37,6 +37,16 @@ export function LineChart({ points, format = String, height = 180, title, min = 
   const real = pts.filter(Boolean) as number[][];
   const area = real.length > 1 ? `M${real[0][0]},${H - pad.b} ${real.map((q) => `L${q[0]},${q[1]}`).join(" ")} L${real[real.length - 1][0]},${H - pad.b} Z` : "";
   const summary = points.map((p) => `${p.label}: ${p.value === null ? "no data" : format(p.value)}`).join("; ");
+  // Many points: print the value only on the first, the last, the lowest
+  // and the highest (hover shows the rest), and every few x labels.
+  const many = points.length > 12;
+  const keyIdx = new Set<number>();
+  if (many && vals.length) {
+    const idx = points.map((p, i) => [p.value, i] as const).filter(([v]) => v !== null) as [number, number][];
+    keyIdx.add(idx[0][1]); keyIdx.add(idx[idx.length - 1][1]);
+    keyIdx.add(idx.reduce((a, b) => (b[0] < a[0] ? b : a))[1]); keyIdx.add(idx.reduce((a, b) => (b[0] > a[0] ? b : a))[1]);
+  }
+  const every = many ? Math.ceil(points.length / 8) : 1;
   return (
     <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}. ${summary}`}>
       <defs><linearGradient id="g-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#0F766E" stopOpacity=".22" /><stop offset="1" stopColor="#0F766E" stopOpacity="0" /></linearGradient></defs>
@@ -47,9 +57,9 @@ export function LineChart({ points, format = String, height = 180, title, min = 
         const q = pts[i];
         return (
           <g key={p.label}>
-            {q && <circle className="dot" cx={q[0]} cy={q[1]} r={4.5}><title>{`${p.label}: ${format(p.value!)}`}</title></circle>}
-            {q && <text className="val" x={q[0]} y={q[1] - 10} textAnchor="middle">{format(p.value!)}</text>}
-            <text x={pad.l + i * step} y={H - 8} textAnchor="middle">{p.label}</text>
+            {q && <circle className="dot" cx={q[0]} cy={q[1]} r={many ? 3.5 : 4.5}><title>{`${p.label}: ${format(p.value!)}`}</title></circle>}
+            {q && (!many || keyIdx.has(i)) && <text className="val" x={q[0]} y={q[1] - 10} textAnchor="middle">{format(p.value!)}</text>}
+            {(i % every === 0 || i === points.length - 1) && <text x={pad.l + i * step} y={H - 8} textAnchor="middle">{p.label}</text>}
           </g>
         );
       })}

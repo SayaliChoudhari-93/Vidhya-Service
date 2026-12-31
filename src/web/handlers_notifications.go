@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/model"
 	"vidhya-service/src/platform/notify"
 	"vidhya-service/src/util"
 )
@@ -35,7 +36,21 @@ func handleListNotifications(a *app.App) http.HandlerFunc {
 			return
 		}
 		page := util.ParsePagination(r)
-		rows, err := a.NotifyOutbox.ListBySchool(r.Context(), schoolID, r.URL.Query().Get("status"), page.Limit, page.Offset)
+		// The principal sees the school's mail except complaint-box mail to
+		// others (a complaint may be about them); the platform admin sees all.
+		own := ""
+		if claims := ClaimsFromContext(r.Context()); claims.Role != model.RoleAdmin {
+			u, err := a.UserRepo.GetByID(r.Context(), claims.UserID)
+			if err != nil {
+				util.WriteError(w, r, err)
+				return
+			}
+			own = u.Email
+			if own == "" {
+				own = "-" // no address: hide all complaint mail
+			}
+		}
+		rows, err := a.NotifyOutbox.ListForViewer(r.Context(), schoolID, r.URL.Query().Get("status"), own, page.Limit, page.Offset)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return

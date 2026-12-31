@@ -22,7 +22,7 @@ func (e *testEnv) addStudent(w *world, n, classID string) string {
 		UserID string `json:"userId"`
 	}
 	e.must(201, "POST", "/v1/schools/"+w.SchoolID+"/students", w.PrincipalTok, map[string]interface{}{
-		"firstName": "Extra", "lastName": n, "email": "extra" + n + "@" + w.Code + ".test", "phone": nextPhone(),
+		"firstName": "Extra", "lastName": "Extra" + nm(n), "email": "extra" + n + "@" + w.Code + ".test", "phone": nextPhone(),
 		"password": testPass, "admissionNumber": "ADM-X" + n, "rollNumber": n, "classId": classID,
 	}).json(&s)
 	return s.UserID

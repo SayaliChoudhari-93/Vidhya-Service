@@ -25,6 +25,7 @@ package web
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -73,6 +74,67 @@ func requireTeachesMeeting(r *http.Request, a *app.App, schoolID, meetingID stri
 }
 
 // handleCreateMeeting handles POST /v1/schools/{school_id}/meetings.
+// Named audit entries for meetings, with the meeting before and after, so
+// the trail says what changed (a new time, place, a cancellation and why),
+// not only that a request was made.
+const (
+	ActionMeetingScheduled   = "MEETING_SCHEDULED"
+	ActionMeetingRescheduled = "MEETING_RESCHEDULED"
+	ActionMeetingEdited      = "MEETING_EDITED"
+	ActionMeetingCancelled   = "MEETING_CANCELLED"
+	ActionMeetingOutcome     = "MEETING_OUTCOME_RECORDED"
+	ActionMeetingResponse    = "MEETING_RESPONSE_RECORDED"
+)
+
+// meetingAudit is what the audit log keeps of a meeting: its schedule and
+// counts, never what was said about a child.
+type meetingAudit struct {
+	Title       string   `json:"title"`
+	ClassID     string   `json:"classId"`
+	Mode        string   `json:"mode"`
+	Location    string   `json:"location,omitempty"`
+	StartsAt    string   `json:"startsAt"`
+	EndsAt      string   `json:"endsAt"`
+	SlotMinutes int      `json:"slotMinutes"`
+	Status      string   `json:"status"`
+	Agenda      []string `json:"agenda,omitempty"`
+	Invited     int      `json:"invited"`
+	Accepted    int      `json:"accepted"`
+	Declined    int      `json:"declined"`
+	Attended    int      `json:"attended,omitempty"`
+	Reason      string   `json:"reason,omitempty"`
+}
+
+func auditOfMeeting(m *meeting.Meeting) *meetingAudit {
+	if m == nil {
+		return nil
+	}
+	out := &meetingAudit{Title: m.Title, ClassID: m.ClassID, Mode: m.Mode, Location: m.Location,
+		StartsAt: m.StartsAt.UTC().Format(time.RFC3339), EndsAt: m.EndsAt.UTC().Format(time.RFC3339),
+		SlotMinutes: m.SlotMinutes, Status: m.Status, Agenda: m.Agenda, Invited: len(m.Invites), Reason: m.CancelReason}
+	for _, inv := range m.Invites {
+		switch inv.Response {
+		case model.InviteAccepted:
+			out.Accepted++
+		case model.InviteDeclined:
+			out.Declined++
+		}
+		if inv.Attended != nil && *inv.Attended {
+			out.Attended++
+		}
+	}
+	return out
+}
+
+// meetingNow reads a meeting for the audit trail (staff view: every invite).
+func meetingNow(r *http.Request, a *app.App, schoolID, id string) *meeting.Meeting {
+	m, err := a.MeetingService.Get(r.Context(), schoolID, id, meeting.Viewer{})
+	if err != nil {
+		return nil
+	}
+	return m
+}
+
 func handleCreateMeeting(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)
@@ -104,6 +166,7 @@ func handleCreateMeeting(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAuditChange(r, a, ActionMeetingScheduled, "meeting", m.ID, nil, auditOfMeeting(m))
 		util.WriteCreated(w, m)
 	}
 }
@@ -201,11 +264,21 @@ func handleUpdateMeeting(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		before := auditOfMeeting(meetingNow(r, a, schoolID, id))
 		m, err := a.MeetingService.Update(r.Context(), schoolID, id, req)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
+		after := auditOfMeeting(m)
+		action := ActionMeetingEdited
+		if before != nil && (before.StartsAt != after.StartsAt || before.EndsAt != after.EndsAt) {
+			action = ActionMeetingRescheduled
+		}
+		if req.Reason != nil {
+			after.Reason = strings.TrimSpace(*req.Reason)
+		}
+		recordAuditChange(r, a, action, "meeting", id, before, after)
 		util.WriteOK(w, m)
 	}
 }
@@ -232,11 +305,13 @@ func handleCancelMeeting(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		before := auditOfMeeting(meetingNow(r, a, schoolID, id))
 		m, err := a.MeetingService.Cancel(r.Context(), schoolID, id, req.Reason)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAuditChange(r, a, ActionMeetingCancelled, "meeting", id, before, auditOfMeeting(m))
 		util.WriteOK(w, m)
 	}
 }
@@ -264,11 +339,13 @@ func handleRecordMeetingOutcome(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		before := auditOfMeeting(meetingNow(r, a, schoolID, id))
 		m, err := a.MeetingService.RecordOutcome(r.Context(), schoolID, id, req)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAuditChange(r, a, ActionMeetingOutcome, "meeting", id, before, auditOfMeeting(m))
 		util.WriteOK(w, m)
 	}
 }
@@ -294,6 +371,8 @@ func handleRespondToMeeting(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAuditChange(r, a, ActionMeetingResponse, "meeting", mux.Vars(r)["meeting_id"], nil,
+			map[string]string{"studentId": studentID, "response": strings.ToUpper(strings.TrimSpace(req.Response))})
 		util.WriteOK(w, m)
 	}
 }

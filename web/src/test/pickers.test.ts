@@ -15,7 +15,9 @@ describe("ID pickers", () => {
   });
 
   it("every path ID in the API has a picker (or is the school)", () => {
-    const names = new Set(operations.flatMap((o) => o.params.filter((p) => p.in === "path").map((p) => p.name)));
+    // A public route's IDs are minted by the server (a signed video link's
+    // token), never chosen by a person.
+    const names = new Set(operations.filter((o) => !o.public).flatMap((o) => o.params.filter((p) => p.in === "path").map((p) => p.name)));
     const missing = [...names].filter((n) => !PICKERS[n]);
     expect(missing).toEqual([]);
   });

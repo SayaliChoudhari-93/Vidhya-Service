@@ -33,14 +33,14 @@ func (e *testEnv) seedPTM(code string) ptmWorld {
 		UserID string `json:"userId"`
 	}
 	e.must(201, "POST", base+"/students", w.PrincipalTok, map[string]interface{}{
-		"firstName": "Stu", "lastName": "Three" + code, "email": "s3@" + lc + ".test", "phone": nextPhone(),
+		"firstName": "Stu", "lastName": "Three" + nm(code), "email": "s3@" + lc + ".test", "phone": nextPhone(),
 		"password": testPass, "admissionNumber": "ADM-3", "rollNumber": "3", "classId": w.Class1,
 	}).json(&s)
 	var p struct {
 		ID string `json:"id"`
 	}
 	e.must(201, "POST", base+"/parents", w.PrincipalTok, map[string]string{
-		"firstName": "Par", "lastName": "Three" + code, "email": "p3@" + lc + ".test", "phone": nextPhone(), "password": testPass,
+		"firstName": "Par", "lastName": "Three" + nm(code), "email": "p3@" + lc + ".test", "phone": nextPhone(), "password": testPass,
 	}).json(&p)
 	e.must(201, "POST", base+"/parents/"+p.ID+"/children/"+s.UserID, w.PrincipalTok, nil)
 	return ptmWorld{world: w, Student3: s.UserID, Parent3: p.ID, Parent3Tok: e.tokenFor(p.ID)}
@@ -130,7 +130,7 @@ func TestParentTeacherMeetingLifecycle(t *testing.T) {
 	require.Equal(t, id, n["linkId"])
 	require.Contains(t, n["body"], "Room 12")
 	require.Contains(t, n["body"], "1. Term 1 results")
-	require.Contains(t, n["body"], "Stu 1PTM: your slot is")
+	require.Contains(t, n["body"], "Stu BPTM: your slot is")
 	require.NotContains(t, n["body"], "Three", "a parent's notification never names another family's child")
 	require.EqualValues(t, 1, e.must(200, "GET", base+"/me/notifications/unread-count", w.Parent3Tok, nil).m()["unread"])
 	// Teachers, the other division's family and the other school got nothing.

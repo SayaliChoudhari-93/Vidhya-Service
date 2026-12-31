@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/gorilla/mux"
@@ -90,10 +91,27 @@ func targetUser(r *http.Request, a *app.App) (*model.User, error) {
 }
 
 func recordAudit(r *http.Request, a *app.App, action, entityType, entityID string) {
+	recordAuditChange(r, a, action, entityType, entityID, nil, nil)
+}
+
+// recordAuditChange is recordAudit with what the record looked like before
+// and after (nil for none). Keep personal data out of both: the audit log
+// is read by the principal and the admin.
+func recordAuditChange(r *http.Request, a *app.App, action, entityType, entityID string, before, after interface{}) {
 	claims := ClaimsFromContext(r.Context())
 	row := &model.AuditLog{
 		Action: action, EntityType: entityType, EntityID: entityID,
 		RequestID: util.RequestIDFromContext(r.Context()), HTTPMethod: r.Method, Outcome: OutcomeSuccess,
+	}
+	if before != nil {
+		if b, err := json.Marshal(before); err == nil {
+			row.BeforeJSON = string(b)
+		}
+	}
+	if after != nil {
+		if b, err := json.Marshal(after); err == nil {
+			row.AfterJSON = string(b)
+		}
 	}
 	if route := mux.CurrentRoute(r); route != nil {
 		row.Route, _ = route.GetPathTemplate()

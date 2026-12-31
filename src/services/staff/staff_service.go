@@ -1,5 +1,5 @@
 // Package staff implements custom roles: a school-defined name and set of
-// permissions, assigned by an ADMIN to a STAFF user for some divisions and
+// permissions, assigned by an ADMIN or PRINCIPAL to a STAFF user for some divisions and
 // a period. It is the only way a STAFF user gets access to anything.
 package staff
 
@@ -81,8 +81,15 @@ func splitPerms(csv string) []model.Permission {
 	return out
 }
 
+// withPerms fills the role's permissions; a retired key saved before the
+// catalogue changed is left out, as it grants nothing.
 func withPerms(r *model.CustomRole) *model.CustomRole {
-	r.Permissions = splitPerms(r.PermsCSV)
+	r.Permissions = []model.Permission{}
+	for _, p := range splitPerms(r.PermsCSV) {
+		if model.KnownPermission(p) {
+			r.Permissions = append(r.Permissions, p)
+		}
+	}
 	return r
 }
 
@@ -243,6 +250,10 @@ func (s *Service) Assign(ctx context.Context, schoolID, userID, createdBy string
 			classes[c] = true
 		}
 	}
+	if !req.AllDivisions && len(classes) == 0 && schoolWideOnly(role.Permissions) {
+		// Teacher and staff permissions are not tied to a division.
+		req.AllDivisions = true
+	}
 	if req.AllDivisions == (len(classes) > 0) {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "give either allDivisions=true or a list of classIds")
 	}
@@ -337,4 +348,15 @@ func (s *Service) Grants(ctx context.Context, userID string) (map[model.Permissi
 		}
 	}
 	return out, nil
+}
+
+// schoolWideOnly reports whether every permission covers the whole school
+// (teachers, staff, reports), so the assignment needs no divisions.
+func schoolWideOnly(ps []model.Permission) bool {
+	for _, p := range model.Expand(ps) {
+		if model.ScopeOf(p) != model.ScopeSchool {
+			return false
+		}
+	}
+	return len(ps) > 0
 }

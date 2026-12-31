@@ -123,10 +123,10 @@ func TestUpdateAndDeleteResult(t *testing.T) {
 	})
 	_, err = svc.UpdateResult(ctx, "s1", other.ID, res.ID, "u2", exam.UpdateResultRequest{MarksObtained: f64(1)})
 	require.Equal(t, "NOT_FOUND", code(err), "result must belong to the exam")
-	require.Equal(t, "NOT_FOUND", code(svc.DeleteResult(ctx, "s1", other.ID, res.ID)))
+	require.Equal(t, "NOT_FOUND", code(svc.DeleteResult(ctx, "s1", other.ID, res.ID, "")))
 
-	require.NoError(t, svc.DeleteResult(ctx, "s1", ex.ID, res.ID))
-	require.Equal(t, "NOT_FOUND", code(svc.DeleteResult(ctx, "s1", ex.ID, res.ID)))
+	require.NoError(t, svc.DeleteResult(ctx, "s1", ex.ID, res.ID, ""))
+	require.Equal(t, "NOT_FOUND", code(svc.DeleteResult(ctx, "s1", ex.ID, res.ID, "")))
 	list, _ := svc.ListResultsForExam(ctx, "s1", ex.ID)
 	require.Empty(t, list)
 }

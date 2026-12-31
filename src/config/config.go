@@ -105,6 +105,20 @@ type ServerConfig struct {
 	TrustProxyHeaders bool
 	// RateLimitPerMinute caps requests per client IP per route (0 = off).
 	RateLimitPerMinute int
+	// MediaDir holds uploaded lesson videos and syllabus PDFs (a Docker
+	// volume on a server). MaxVideoMB caps one video upload.
+	MediaDir   string
+	MaxVideoMB int
+	// MediaS3URL switches file storage to S3 ("s3://bucket/prefix" or
+	// "https://bucket.s3.ap-south-1.amazonaws.com/prefix"). Empty: files
+	// stay in MediaDir. Credentials come from the server's IAM role.
+	MediaS3URL      string
+	MediaS3Region   string
+	MediaS3Endpoint string // S3-compatible stores only (MinIO); empty for AWS
+	// PaymentGateway takes premium course fees online: "" (off: families
+	// pay at the school office) or "demo" (a test payment that moves no
+	// money; refused outside local and test). A real gateway comes later.
+	PaymentGateway string
 }
 
 // DatabaseConfig configures the Postgres connection (works for local Postgres
@@ -177,6 +191,12 @@ func Read() (*Configuration, error) {
 			TrustProxyHeaders:  getEnvBool("APP_TRUST_PROXY_HEADERS", false),
 			RateLimitPerMinute: getEnvInt("APP_RATE_LIMIT_PER_MINUTE", 300),
 			IdempotencyTTL:     getEnvDuration("APP_IDEMPOTENCY_TTL", 24*time.Hour),
+			MediaDir:           getEnv("MEDIA_DIR", "./data/media"),
+			MaxVideoMB:         getEnvInt("LEARNING_MAX_VIDEO_MB", 500),
+			MediaS3URL:         getEnv("MEDIA_S3_URL", ""),
+			MediaS3Region:      getEnv("MEDIA_S3_REGION", "ap-south-1"),
+			MediaS3Endpoint:    getEnv("MEDIA_S3_ENDPOINT", ""),
+			PaymentGateway:     strings.ToLower(strings.TrimSpace(getEnv("LEARNING_PAYMENT_GATEWAY", ""))),
 		},
 		Database: DatabaseConfig{
 			Host:               getEnv("DB_HOST", "localhost"),
@@ -347,6 +367,9 @@ func (c *Configuration) validate() error {
 	if c.Log.Format != "TEXT" && c.Log.Format != "JSON" {
 		return fmt.Errorf("LOG_FORMAT must be TEXT or JSON")
 	}
+	if c.Server.PaymentGateway != "" && c.Server.PaymentGateway != "demo" {
+		return fmt.Errorf("LEARNING_PAYMENT_GATEWAY must be empty (pay at the school office) or demo")
+	}
 	if _, err := c.Mail.FromAddress(); err != nil {
 		return err
 	}
@@ -361,6 +384,9 @@ func (c *Configuration) validate() error {
 
 	// ---- strict checks for every real (non-local) environment ----
 	var problems []string
+	if c.Server.PaymentGateway == "demo" {
+		problems = append(problems, "LEARNING_PAYMENT_GATEWAY=demo takes no money and is for local and test only")
+	}
 	if c.JWT.Secret == defaultJWTSecret || len(c.JWT.Secret) < 32 {
 		problems = append(problems, "JWT_SECRET must be a random value of at least 32 characters")
 	}

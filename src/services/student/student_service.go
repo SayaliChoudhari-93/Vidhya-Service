@@ -76,8 +76,11 @@ func NewService(studentRepo *repository.StudentRepository, userRepo *repository.
 // pre-checks (required fields, duplicate detection) run before the login is
 // created, so a rejected request never leaves behind an orphaned user row.
 func (s *Service) Create(ctx context.Context, schoolID string, req CreateRequest) (*model.StudentWithUser, error) {
-	if req.AdmissionNumber == "" {
+	if strings.TrimSpace(req.AdmissionNumber) == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "admissionNumber is required")
+	}
+	if err := normalizeCreate(&req); err != nil {
+		return nil, err
 	}
 	if err := util.CheckLengths(
 		util.Field{Name: "admissionNumber", Value: req.AdmissionNumber, Max: 50},
@@ -186,6 +189,9 @@ func (s *Service) Update(ctx context.Context, userID string, req UpdateRequest) 
 	if err := validateUpdate(req); err != nil {
 		return nil, err
 	}
+	if err := normalizeUpdate(&req); err != nil {
+		return nil, err
+	}
 	existing, err := s.Get(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -196,12 +202,25 @@ func (s *Service) Update(ctx context.Context, userID string, req UpdateRequest) 
 		studentRow.RollNumber = *req.RollNumber
 	}
 	if req.ClassID != nil {
-		ok, err := s.studentRepo.ClassInSchool(ctx, *req.ClassID, existing.Student.SchoolID)
+		level, year, ok, err := s.studentRepo.ClassLevel(ctx, *req.ClassID, existing.Student.SchoolID)
 		if err != nil {
 			return nil, fmt.Errorf("student.Update: check class: %w", err)
 		}
 		if !ok {
 			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "classId does not belong to this school")
+		}
+		// A student already in a division changes only to another division
+		// of the same standard and year here; another standard is a
+		// promotion (POST .../promotions), which keeps the history.
+		if cur := studentRow.ClassID; cur != nil && *cur != *req.ClassID {
+			curLevel, curYear, curOK, err := s.studentRepo.ClassLevel(ctx, *cur, existing.Student.SchoolID)
+			if err != nil {
+				return nil, fmt.Errorf("student.Update: check class: %w", err)
+			}
+			if curOK && (curLevel == nil || level == nil || *curLevel != *level || curYear != year) {
+				return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload,
+					"a student changes only to another division of the same standard and year; use promotion to change the standard")
+			}
 		}
 		studentRow.ClassID = req.ClassID
 	}
@@ -283,6 +302,68 @@ func (s *Service) Delete(ctx context.Context, userID string) error {
 // pre-generate a student's user ID before other writes.
 func NewStudentID() string {
 	return uuid.NewString()
+}
+
+// normalizeCreate puts a new student's fields in their stored form and
+// refuses badly formed ones (util/formats.go).
+func normalizeCreate(req *CreateRequest) error {
+	bad := func(err error) error { return apperrors.WithMessage(apperrors.ErrInvalidPayload, err.Error()) }
+	var err error
+	if req.AdmissionNumber, err = util.NormalizeAdmissionNumber(req.AdmissionNumber); err != nil {
+		return bad(err)
+	}
+	if req.RollNumber, err = util.NormalizeRollNumber(req.RollNumber); err != nil {
+		return bad(err)
+	}
+	if req.Gender, err = util.NormalizeChoice("gender", req.Gender, util.Genders); err != nil {
+		return bad(err)
+	}
+	if req.BloodGroup, err = util.NormalizeChoice("bloodGroup", req.BloodGroup, util.BloodGroups); err != nil {
+		return bad(err)
+	}
+	if err := util.CheckPersonName("firstName", req.FirstName); err != nil {
+		return bad(err)
+	}
+	if err := util.CheckPersonName("lastName", req.LastName); err != nil {
+		return bad(err)
+	}
+	return nil
+}
+
+// normalizeUpdate does the same for the fields an update sends.
+func normalizeUpdate(req *UpdateRequest) error {
+	bad := func(err error) error { return apperrors.WithMessage(apperrors.ErrInvalidPayload, err.Error()) }
+	fix := func(p *string, f func(string) (string, error)) error {
+		if p == nil {
+			return nil
+		}
+		v, err := f(*p)
+		if err != nil {
+			return bad(err)
+		}
+		*p = v
+		return nil
+	}
+	if err := fix(req.RollNumber, util.NormalizeRollNumber); err != nil {
+		return err
+	}
+	if err := fix(req.Gender, func(v string) (string, error) { return util.NormalizeChoice("gender", v, util.Genders) }); err != nil {
+		return err
+	}
+	if err := fix(req.BloodGroup, func(v string) (string, error) { return util.NormalizeChoice("bloodGroup", v, util.BloodGroups) }); err != nil {
+		return err
+	}
+	for _, n := range []struct {
+		f string
+		v *string
+	}{{"firstName", req.FirstName}, {"lastName", req.LastName}} {
+		if n.v != nil {
+			if err := util.CheckPersonName(n.f, *n.v); err != nil {
+				return bad(err)
+			}
+		}
+	}
+	return nil
 }
 
 func validateUpdate(req UpdateRequest) error {

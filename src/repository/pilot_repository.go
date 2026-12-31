@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"vidhya-service/src/model"
 )
@@ -226,10 +227,22 @@ func (r *PilotRepository) GradeHasDivisions(ctx context.Context, schoolID string
 
 // --- teacher attendance ---
 
+// UpsertTeacherAttendance records a teacher's status for a day. Marking
+// the same teacher and day again (a correction, or the head of department
+// after the principal) replaces the status; the row keeps its ID.
 func (r *PilotRepository) UpsertTeacherAttendance(ctx context.Context, ta *model.TeacherAttendance) error {
-	if err := r.db.WithContext(ctx).Save(ta).Error; err != nil {
+	db := r.db.WithContext(ctx)
+	if err := db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "teacher_user_id"}, {Name: "date"}},
+		DoUpdates: clause.AssignmentColumns([]string{"status", "marked_by"}),
+	}).Create(ta).Error; err != nil {
 		return fmt.Errorf("PilotRepository.UpsertTeacherAttendance: %w", err)
 	}
+	var saved model.TeacherAttendance
+	if err := db.Where("teacher_user_id = ? AND date = ?", ta.TeacherUserID, ta.Date).First(&saved).Error; err != nil {
+		return fmt.Errorf("PilotRepository.UpsertTeacherAttendance: reload: %w", err)
+	}
+	*ta = saved
 	return nil
 }
 

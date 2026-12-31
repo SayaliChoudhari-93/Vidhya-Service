@@ -77,13 +77,43 @@ including meetings. They have:
 
 - no fees or payments;
 - no Aadhaar and no reveal;
-- no publishing of results (the principal publishes);
+- no publishing of results (the principal publishes and finalises);
+- marks: no deadline before publishing; in the 10 days after, corrections
+  only with a reason (audited, family told); after that, or once the
+  principal finalises, no changes by anyone;
+- attendance: only today and the 3 days before; older dates go to the
+  principal;
 - no audit log and no school dashboard.
 
 Teachers see blood group and address, as the owner decided, but only the
 class teacher sees the date of birth.
 
 **Gaps.** None blocking.
+
+## Head of department (a teacher appointed per subject)
+
+**Happy.** Everything a teacher does, plus, for their own department only
+(the teachers expert in that subject): see the teachers and their
+expertise, today's attendance and leave; mark their attendance; approve or
+reject their leave.
+
+**Safe.** A head sees no teacher outside the department, no other
+department and no other school (`TestHOD_DepartmentScope`). They never act
+on their own record: their own leave goes to the principal. They do not
+edit teacher profiles, appoint heads or change expertise (principal and
+admin only).
+
+**No head.** A head is optional. Where a subject has none, or the school
+has switched off "Heads of department" for teachers, the principal marks
+attendance and decides leave (`TestHOD_Optional_PrincipalHandlesWithoutAHead`,
+`TestRolePermissions_HeadsOfDepartmentCanBeSwitchedOff`). A head decides
+pending leave only; the principal's decision is final.
+
+## Vice principal
+
+A teacher with the designation `VICE_PRINCIPAL`. Same access as any teacher
+(`TestVicePrincipal_HasTeacherAccessOnly`); shown below the principal on the
+organisation chart.
 
 ## Student
 
@@ -220,6 +250,22 @@ trustee read and act on the complaint box (abuse reported by students and
 parents). It must cover all divisions. It is the only way a complaint about
 the principal reaches anyone at the school, so every school should give it
 to at least one trustee. Trustees also get the daily complaint summary.
+A complaint is resolved by the person who filed it or by the principal (a
+trustee, for one about the principal). The principal or a trustee can set
+up a meeting with the people concerned; invitees learn only when and where.
+
+**Head of department removed.** Removing or replacing a head takes away the
+department (its teachers' attendance and leave) and nothing else: the
+teacher keeps their classes, attendance, marks, homework and own leave.
+
+**Emergency button.** Students, teachers, the accountant, staff (any
+custom role) and the principal can press it; parents cannot, and the
+platform admin only reads. Those alerted are the principals, the student's
+class teacher and the people picked (staff of the school, and students; a
+student only classmates). An emergency is visible only to whoever pressed
+it, those alerted, the principal and the admin. The audit log (principal
+and admin only) records who pressed it, who responded, who was added and
+who closed it.
 
 **Gap (later).** Trustees often want a monthly PDF and a term-wise fee and
 attendance trend. The data is all there, but no report endpoint has been
@@ -249,10 +295,30 @@ reaches nothing else.
 
 ---
 
+## Role permissions (every fixed role)
+
+Each fixed role has default permissions (`model/role_permission.go`). The
+principal switches those of teachers, accountants, parents and students on
+or off for their school; the platform admin also the principal's. A switch
+can only take away: every permission gates routes the role already reaches,
+so the role tables below remain the upper limit
+(`TestRoleCapabilityCatalogueIsSafe`). Rights no school may remove: signing
+in and two-factor, notifications, privacy notice and data requests,
+consents, the complaint box, child-protection reports.
+
+| Who | May change | Never |
+|-----|------------|-------|
+| Platform admin | Every configurable role, including the principal | Their own (not configurable) |
+| Principal | Teachers, accountants, parents, students | The principal's own; another school |
+| Everyone else | Nothing (sees what is switched off for them) | Any role |
+
 ## What changed in this review
 
 | Change | Why |
 |--------|-----|
+| Role permissions (`/role-permissions`, `/me/role-permissions`) | Schools differ: one has no heads of department, another does not let teachers see fees. The principal sets what each role may do, within the defaults. |
+| Optional heads of department | Some schools have no heads, or heads for some subjects only; the principal handles the rest. |
+| Complaint box for everyone | Staff need a confidential channel too (a teacher about a colleague). The platform admin reads complaints for oversight, but acts on none. |
 | Parent-teacher meetings (`/meetings`, `/me/meetings`, `/students/{id}/meetings`) | Teachers schedule a meeting with an agenda and slots. Parents are told by email and in the app, accept or decline, and read notes afterwards. |
 | In-app notifications (`/me/notifications`) | Each person has a notifications page with an unread badge. |
 | Holidays and term dates for everyone signed in | Students, parents and the accountant could not see the school calendar. |

@@ -144,6 +144,11 @@ func handleListStaff(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if !staffMay(r.Context(), model.PermStaffContact) {
+			for i := range rows {
+				rows[i].Email, rows[i].Phone = "", ""
+			}
+		}
 		util.WriteOK(w, rows)
 	}
 }

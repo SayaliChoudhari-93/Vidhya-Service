@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/gorilla/mux"
@@ -42,6 +44,7 @@ func handleMarkAttendance(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		req.AnyDate = mayChangeAnyDate(claims)
 		record, err := a.AttendanceService.Mark(r.Context(), schoolID, claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -91,6 +94,7 @@ func handleMarkAttendanceBulk(a *app.App) http.HandlerFunc {
 			return
 		}
 		metrics.Global().IncBulkAttendance()
+		req.AnyDate = mayChangeAnyDate(claims)
 		records, err := a.AttendanceService.MarkBulk(r.Context(), schoolID, claims.UserID, req)
 		if err != nil {
 			util.WriteError(w, r, err)
@@ -195,10 +199,46 @@ func handleDeleteAttendance(a *app.App) http.HandlerFunc {
 				return
 			}
 		}
-		if err := a.AttendanceService.Delete(r.Context(), attendanceID); err != nil {
+		if err := a.AttendanceService.Delete(r.Context(), attendanceID, mayChangeAnyDate(ClaimsFromContext(r.Context()))); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
 		util.WriteNoContent(w)
+	}
+}
+
+// ActionAttendanceChanged records a change to a student's attendance that
+// was already entered (or its deletion), with the old and new status.
+const ActionAttendanceChanged = "ATTENDANCE_CHANGED"
+
+// mayChangeAnyDate: the principal and the admin correct any date; teachers
+// and staff only today and the 3 days before (attendance.EditWindowDays).
+func mayChangeAnyDate(c *util.Claims) bool {
+	return c != nil && (c.Role == model.RolePrincipal || c.Role == model.RoleAdmin)
+}
+
+// attendanceChangeAuditor writes an ATTENDANCE_CHANGED audit row (seen by
+// the principal and the admin only) for each change.
+func attendanceChangeAuditor(a *app.App) attendance.ChangeLog {
+	return func(ctx context.Context, c attendance.Change) {
+		status := func(s string) string {
+			if s == "" {
+				return ""
+			}
+			raw, _ := json.Marshal(map[string]string{"status": s})
+			return string(raw)
+		}
+		det, _ := json.Marshal(c)
+		school := c.SchoolID
+		row := &model.AuditLog{
+			SchoolID: &school, Action: ActionAttendanceChanged, EntityType: "attendance", EntityID: c.RecordID,
+			BeforeJSON: status(c.Before), AfterJSON: status(c.After),
+			RequestID: util.RequestIDFromContext(ctx), Outcome: OutcomeSuccess, Details: string(det),
+		}
+		if claims := ClaimsFromContext(ctx); claims != nil {
+			actor := claims.UserID
+			row.ActorID, row.ActorRole = &actor, string(claims.Role)
+		}
+		_ = a.AuditRecorder.RecordEntry(context.WithoutCancel(ctx), row)
 	}
 }

@@ -37,7 +37,7 @@ export function NamesProvider({ children }: { children: ReactNode }) {
     if (!sess.user || !sess.schoolId) return;
     let live = true;
     const next = new Map<string, string>();
-    const jobs = SOURCES.filter(([k]) => allowed(op(k), sess.user!.role, sess.permissions)).map(([k, f]) => {
+    const jobs = SOURCES.filter(([k]) => allowed(op(k), sess.user!.role, sess.permissions, sess.blocked)).map(([k, f]) => {
       const o = op(k);
       return api<unknown>(o.method, fillPath(o.path, { school_id: sess.schoolId! }), { query: o.params.some((p) => p.name === "limit") ? { limit: 500 } : undefined })
         .then((d) => {

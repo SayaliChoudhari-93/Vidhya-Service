@@ -169,14 +169,14 @@ func TestRowLevelAccess(t *testing.T) {
 	t.Run("teacher is limited to classes they teach", func(t *testing.T) {
 		// Teacher1 teaches Class1 (class teacher + Maths); Teacher2 teaches Science in Class2.
 		e.must(201, "POST", base+"/attendance", w.Teacher1Tok, map[string]string{
-			"studentId": w.Student1, "classId": w.Class1, "date": "2026-07-03", "status": "PRESENT",
+			"studentId": w.Student1, "classId": w.Class1, "date": istToday(0), "status": "PRESENT",
 		})
 		r := e.req("POST", base+"/attendance", w.Teacher1Tok, map[string]string{
-			"studentId": w.Student2, "classId": w.Class2, "date": "2026-07-03", "status": "ABSENT",
+			"studentId": w.Student2, "classId": w.Class2, "date": istToday(0), "status": "ABSENT",
 		})
 		require.Equal(t, 403, r.Code, r.Body.String())
 		e.must(201, "POST", base+"/attendance", w.Teacher2Tok, map[string]string{
-			"studentId": w.Student2, "classId": w.Class2, "date": "2026-07-03", "status": "ABSENT",
+			"studentId": w.Student2, "classId": w.Class2, "date": istToday(0), "status": "ABSENT",
 		})
 		// Teacher2 cannot grade or delete Class1's exam.
 		require.Equal(t, 403, e.req("POST", base+"/exams/"+w.Exam1+"/results", w.Teacher2Tok,

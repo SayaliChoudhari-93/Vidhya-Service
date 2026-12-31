@@ -56,6 +56,7 @@ func TestDivisionsOfAStandardAndTeacherVisibility(t *testing.T) {
 	c6 := e.createDivisions(w, "6", sections(10))
 	c9 := e.createDivisions(w, "9", sections(1))
 	require.Len(t, c6, 10)
+	e.expert(w, w.Teacher2, w.Maths)
 	e.must(201, "POST", base+"/classes/"+c4["C"]+"/subjects", w.PrincipalTok, map[string]string{
 		"subjectId": w.Maths, "teacherId": w.Teacher2})
 

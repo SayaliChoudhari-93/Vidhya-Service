@@ -24,6 +24,9 @@ type MarkRequest struct {
 	Status    string  `json:"status"`
 	SubjectID *string `json:"subjectId,omitempty"`
 	Remarks   string  `json:"remarks,omitempty"`
+	// AnyDate is set by the handler for the principal and the admin, who
+	// may mark or correct any date. Others stay inside EditWindowDays.
+	AnyDate bool `json:"-"`
 }
 
 // BulkMarkRequest marks attendance for an entire class at once - the common
@@ -33,6 +36,7 @@ type BulkMarkRequest struct {
 	Date      string      `json:"date"`
 	Entries   []BulkEntry `json:"entries"`
 	SubjectID *string     `json:"subjectId,omitempty"`
+	AnyDate   bool        `json:"-"` // see MarkRequest.AnyDate
 }
 
 // BulkEntry is one student's status within a BulkMarkRequest.
@@ -47,6 +51,58 @@ type Service struct {
 	repo   *repository.AttendanceRepository
 	alerts *familyAlerts // nil: parents are not told (unit tests of marking only)
 	now    func() time.Time
+	// changes hears of each change to a mark that was already entered.
+	changes ChangeLog
+}
+
+// EditWindowDays: teachers (and staff) mark or correct attendance only for
+// today and the EditWindowDays days before (IST). Older dates need the
+// principal or the admin, so a register cannot quietly be rewritten later.
+const EditWindowDays = 3
+
+// Change is one change to a student's attendance that was already entered,
+// or a deletion (After is ""), for the audit log.
+type Change struct {
+	SchoolID  string  `json:"-"`
+	RecordID  string  `json:"attendanceId"`
+	StudentID string  `json:"studentId"`
+	ClassID   string  `json:"classId"`
+	Date      string  `json:"date"`
+	SubjectID *string `json:"subjectId,omitempty"`
+	Before    string  `json:"before"`
+	After     string  `json:"after"`
+}
+
+// ChangeLog receives each attendance change after it is saved.
+type ChangeLog func(ctx context.Context, c Change)
+
+// OnChanged sets who hears about attendance changes (the audit log).
+func (s *Service) OnChanged(f ChangeLog) { s.changes = f }
+
+// inEditWindow reports whether date is today or one of the EditWindowDays
+// days before it, in IST. Future dates are outside it too.
+func (s *Service) inEditWindow(date time.Time) bool {
+	today := s.now().In(ist)
+	t := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
+	d := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
+	return !d.After(t) && !d.Before(t.AddDate(0, 0, -EditWindowDays))
+}
+
+func (s *Service) checkWindow(date time.Time, anyDate bool) error {
+	if anyDate || s.inEditWindow(date) {
+		return nil
+	}
+	return apperrors.WithMessage(apperrors.ErrForbidden, fmt.Sprintf(
+		"attendance can be marked or corrected only for today and the %d days before; ask the principal to change %s",
+		EditWindowDays, date.Format("2 Jan 2006")))
+}
+
+func (s *Service) report(ctx context.Context, rec *model.Attendance, before model.AttendanceStatus, after model.AttendanceStatus) {
+	if s.changes == nil || before == "" || before == after {
+		return
+	}
+	s.changes(ctx, Change{SchoolID: rec.SchoolID, RecordID: rec.ID, StudentID: rec.StudentID, ClassID: rec.ClassID,
+		Date: rec.Date.Format("2006-01-02"), SubjectID: rec.SubjectID, Before: string(before), After: string(after)})
 }
 
 // NewService creates an attendance Service.
@@ -66,6 +122,9 @@ func (s *Service) Mark(ctx context.Context, schoolID, markedBy string, req MarkR
 	if req.StudentID == "" || req.ClassID == "" {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "studentId and classId are required")
 	}
+	if err := s.checkWindow(date, req.AnyDate); err != nil {
+		return nil, err
+	}
 
 	record := &model.Attendance{
 		ID:        uuid.NewString(),
@@ -82,6 +141,7 @@ func (s *Service) Mark(ctx context.Context, schoolID, markedBy string, req MarkR
 	if err != nil {
 		return nil, fmt.Errorf("attendance.Mark: %w", err)
 	}
+	s.report(ctx, record, previous, record.Status)
 	s.alertFamilies(ctx, schoolID, date, record.SubjectID, []change{{studentID: record.StudentID, before: previous, after: record.Status}})
 	return record, nil
 }
@@ -97,6 +157,9 @@ func (s *Service) MarkBulk(ctx context.Context, schoolID, markedBy string, req B
 	}
 	if len(req.Entries) == 0 {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "entries must not be empty")
+	}
+	if err := s.checkWindow(date, req.AnyDate); err != nil {
+		return nil, err
 	}
 
 	results := make([]model.Attendance, 0, len(req.Entries))
@@ -121,6 +184,7 @@ func (s *Service) MarkBulk(ctx context.Context, schoolID, markedBy string, req B
 		if err != nil {
 			return nil, fmt.Errorf("attendance.MarkBulk: student %s: %w", entry.StudentID, err)
 		}
+		s.report(ctx, record, previous, record.Status)
 		results = append(results, *record)
 		changes = append(changes, change{studentID: record.StudentID, before: previous, after: record.Status})
 	}
@@ -168,17 +232,23 @@ func (s *Service) ListForClassOnDate(ctx context.Context, classID, dateStr strin
 	return rows, nil
 }
 
-// Delete removes an attendance record by ID.
-func (s *Service) Delete(ctx context.Context, id string) error {
-	if _, err := s.repo.GetByID(ctx, id); err != nil {
+// Delete removes an attendance record by ID, inside the edit window unless
+// anyDate (principal, admin).
+func (s *Service) Delete(ctx context.Context, id string, anyDate bool) error {
+	rec, err := s.repo.GetByID(ctx, id)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return apperrors.ErrNotFound
 		}
 		return fmt.Errorf("attendance.Delete: lookup: %w", err)
 	}
+	if err := s.checkWindow(rec.Date, anyDate); err != nil {
+		return err
+	}
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("attendance.Delete: %w", err)
 	}
+	s.report(ctx, rec, rec.Status, "")
 	return nil
 }
 

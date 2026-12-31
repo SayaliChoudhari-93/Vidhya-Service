@@ -5,13 +5,15 @@ import {
   Activity, BadgeCheck, BookOpen, Building2, CalendarClock, CalendarDays, ClipboardCheck, DoorOpen, FileText, GraduationCap,
   HeartHandshake, History, IndianRupee, Inbox, LayoutDashboard, Library, Megaphone, MessagesSquare, NotebookPen, Plane,
   Receipt, Settings2, ShieldAlert, ShieldCheck, Siren, Trophy, UserCog, UserRound, Users, UsersRound, Wallet, Bell, Handshake,
-  Contact, Baby, UserCircle, type LucideIcon,
+  Contact, Baby, UserCircle, Network, Video, ScrollText, Globe, type LucideIcon,
 } from "lucide-react";
 
 export interface PageMeta { icon: LucideIcon; blurb: string }
 
 const M: Record<string, PageMeta> = {
   "overview/home": { icon: LayoutDashboard, blurb: "Today at a glance, and what needs you" },
+  "overview/school": { icon: Network, blurb: "Charts of students, attendance and staff, and the organisation chart" },
+  "people/departments": { icon: Library, blurb: "Subject departments, their heads, teachers, attendance and leave" },
   "overview/platform": { icon: Building2, blurb: "Schools on the platform, onboarding and health" },
   "academics/classes": { icon: GraduationCap, blurb: "Standards, divisions, subjects and who teaches them" },
   "academics/my-classes": { icon: BookOpen, blurb: "The divisions and subjects you are part of" },
@@ -20,6 +22,9 @@ const M: Record<string, PageMeta> = {
   "academics/calendar": { icon: CalendarDays, blurb: "Academic years, terms and holidays" },
   "attendance/attendance": { icon: ClipboardCheck, blurb: "Daily register, monthly view and staff attendance" },
   "exams/exams": { icon: FileText, blurb: "Exam calendar, marks, results and report cards" },
+  "learning/courses": { icon: Video, blurb: "Video lessons: for everyone, by syllabus, and premium courses" },
+  "learning/syllabus": { icon: ScrollText, blurb: "What each standard studies this year" },
+  "learning/all-schools": { icon: Globe, blurb: "Courses every school's students can watch" },
   "people/students": { icon: Users, blurb: "Every student: find, add, import and move" },
   "people/student": { icon: UserRound, blurb: "One student's full record" },
   "people/my-children": { icon: Baby, blurb: "Your children at school" },
@@ -35,12 +40,14 @@ const M: Record<string, PageMeta> = {
   "communication/family-concerns": { icon: MessagesSquare, blurb: "Private conversations about one child" },
   "communication/activities": { icon: Trophy, blurb: "Co-curricular activities, entries and winners" },
   "communication/leave": { icon: Plane, blurb: "Ask for leave and approve requests" },
+  "safety/emergency": { icon: Siren, blurb: "Press for help: the principal and the people you pick are alerted at once" },
   "safety/complaints": { icon: ShieldAlert, blurb: "Raise and follow complaints, confidentially" },
   "safety/child-protection": { icon: Siren, blurb: "POCSO concerns, handled by the designated officer" },
   "safety/data-protection": { icon: ShieldCheck, blurb: "Consents, data requests, retention and incidents" },
   "safety/audit": { icon: History, blurb: "Who did what, sealed against tampering" },
   "administration/users": { icon: UserCog, blurb: "Accounts, sign-in help and profile changes" },
   "administration/custom-roles": { icon: BadgeCheck, blurb: "Roles built from permissions, and who holds them" },
+  "administration/role-permissions": { icon: ShieldCheck, blurb: "What each role may do at this school, on or off" },
   "administration/settings": { icon: Settings2, blurb: "School profile, modules and alerts" },
   "account/account": { icon: UserCircle, blurb: "Your profile, sign-in and requests" },
 };

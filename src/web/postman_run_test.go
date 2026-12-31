@@ -37,6 +37,7 @@ func TestPostmanCollectionRunsAgainstTheAPI(t *testing.T) {
 		vars["rand_code"] = "PM" + n[len(n)-6:]
 		vars["rand_num"] = "PM-" + n
 		vars["run"] = n
+		vars["rand_roll"] = strconv.Itoa(rng.Intn(999) + 1)
 		for k := 1; k <= 9; k++ {
 			m := n[:len(n)-1] + strconv.Itoa(k)
 			vars["rand_email_"+strconv.Itoa(k)] = "pm" + m + "@vidhya.test"

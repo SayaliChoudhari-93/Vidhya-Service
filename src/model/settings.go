@@ -13,10 +13,11 @@ const (
 	ModuleAnnouncements = "ANNOUNCEMENTS"
 	ModuleLeave         = "LEAVE"
 	ModuleActivities    = "ACTIVITIES"
+	ModuleLearning      = "LEARNING"
 )
 
 // Modules lists every module that can be switched off.
-var Modules = []string{ModuleFees, ModuleExams, ModuleAttendance, ModuleTimetable, ModuleHomework, ModuleAnnouncements, ModuleLeave, ModuleActivities}
+var Modules = []string{ModuleFees, ModuleExams, ModuleAttendance, ModuleTimetable, ModuleHomework, ModuleAnnouncements, ModuleLeave, ModuleActivities, ModuleLearning}
 
 // SchoolSettings holds a school's module switches and alert thresholds.
 type SchoolSettings struct {

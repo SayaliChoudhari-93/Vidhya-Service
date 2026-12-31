@@ -312,6 +312,28 @@ func (r *ExamRepository) AttendanceDays(ctx context.Context, schoolID, studentID
 	return c[0], c[1], nil
 }
 
+// UpdateMarksState sets the publish, correction-window and final columns.
+func (r *ExamRepository) UpdateMarksState(ctx context.Context, examID string, fields map[string]interface{}) error {
+	fields["updated_at"] = time.Now()
+	if err := r.db.WithContext(ctx).Model(&model.Exam{}).Where("id = ?", examID).Updates(fields).Error; err != nil {
+		return fmt.Errorf("ExamRepository.UpdateMarksState: %w", err)
+	}
+	return nil
+}
+
+// FindResult returns a student's result for an exam, or nil.
+func (r *ExamRepository) FindResult(ctx context.Context, examID, studentID string) (*model.ExamResult, error) {
+	var res model.ExamResult
+	err := r.db.WithContext(ctx).Where("exam_id = ? AND student_id = ?", examID, studentID).First(&res).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("ExamRepository.FindResult: %w", err)
+	}
+	return &res, nil
+}
+
 // SetPublished records whether an exam's results are published.
 func (r *ExamRepository) SetPublished(ctx context.Context, examID string, at *time.Time, by *string) error {
 	if err := r.db.WithContext(ctx).Model(&model.Exam{}).Where("id = ?", examID).Updates(map[string]interface{}{

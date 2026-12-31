@@ -219,7 +219,7 @@ func (failingSender) Send(context.Context, string, string, string) error {
 func TestWritesAuditedUnderTheRequestsID(t *testing.T) {
 	e := newTestEnv(t, nil)
 	w := e.seedSchool("AUD")
-	res := e.must(200, "PUT", "/v1/schools/"+w.SchoolID+"/classes/"+w.Class1, w.PrincipalTok, map[string]interface{}{"name": "Class 1", "section": "B"})
+	res := e.must(200, "PUT", "/v1/schools/"+w.SchoolID+"/classes/"+w.Class1, w.PrincipalTok, map[string]interface{}{"name": "10", "section": "C"})
 	id := res.Header().Get(requestid.Header)
 	require.Positive(t, e.count(&model.AuditLog{}, "request_id = ?", id), "the audit row joins the request's log lines")
 }

@@ -89,7 +89,16 @@ type Filter struct {
 	// the details (a list read records every student it returned).
 	StudentID string
 	From, To  *time.Time
+	// HideComplaints drops every row about these complaints: writes and
+	// reads of one (entity id), and any row naming it in its details (list
+	// reads, writes under it such as its meetings). Used for
+	// complaints the viewer may not see, such as one about the principal.
+	HideComplaints []string
 }
+
+// complaintEntities are the entity types complaint-box rows carry: the
+// automatic write rows ("complaints") and the read rows ("complaint").
+var complaintEntities = []string{"complaints", "complaint"}
 
 // Find returns the school's audit rows matching f, newest first.
 func (r *Recorder) Find(ctx context.Context, schoolID string, f Filter, limit, offset int) ([]model.AuditLog, error) {
@@ -105,6 +114,14 @@ func (r *Recorder) Find(ctx context.Context, schoolID string, f Filter, limit, o
 	}
 	if f.StudentID != "" {
 		q = q.Where("(entity_id = ? OR details LIKE ?)", f.StudentID, `%"`+f.StudentID+`"%`)
+	}
+	if len(f.HideComplaints) > 0 {
+		q = q.Where("NOT (entity_type IN ? AND entity_id IN ?)", complaintEntities, f.HideComplaints)
+		for _, id := range f.HideComplaints {
+			// Any row naming the complaint, whatever its type: a write under
+			// it (a meeting set up or cancelled) carries it in its path.
+			q = q.Where("COALESCE(details, '') NOT LIKE ?", `%"`+id+`"%`)
+		}
 	}
 	if f.From != nil {
 		q = q.Where("created_at >= ?", *f.From)

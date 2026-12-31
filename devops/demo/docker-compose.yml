@@ -12,6 +12,7 @@ name: vidhya-demo
 
 volumes:
   pgdata:
+  media:          # lesson videos and syllabus PDFs (back up with pgdata)
   caddy_data:
   caddy_config:
 
@@ -62,6 +63,17 @@ services:
       APP_SERVER_ADDRESS: ":8080"
       APP_SERVER_URL_PREFIX: /vidhyaservice
       APP_TRUST_PROXY_HEADERS: "true"
+      MEDIA_DIR: /opt/app/data/media
+      # Empty: lesson files stay in the media volume. Set it in .env
+      # (s3://bucket/prefix) to put new uploads on S3; the EC2 instance's IAM
+      # role gives the access, never a key in this file.
+      MEDIA_S3_URL: ${MEDIA_S3_URL:-}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-ap-south-1}
+      # The demo's test payment: Pay on a premium course succeeds at once.
+      # Empty means pay at the school office. Refused outside APP_ENV=local.
+      LEARNING_PAYMENT_GATEWAY: ${LEARNING_PAYMENT_GATEWAY:-demo}
+    volumes:
+      - media:/opt/app/data/media
     depends_on:
       migrate:
         condition: service_completed_successfully

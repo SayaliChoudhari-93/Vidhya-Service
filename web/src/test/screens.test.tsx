@@ -68,16 +68,28 @@ describe("sign-in", () => {
 describe("menus follow the role", () => {
   const menu = async () => within(await screen.findByRole("navigation", { name: "Main menu" }));
 
-  it("a teacher sees attendance and exams but never the complaint box or fees setup", async () => {
+  it("a teacher sees attendance, exams and the complaint box, never fees setup or role permissions", async () => {
     setToken("t");
     fakeApi(base("TEACHER", { [`GET ${S}/me/classes`]: [], [`GET ${S}/me/timetable`]: [] }));
     renderAt("/");
     const m = await menu();
     expect(m.getByRole("link", { name: "Attendance" })).toBeInTheDocument();
     expect(m.getByRole("link", { name: "Exams" })).toBeInTheDocument();
-    expect(m.queryByRole("link", { name: "Complaint box" })).toBeNull();
+    expect(m.getByRole("link", { name: "Complaint box" })).toBeInTheDocument();
     expect(m.queryByRole("link", { name: "Fee setup" })).toBeNull();
     expect(m.queryByRole("link", { name: "Custom roles and staff" })).toBeNull();
+    expect(m.queryByRole("link", { name: "Role permissions" })).toBeNull();
+  });
+
+  it("a permission the school switched off for teachers takes its page away", async () => {
+    setToken("t");
+    const blockedRoutes = ["GET ~/departments", "GET ~/departments/{subject_id}/teacher-attendance", "POST ~/departments/{subject_id}/teacher-attendance",
+      "GET ~/departments/{subject_id}/leave-requests", "POST ~/departments/{subject_id}/leave-requests/{leave_id}/review"].map((k) => k.replace("~", "/v1/schools/{school_id}"));
+    fakeApi(base("TEACHER", { [`GET ${S}/me/classes`]: [], [`GET ${S}/me/timetable`]: [], [`GET ${S}/me/role-permissions`]: { role: "TEACHER", off: [{ key: "teacher.departments.head" }], blockedRoutes } }));
+    renderAt("/");
+    const m = await menu();
+    expect(m.getByRole("link", { name: "Attendance" })).toBeInTheDocument();
+    await waitFor(() => expect(m.queryByRole("link", { name: "Departments" })).toBeNull());
   });
 
   it("a parent gets the child switcher and the complaint box, no staff pages", async () => {
@@ -108,15 +120,16 @@ describe("menus follow the role", () => {
     const m = await menu();
     expect(await m.findByRole("link", { name: "Collect" })).toBeInTheDocument();
     expect(m.queryByRole("link", { name: "Attendance" })).toBeNull();
-    expect(m.queryByRole("link", { name: "Complaint box" })).toBeNull();
+    expect(m.getByRole("link", { name: "Complaint box" })).toBeInTheDocument(); // to file one
+    expect(m.queryByRole("link", { name: "Role permissions" })).toBeNull();
   });
 
   it("opening a page the role may not use explains why instead of calling the API", async () => {
     setToken("t");
     const fake = fakeApi(base("TEACHER", { [`GET ${S}/me/classes`]: [], [`GET ${S}/me/timetable`]: [] }));
-    renderAt("/safety/complaints/box");
+    renderAt("/administration/role-permissions/roles");
     expect(await screen.findByText(/not available to you/)).toBeInTheDocument();
-    expect(fake.calls.some((c) => c.path.includes("/complaints"))).toBe(false);
+    expect(fake.calls.some((c) => c.path.includes("/role-permissions") && !c.path.includes("/me/"))).toBe(false);
   });
 });
 
@@ -178,12 +191,53 @@ describe("daily screens", () => {
       [`POST ${S}/complaints`]: { id: "x", notice: "Only the principal will read this.", help: "Call 1098." },
     }));
     renderAt("/safety/complaints/box");
-    expect(await screen.findByText(/Teachers cannot see it/)).toBeInTheDocument();
+    expect(await screen.findByText(/The person it is about never sees it/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Category"), { target: { value: "BULLYING" } });
     fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Someone keeps taking my lunch." } });
     fireEvent.click(screen.getByRole("button", { name: "Send in confidence" }));
     await screen.findByText(/Only the principal will read this/);
     expect(fake.calls.find((c) => c.method === "POST")?.body).toEqual({ category: "BULLYING", description: "Someone keeps taking my lunch.", aboutPrincipal: false, studentId: "u-student" });
+  });
+
+  it("complaint box: a teacher finds the person the complaint is about by name", async () => {
+    setToken("t");
+    const fake = fakeApi(base("TEACHER", {
+      [`GET ${S}/me/classes`]: [], [`GET ${S}/me/timetable`]: [], [`GET ${S}/me/complaints`]: [],
+      [`GET ${S}/complaints/people`]: (_b: unknown, u: URL) => (u.searchParams.get("q") === "Ra" ? [{ userId: "t9", name: "Ravi Kumar", role: "TEACHER" }] : []),
+      [`POST ${S}/complaints`]: { id: "x", notice: "Only the principal will read this.", help: "" },
+    }));
+    renderAt("/safety/complaints/box");
+    fireEvent.change(await screen.findByLabelText("Name of the person"), { target: { value: "Ra" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ravi Kumar" }));
+    fireEvent.change(screen.getByLabelText("Category"), { target: { value: "MISCONDUCT" } });
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Shouted at a colleague in the staff room." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send in confidence" }));
+    await screen.findByText(/Only the principal will read this/);
+    const body = fake.calls.find((c) => c.method === "POST")?.body as Record<string, unknown>;
+    expect(body).toMatchObject({ category: "MISCONDUCT", aboutUserId: "t9" });
+    expect(body.studentId).toBeUndefined();
+  });
+
+  it("role permissions: the principal switches one off and saves only that", async () => {
+    setToken("t");
+    const caps = [
+      { key: "teacher.marks.enter", group: "Exams", label: "Enter marks", description: "Enter marks.", defaultOn: true, on: true, changed: false },
+      { key: "teacher.fees.view", group: "Students", label: "See students' fees", description: "Fees.", defaultOn: true, on: true, changed: false },
+    ];
+    const fake = fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/analytics/dashboard`]: {}, [`GET ${S}/alerts`]: { counts: {} },
+      [`GET ${S}/role-permissions`]: [{ role: "TEACHER", configurable: true, capabilities: caps }, { role: "PRINCIPAL", configurable: false, capabilities: [] }],
+      [`PUT ${S}/role-permissions/TEACHER`]: { role: "TEACHER", configurable: true, capabilities: caps },
+    }));
+    renderAt("/administration/role-permissions/roles");
+    const fees = await screen.findByRole("checkbox", { name: /See students' fees/ });
+    expect(screen.getByRole("button", { name: "No changes" })).toBeDisabled();
+    fireEvent.click(fees);
+    fireEvent.click(screen.getByRole("button", { name: "Save 1 change" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.method === "PUT")?.body).toEqual({ permissions: { "teacher.fees.view": false } }));
+    fireEvent.click(screen.getByRole("button", { name: "Principal" }));
+    expect(await screen.findByText(/Only the platform administrator sets the principal's permissions/)).toBeInTheDocument();
   });
 
   it("generic tab: lists load, a row can be selected, writes open a form", async () => {

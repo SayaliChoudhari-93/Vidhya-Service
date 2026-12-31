@@ -93,19 +93,76 @@ func TestPublishFreezesResults(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, ms.Entries, 1)
 
+	// The correction window: changes need a reason and are reported with
+	// the old and new mark. The exam itself no longer changes.
+	var seen []exam.MarkChange
+	svc.OnMarksChanged(func(_ context.Context, c exam.MarkChange) { seen = append(seen, c) })
 	_, err = svc.RecordMarks(ctx, "s1", ex.ID, "u1", exam.RecordMarksRequest{StudentID: "st1", MarksObtained: 1})
-	require.Equal(t, "CONFLICT", code(err))
-	_, err = svc.UpdateResult(ctx, "s1", ex.ID, res.ID, "u1", exam.UpdateResultRequest{MarksObtained: f64(1)})
-	require.Equal(t, "CONFLICT", code(err))
-	require.Equal(t, "CONFLICT", code(svc.DeleteResult(ctx, "s1", ex.ID, res.ID)))
+	require.Equal(t, "INVALID_PAYLOAD", code(err), "a reason is required")
+	_, err = svc.UpdateResult(ctx, "s1", ex.ID, res.ID, "u1", exam.UpdateResultRequest{MarksObtained: f64(1), Reason: "   "})
+	require.Equal(t, "INVALID_PAYLOAD", code(err))
+	require.Equal(t, "INVALID_PAYLOAD", code(svc.DeleteResult(ctx, "s1", ex.ID, res.ID, "")))
+	_, err = svc.UpdateResult(ctx, "s1", ex.ID, res.ID, "u1", exam.UpdateResultRequest{MarksObtained: f64(44), Reason: "re-check: question 4 not totalled"})
+	require.NoError(t, err)
+	require.Len(t, seen, 1)
+	require.Equal(t, 40.0, *seen[0].Before)
+	require.Equal(t, 44.0, *seen[0].After)
+	require.Equal(t, model.MarksCorrection, seen[0].Stage)
+	require.Equal(t, "re-check: question 4 not totalled", seen[0].Reason)
 	_, err = svc.UpdateExam(ctx, "s1", ex.ID, exam.UpdateExamRequest{MaxMarks: f64(100)})
 	require.Equal(t, "CONFLICT", code(err))
 	require.Equal(t, "CONFLICT", code(svc.DeleteExam(ctx, "s1", ex.ID)))
 
+	// Unpublishing does not move the window.
 	_, err = svc.Unpublish(ctx, "s1", ex.ID)
 	require.NoError(t, err)
-	_, err = svc.UpdateResult(ctx, "s1", ex.ID, res.ID, "u1", exam.UpdateResultRequest{MarksObtained: f64(41)})
-	require.NoError(t, err, "editable again")
+	again, err := svc.Publish(ctx, "s1", ex.ID, "u1")
+	require.NoError(t, err)
+	require.Equal(t, p.CorrectionUntil.Unix(), again.CorrectionUntil.Unix(), "the window is fixed at first publication")
+
+	// Day 10: final by itself, for everyone.
+	svc.SetClock(func() time.Time { return p.CorrectionUntil.Add(time.Second) })
+	got, err = svc.GetExam(ctx, "s1", ex.ID)
+	require.NoError(t, err)
+	require.Equal(t, model.MarksFinal, got.Stage(p.CorrectionUntil.Add(time.Second)))
+	_, err = svc.UpdateResult(ctx, "s1", ex.ID, res.ID, "u1", exam.UpdateResultRequest{MarksObtained: f64(50), Reason: "late"})
+	require.Equal(t, "CONFLICT", code(err), "final")
+	_, err = svc.RecordMarks(ctx, "s1", ex.ID, "u1", exam.RecordMarksRequest{StudentID: "st1", MarksObtained: 50, Reason: "late"})
+	require.Equal(t, "CONFLICT", code(err))
+	require.Equal(t, "CONFLICT", code(svc.DeleteResult(ctx, "s1", ex.ID, res.ID, "late")))
+	_, err = svc.Unpublish(ctx, "s1", ex.ID)
+	require.Equal(t, "CONFLICT", code(err), "final results cannot be hidden to reopen them")
+	_, err = svc.Finalise(ctx, "s1", ex.ID, "u1")
+	require.Equal(t, "CONFLICT", code(err), "already final")
+	require.Len(t, seen, 1, "nothing changed after the lock")
+}
+
+// The principal can finalise before day 10; not before publishing.
+func TestFinaliseEarly(t *testing.T) {
+	svc, ex, res := setup(t)
+	ctx := context.Background()
+	var seen []exam.MarkChange
+	svc.OnMarksChanged(func(_ context.Context, c exam.MarkChange) { seen = append(seen, c) })
+	// Drafts: corrections need no reason; a first entry is not reported,
+	// a changed mark is.
+	_, err := svc.UpdateResult(ctx, "s1", ex.ID, res.ID, "u1", exam.UpdateResultRequest{MarksObtained: f64(38)})
+	require.NoError(t, err)
+	require.Len(t, seen, 1)
+	require.Equal(t, model.MarksDraft, seen[0].Stage)
+	_, err = svc.Finalise(ctx, "s1", ex.ID, "u1")
+	require.Equal(t, "CONFLICT", code(err), "publish first")
+	_, err = svc.Publish(ctx, "s1", ex.ID, "u1")
+	require.NoError(t, err)
+	_, err = svc.Finalise(ctx, "s2", ex.ID, "u1")
+	require.Equal(t, "NOT_FOUND", code(err))
+	f, err := svc.Finalise(ctx, "s1", ex.ID, "u1")
+	require.NoError(t, err)
+	require.Equal(t, model.MarksFinal, f.MarksStage)
+	_, err = svc.UpdateResult(ctx, "s1", ex.ID, res.ID, "u1", exam.UpdateResultRequest{MarksObtained: f64(40), Reason: "re-check"})
+	require.Equal(t, "CONFLICT", code(err))
+	got, err := svc.GetExam(ctx, "s1", ex.ID)
+	require.NoError(t, err)
+	require.Equal(t, model.MarksFinal, got.MarksStage, "stored and read back")
 }
 
 func TestReportCard(t *testing.T) {

@@ -81,6 +81,16 @@ if [ ! -f .seeded ]; then
   python3 seed-demo.py && touch .seeded
 fi
 
+# 6. The whole Green Valley school (once; safe to run again) ------------------
+if [ ! -f .seeded-green-valley ]; then
+  if ! command -v ffmpeg >/dev/null 2>&1; then
+    say "Installing ffmpeg to make the demo lesson videos"
+    (apt-get update -qq && apt-get install -y -qq ffmpeg >/dev/null) || echo "(could not install ffmpeg; the courses are made without videos)"
+  fi
+  say "Growing the demo into the whole school: Nursery to Class 12, 3 divisions each (about 10 minutes)"
+  python3 seed-green-valley.py && touch .seeded-green-valley
+fi
+
 cat <<DONE
 
 $(printf '\033[1;32m')All done.$(printf '\033[0m')
@@ -95,6 +105,11 @@ $(printf '\033[1;32m')All done.$(printf '\033[0m')
     Teacher     anita@gvps.test
     Parent      parent@gvps.test
     Student     riya@gvps.test
+  The whole school (same password): 45 divisions (Nursery-A to 12-C),
+    teachers t001@gvps.test to t061@gvps.test, 450 students and their
+    parents (parent.<surname><n>@gvps.test): see People > Students.
+    Learning: Riya has a certificate; the Spoken English club (Rs. 10)
+    has one paid, one fee due and one waiting enrolment.
 
   These are also saved in $(pwd)/.env (root only).
 DONE

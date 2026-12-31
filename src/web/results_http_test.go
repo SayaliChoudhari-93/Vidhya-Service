@@ -38,9 +38,9 @@ func TestPublishResultsAndReportCard(t *testing.T) {
 	require.Equal(t, 1, entries(w.Parent1Tok))
 
 	r := e.req("POST", base+"/exams/"+w.Exam1+"/results", w.Teacher1Tok, map[string]interface{}{"studentId": w.Student1, "marksObtained": 50})
-	require.Equal(t, http.StatusConflict, r.Code, "frozen after publishing")
+	require.Equal(t, http.StatusBadRequest, r.Code, "after publishing a correction needs a reason")
 	e.must(200, "POST", base+"/exams/"+w.Exam1+"/unpublish", w.PrincipalTok, nil)
-	e.must(201, "POST", base+"/exams/"+w.Exam1+"/results", w.Teacher1Tok, map[string]interface{}{"studentId": w.Student1, "marksObtained": 45})
+	e.must(201, "POST", base+"/exams/"+w.Exam1+"/results", w.Teacher1Tok, map[string]interface{}{"studentId": w.Student1, "marksObtained": 45, "reason": "totalling error"})
 	e.must(200, "POST", publish, w.PrincipalTok, nil)
 
 	// Remarks: staff, or a teacher of the student's class.

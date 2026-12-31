@@ -138,7 +138,20 @@ What `setup.sh` does, so nothing is a mystery:
 5. Creates the demo school "Green Valley Public School" with 2 divisions,
    2 teachers, 8 students, a parent, fees, an exam with marks, a timetable,
    a week of attendance and an announcement. Everyone in it is fictional.
-6. Prints the address and the logins, e.g.:
+6. Grows it into the whole school (`seed-green-valley.py`, about 10
+   minutes; it installs `ffmpeg` first to make the lesson videos):
+   Nursery, LKG, UKG and Classes 1 to 12 with divisions A, B and C (45
+   divisions), 61 subject teachers who are experts in their subjects, a
+   weekly timetable where no teacher is in two places at once, 450 students
+   and their parents (a few families have two children), a week of
+   attendance, a maths unit test, fees for each stage, the syllabus of every
+   standard and 11 video courses (safety, syllabus and three premium
+   courses). It runs once; to run it again (it only adds what is missing),
+   `sudo rm devops/demo/.seeded-green-valley` and run `setup.sh`. An
+   existing demo keeps its people and logins. YouTube lessons are added
+   only from links you give it: `DEMO_YOUTUBE_URLS=https://youtu.be/… sudo
+   -E bash setup.sh`. No video is downloaded from YouTube.
+7. Prints the address and the logins, e.g.:
 
 ```
 All done.
@@ -169,7 +182,9 @@ that it opens instantly, with the padlock 🔒.
 | **Teacher** `anita@gvps.test` | Today's periods on the dashboard; **Attendance → Mark a class** (5-A is picked automatically). |
 | **Parent** `parent@gvps.test` (on a phone) | Riya's card with the attendance ring and fees due; the bottom menu bar on mobile. |
 | **Accountant** `accounts@gvps.test` | **Fees → Collect**: search "Riya" and take a payment, then print the receipt. |
-| **Student** `riya@gvps.test` | My classes, timetable, report card. |
+| **Student** `riya@gvps.test` | My classes, timetable, report card. **Learning**: the price tags (Free, ₹10, ₹49), the certificate for *Fire safety at school* (download the PDF), and the *Spoken English club* she has paid for. |
+| **Principal** again | **Academics → Divisions**: Nursery-A to 12-C. **Learning → Enrolments**: one request waiting (approve it), one fee due. Make a premium course and set its price. |
+| **Student** of 5-A, roll 2 (find the email in **People → Students**) | The *Spoken English club* shows **Fee to pay**: press **Pay ₹10** (the demo's test payment) and the lessons open. |
 
 Use **Sign out** from the round avatar (top right) between people.
 

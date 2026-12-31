@@ -1,0 +1,522 @@
+"""Grows the demo into a whole Green Valley Public School (run by setup.sh).
+
+Nursery, LKG, UKG and Classes 1 to 12, three divisions each (4-A, 4-B, 4-C),
+with subject teachers who are experts in their subjects, a clash-free
+weekly timetable, students, their parents, a week of attendance, a unit
+test, fees, the syllabus of every standard and video courses (lessons made
+here with ffmpeg; YouTube links only if you pass DEMO_YOUTUBE_URLS).
+
+Every name, phone number and email here is made up. Safe to run again: it
+finds what is already there (by email, admission number, division, code)
+and only adds what is missing. On a school made by seed-demo.py it keeps
+its people and logins, and rebuilds the timetable and subject teachers of
+the divisions it manages so that no teacher is in two places at once.
+
+Environment: SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, DEMO_PASSWORD; optional
+API_BASE, STUDENTS_PER_DIVISION (10), DEMO_VIDEO_DIR, DEMO_YOUTUBE_URLS
+(comma separated, added to the fire-safety course).
+"""
+import datetime, json, os, random, shutil, subprocess, sys, time, urllib.error, urllib.request
+
+B = os.environ.get("API_BASE", "http://127.0.0.1:8080/vidhyaservice")
+PW = os.environ["DEMO_PASSWORD"]
+PER_DIV = int(os.environ.get("STUDENTS_PER_DIVISION", "10"))
+YEAR, Y_START, Y_END = "2026-27", "2026-04-01", "2027-03-31"
+rng = random.Random(2026)  # the same school every run
+errors = 0
+
+
+def call(m, p, body=None, tok=None, raw=None, ctype="application/json", quiet=(), q=None):
+    """One API call. Waits and retries when rate limited; prints other errors."""
+    global errors
+    url = B + p + ("?" + "&".join(f"{k}={v}" for k, v in q.items()) if q else "")
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    for attempt in range(8):
+        r = urllib.request.Request(url, method=m, data=data, headers={"Content-Type": ctype, **({"Authorization": "Bearer " + tok} if tok else {})})
+        try:
+            with urllib.request.urlopen(r, timeout=600) as x:
+                t = x.read()
+                return json.loads(t) if t else {}
+        except urllib.error.HTTPError as e:
+            if e.code == 429 or (e.code >= 502 and attempt < 3):
+                time.sleep(float(e.headers.get("Retry-After") or 5))
+                continue
+            if e.code not in quiet:
+                errors += 1
+                print("  ! ", m, p, e.code, e.read()[:200].decode(errors="replace"), file=sys.stderr)
+            return None
+        except urllib.error.URLError as e:
+            time.sleep(3)
+            if attempt == 7:
+                raise
+    return None
+
+
+def all_pages(p, tok, key=None):
+    """Every row of a list, page by page (lists return at most 200 a page)."""
+    out, off, seen = [], 0, set()
+    while True:
+        page = call("GET", p, None, tok, q={"limit": 200, "offset": off}) or []
+        if isinstance(page, dict):
+            page = page.get(key or "items") or []
+        first = json.dumps(page[:1])
+        if first in seen:  # a list that ignores offset
+            return out
+        seen.add(first)
+        out += page
+        if len(page) < 200:
+            return out
+        off += 200
+
+
+def say(s):
+    print(f"[{time.strftime('%H:%M:%S')}] {s}", flush=True)
+
+
+def login(email):
+    r = call("POST", "/v1/auth/login", {"email": email, "password": PW}, quiet=(401, 403))
+    return r and r.get("accessToken")
+
+
+# --------------------------------------------------------------- names ---
+BOYS = "Aarav Vihaan Arjun Reyansh Ayaan Krishna Ishaan Shaurya Atharv Kabir Advik Rudra Dhruv Arnav Vivaan Yuvraj Pranav Aditya Karthik Rohan Siddharth Laksh Neel Om Parth Rehan Samar Tanmay Veer Yash Harsh Kunal Manav Nikhil Ritvik Sahil Tushar Uday Varun Zayan".split()
+GIRLS = "Ananya Diya Saanvi Aadhya Myra Anika Navya Kiara Pari Riya Sara Ira Avni Kavya Meher Nitya Prisha Sia Tara Vanya Aarohi Bhavya Charvi Eva Gauri Hiya Ishita Jiya Khushi Lavanya Mahi Naina Ojasvi Pihu Radhika Shreya Tanvi Urvi Vaani Zoya".split()
+LAST = "Sharma Verma Gupta Agarwal Mehta Malhotra Kapoor Khanna Bansal Arora Chopra Joshi Singh Saxena Bhatia Sethi Kohli Tandon Ahuja Sood Mittal Goel Jain Rastogi Chauhan Rawat Bisht Negi Yadav Mishra Pandey Tiwari Dubey Srivastava Nair Menon Iyer Reddy Rao Das Bose Sen Ghosh Banerjee Mukherjee Kaur Gill Sandhu Dhillon Grewal".split()
+ADULT_M = "Rajesh Sunil Amit Vikas Sanjay Manoj Rakesh Deepak Anil Ashok Naveen Pankaj Rahul Sandeep Vivek Gaurav Alok Mohit Nitin Ajay".split()
+ADULT_F = "Sunita Pooja Neha Priya Anjali Kavita Rekha Seema Shalini Swati Meenakshi Nidhi Ritu Deepa Shweta Monika Preeti Sonal Rashmi Jyoti".split()
+PLACES = ["Rohini Sector 9", "Pitampura", "Shalimar Bagh", "Model Town", "Ashok Vihar", "Prashant Vihar", "Paschim Vihar", "Janakpuri", "Dwarka Sector 12", "Mayur Vihar Phase 1", "Laxmi Nagar", "Preet Vihar", "Saket", "Malviya Nagar", "Vasant Kunj", "Karol Bagh", "Rajouri Garden", "Punjabi Bagh"]
+BLOOD = ["A+", "A+", "B+", "B+", "B+", "O+", "O+", "O+", "AB+", "A-", "B-", "O-"]
+
+STANDARDS = [("Nursery", -3), ("LKG", -2), ("UKG", -1)] + [(str(g), g) for g in range(1, 13)]
+SECTIONS = ["A", "B", "C"]
+SUBJECTS = {  # name: code
+    "English": "ENG", "Hindi": "HIN", "Mathematics": "MATH", "EVS": "EVS", "Art and Craft": "ART", "Rhymes and Music": "MUS",
+    "Physical Education": "PE", "Science": "SCI", "Social Science": "SST", "Sanskrit": "SAN", "Computer": "COMP",
+    "Physics": "PHY", "Chemistry": "CHEM", "Biology": "BIO", "Computer Science": "CS",
+}
+
+
+def stage_subjects(level):
+    if level < 1:
+        return ["English", "Hindi", "Mathematics", "Rhymes and Music"], 4
+    if level <= 5:
+        return ["English", "Hindi", "Mathematics", "EVS", "Art and Craft", "Physical Education"], 6
+    if level <= 8:
+        return ["English", "Hindi", "Mathematics", "Science", "Social Science", "Sanskrit", "Computer"], 6
+    if level <= 10:
+        return ["English", "Hindi", "Mathematics", "Science", "Social Science", "Computer"], 6
+    return ["English", "Physics", "Chemistry", "Mathematics", "Biology", "Computer Science"], 6
+
+
+def period_times(n):
+    """8:00 start, 40-minute periods, a 20-minute break after period 3."""
+    out, t = [], 8 * 60
+    for p in range(n):
+        if p == 3:
+            t += 20
+        out.append((f"{t // 60:02d}:{t % 60:02d}", f"{(t + 40) // 60:02d}:{(t + 40) % 60:02d}"))
+        t += 40
+    return out
+
+
+# ------------------------------------------------------------- sign in ---
+adm = call("POST", "/v1/auth/login", {"email": os.environ["SEED_ADMIN_EMAIL"], "password": os.environ["SEED_ADMIN_PASSWORD"]})
+if not adm:
+    sys.exit("Could not sign in as the platform admin")
+A = adm["accessToken"]
+
+say("School")
+sch = next((s for s in (call("GET", "/v1/schools", None, A) or []) if s.get("code") == "GVPS-DL"), None)
+if not sch:
+    sch = call("POST", "/v1/schools", {"name": "Green Valley Public School", "code": "GVPS-DL", "address": "Sector 9, Rohini, Delhi"}, A)
+if not sch:
+    sys.exit("Could not find or create the school")
+S = "/v1/schools/" + sch["id"]
+
+years = call("GET", S + "/academic-years", None, A) or []
+yr = next((y for y in years if y["name"] == YEAR), None) or call("POST", S + "/academic-years", {"name": YEAR, "startDate": Y_START, "endDate": Y_END, "isCurrent": True}, A)
+call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Kapoor", "phone": "+919810000001", "password": PW}, A, quiet=(409,))
+call("POST", S + "/accountants", {"email": "accounts@gvps.test", "firstName": "Rakesh", "lastName": "Gupta", "phone": "+919810000002", "password": PW}, A, quiet=(409,))
+
+subjects = {s["code"]: s for s in all_pages(S + "/subjects", A)}
+for name, code in SUBJECTS.items():
+    if code not in subjects:
+        subjects[code] = call("POST", S + "/subjects", {"name": name, "code": code}, A)
+SUB = {name: subjects[code] for name, code in SUBJECTS.items()}
+
+say("Divisions")
+classes = {(c["name"], c["section"]): c for c in all_pages(S + "/classes", A) if c["academicYear"] == YEAR}
+divs = []  # (std name, level, section, class)
+for std, level in STANDARDS:
+    for sec in SECTIONS:
+        c = classes.get((std, sec)) or call("POST", S + "/classes", {"name": std, "section": sec, "academicYear": YEAR}, A)
+        divs.append((std, level, sec, c))
+
+# ------------------------------------------- teachers and the timetable ---
+# Plan first, in memory: each division's week, then for every (division,
+# subject) a teacher of that subject who is free at all its periods, adding
+# a teacher only when none is. The plan is the same every run, so a second
+# run finds the same teachers by email.
+say("Planning a clash-free timetable")
+existing_teachers = {t.get("email", "").lower(): t for t in all_pages(S + "/teachers", A)}
+pool = []  # {email, first, last, subjects:set, busy:set, load}
+for email, f, l, subs in (("anita@gvps.test", "Anita", "Sharma", {"Mathematics", "EVS"}), ("vikram@gvps.test", "Vikram", "Singh", {"English", "Hindi"})):
+    pool.append({"email": email, "first": f, "last": l, "subjects": set(subs), "busy": set(), "load": 0})
+used_names = {("Anita", "Sharma"), ("Vikram", "Singh"), ("Meera", "Kapoor"), ("Rakesh", "Gupta")}
+
+
+def new_teacher(subject):
+    while True:
+        female = rng.random() < 0.65
+        f = rng.choice(ADULT_F if female else ADULT_M)
+        l = rng.choice(LAST)
+        if (f, l) not in used_names:
+            used_names.add((f, l))
+            break
+    t = {"email": f"t{len(pool) + 1:03d}@gvps.test", "first": f, "last": l, "subjects": {subject}, "busy": set(), "load": 0}
+    pool.append(t)
+    return t
+
+
+MAX_LOAD = 26  # periods a week
+week = {}       # class id -> [(day, period, subject)]
+alloc = {}      # (class id, subject) -> teacher
+for i, (std, level, sec, c) in enumerate(divs):
+    subs, n = stage_subjects(level)
+    slots = []
+    off = SECTIONS.index(sec) * 2 + level
+    for day in range(1, 6):  # Monday to Friday
+        for p in range(n):
+            slots.append((day, p + 1, subs[(day + p + off) % len(subs)]))
+    week[c["id"]] = slots
+    for sj in subs:
+        need = {(d, p) for d, p, s in slots if s == sj}
+        free = [t for t in pool if sj in t["subjects"] and not (t["busy"] & need) and t["load"] + len(need) <= MAX_LOAD]
+        t = min(free, key=lambda x: x["load"]) if free else new_teacher(sj)
+        t["busy"] |= need
+        t["load"] += len(need)
+        alloc[(c["id"], sj)] = t
+
+say(f"Teachers: {len(pool)} for {len(divs)} divisions")
+for k, t in enumerate(pool):
+    have = existing_teachers.get(t["email"])
+    if not have:
+        have = call("POST", S + "/teachers", {"email": t["email"], "firstName": t["first"], "lastName": t["last"], "phone": f"+9198110{k + 1:05d}",
+            "employeeNumber": f"GV-T-{k + 1:03d}", "password": PW}, A)
+    if not have:
+        continue
+    t["userId"] = have["userId"]
+    t["id"] = have["userId"]  # the expertise route takes the teacher's user ID
+    # Add to the teacher's subjects; one still taught cannot be taken away.
+    cur = {x["subjectId"] for x in (call("GET", S + f"/teachers/{t['id']}/expertise", None, A) or [])}
+    want = cur | {SUB[s]["id"] for s in t["subjects"]}
+    if want != cur:
+        call("PUT", S + f"/teachers/{t['id']}/expertise", {"subjectIds": sorted(want)}, A)
+    if (k + 1) % 20 == 0:
+        say(f"  {k + 1} teachers")
+
+say("Subject teachers, class teachers and timetable")
+# Remove every period that is not in the plan first, so an old slot cannot
+# clash; periods already as planned stay (a rerun changes nothing).
+planned_ok = set()
+for std, level, sec, c in divs:
+    subs, n = stage_subjects(level)
+    plan = {(d, p): (SUB[sj]["id"], alloc[(c["id"], sj)].get("userId")) for d, p, sj in week[c["id"]]}
+    for slot in call("GET", S + f"/classes/{c['id']}/timetable", None, A) or []:
+        key = (slot.get("dayOfWeek"), slot.get("periodNumber"))
+        if plan.get(key) == (slot.get("subjectId"), slot.get("teacherId")) and (c["id"], key) not in planned_ok:
+            planned_ok.add((c["id"], key))
+        else:
+            call("DELETE", S + f"/timetable/{slot['id']}", None, A, quiet=(404,))
+class_teacher_of = set()
+for i, (std, level, sec, c) in enumerate(divs):
+    have = {x["subjectId"]: x for x in (call("GET", S + f"/classes/{c['id']}/subjects", None, A) or [])}
+    subs, n = stage_subjects(level)
+    for sj in subs:
+        t = alloc[(c["id"], sj)]
+        if "userId" not in t:
+            continue
+        cur = have.get(SUB[sj]["id"])
+        if cur and cur.get("teacherId") == t["userId"]:
+            continue
+        if cur:
+            call("DELETE", S + f"/classes/{c['id']}/subjects/{cur['id']}", None, A)
+        call("POST", S + f"/classes/{c['id']}/subjects", {"subjectId": SUB[sj]["id"], "teacherId": t["userId"]}, A)
+    # The class teacher: the teacher with most periods in the division who
+    # is not already a class teacher.
+    count = {}
+    for d, p, sj in week[c["id"]]:
+        t = alloc[(c["id"], sj)]
+        count[t["email"]] = count.get(t["email"], 0) + 1
+    for email in sorted(count, key=lambda e: -count[e]):
+        t = next(x for x in pool if x["email"] == email)
+        if email not in class_teacher_of and "userId" in t:
+            class_teacher_of.add(email)
+            if c.get("classTeacherId") != t["userId"]:
+                call("PUT", S + f"/classes/{c['id']}", {"classTeacherId": t["userId"]}, A)
+            c["classTeacherId"] = t["userId"]
+            break
+    times = period_times(n)
+    for d, p, sj in week[c["id"]]:
+        t = alloc[(c["id"], sj)]
+        if "userId" in t and (c["id"], (d, p)) not in planned_ok:
+            call("POST", S + "/timetable", {"classId": c["id"], "dayOfWeek": d, "periodNumber": p, "startTime": times[p - 1][0], "endTime": times[p - 1][1],
+                "subjectId": SUB[sj]["id"], "teacherId": t["userId"]}, A)
+    if (i + 1) % 9 == 0:
+        say(f"  {i + 1}/{len(divs)} divisions")
+
+# --------------------------------------------- students and their parents ---
+say(f"Students ({PER_DIV} per division) and parents")
+students = all_pages(S + "/students", A)
+by_adm = {s.get("admissionNumber", "").upper(): s for s in students}
+in_class = {}
+for s in students:
+    in_class.setdefault(s.get("classId"), []).append(s)
+parents = {p.get("email", "").lower(): p for p in all_pages(S + "/parents", A)}
+families = []  # {last, parent, kids:[level]}
+seq, made = 100, 0
+for std, level, sec, c in divs:
+    rolls = [int(s["rollNumber"]) for s in in_class.get(c["id"], []) if str(s.get("rollNumber", "")).isdigit()]
+    roll = max(rolls or [0])
+    # Students this seed did not make (seed-demo.py's 5-A and 5-B) count
+    # towards the division's number.
+    others = sum(1 for s in in_class.get(c["id"], []) if not str(s.get("admissionNumber", "")).startswith("GV-2026-") or len(s["admissionNumber"]) != 12)
+    for k in range(PER_DIV):
+        seq += 1
+        adm_no = f"GV-2026-{seq:04d}"
+        girl = rng.random() < 0.48
+        first = rng.choice(GIRLS if girl else BOYS)
+        # About one child in eight has a brother or sister in another standard.
+        fam = None
+        if families and rng.random() < 0.12:
+            cand = [f for f in families if len(f["kids"]) < 2 and level not in f["kids"]]
+            fam = rng.choice(cand) if cand else None
+        if not fam:
+            fam = {"last": rng.choice(LAST), "kids": [], "id": len(families) + 1, "place": rng.choice(PLACES)}
+            families.append(fam)
+        fam["kids"].append(level)
+        born = datetime.date(2022 - (level + 3), rng.randint(1, 12), rng.randint(1, 28)) if level < 1 else datetime.date(2020 - level, rng.randint(1, 12), rng.randint(1, 28))
+        if adm_no in by_adm or k >= PER_DIV - others:
+            continue
+        pe = f"parent.{fam['last'].lower()}{fam['id']}@gvps.test"
+        if pe not in parents:
+            prng = random.Random(fam["id"])  # not the main sequence: a rerun draws the same names
+            p = call("POST", S + "/parents", {"email": pe, "firstName": prng.choice(ADULT_M if prng.random() < 0.55 else ADULT_F), "lastName": fam["last"],
+                "phone": f"+9198120{fam['id']:05d}", "password": PW}, A)
+            if p:
+                parents[pe] = p
+        par = parents.get(pe)
+        roll += 1
+        st = call("POST", S + "/students", {"firstName": first, "lastName": fam["last"], "email": f"{first.lower()}.{fam['last'].lower()}{seq}@gvps.test",
+            "phone": f"+9198130{seq:05d}", "admissionNumber": adm_no, "rollNumber": str(roll), "classId": c["id"],
+            "gender": "FEMALE" if girl else "MALE", "dateOfBirth": born.isoformat(), "bloodGroup": rng.choice(BLOOD),
+            "address": f"{rng.randint(1, 250)}, {fam['place']}, Delhi", "password": PW, **({"parentId": par["id"]} if par else {})}, A)
+        if st:
+            made += 1
+            by_adm[adm_no] = st
+            in_class.setdefault(c["id"], []).append(st)
+            if par:
+                call("POST", S + f"/parents/{par['id']}/children/{st['userId']}", None, A, quiet=(409,))
+            if made % 50 == 0:
+                say(f"  {made} students")
+say(f"  {made} new students, {len(parents)} parents in all")
+
+# ------------------------------------------- attendance, exam and fees ---
+hols = {h["date"][:10] for h in (call("GET", S + "/holidays", None, A) or [])}
+for name, date in (("Republic Day", "2027-01-26"), ("Christmas", "2026-12-25")):
+    if date not in hols:
+        hols.add(date)
+        call("POST", S + "/holidays", {"name": name, "date": date}, A)
+
+say("A week of attendance")
+day, marked = datetime.date.today(), 0
+while marked < 5:
+    day -= datetime.timedelta(days=1)
+    if day.weekday() >= 5 or day.isoformat() in hols or not (Y_START <= day.isoformat() <= Y_END):
+        if day.isoformat() < Y_START:
+            break
+        continue
+    for std, level, sec, c in divs:
+        kids = in_class.get(c["id"], [])
+        # A day already marked is left alone: marking it again would send
+        # parents absence notices a second time.
+        if kids and not call("GET", S + f"/classes/{c['id']}/attendance", None, A, q={"date": day.isoformat()}):
+            call("POST", S + "/attendance/bulk", {"classId": c["id"], "date": day.isoformat(), "entries": [{"studentId": s["userId"],
+                "status": rng.choices(["PRESENT", "ABSENT", "LATE", "HALF_DAY"], [92, 5, 2, 1])[0]} for s in kids]}, A)
+    marked += 1
+
+say("Unit Test 1 (Mathematics) for Classes 1 to 12")
+exams = all_pages(S + "/exams", A)
+have_exam = {(e.get("classId"), e.get("name")) for e in exams}
+for std, level, sec, c in divs:
+    if level < 1 or (c["id"], "Unit Test 1 · Mathematics") in have_exam:
+        continue
+    ex = call("POST", S + "/exams", {"name": "Unit Test 1 · Mathematics", "classId": c["id"], "subjectId": SUB["Mathematics"]["id"], "examType": "UNIT_TEST",
+        "examDate": "2026-12-10", "maxMarks": 50}, A)
+    if ex:
+        for s in in_class.get(c["id"], []):
+            call("POST", S + f"/exams/{ex['id']}/results", {"studentId": s["userId"], "marksObtained": max(12, min(50, round(rng.gauss(36, 7))))}, A, quiet=(409,))
+
+say("Fees by stage")
+plans = all_pages(S + "/fee-plans", A)
+items = {i["name"]: i for i in all_pages(S + "/fee-items", A)}
+for label, levels, amount in (("Pre-primary", range(-3, 0), 2800), ("Primary (1 to 5)", range(1, 6), 3500), ("Middle (6 to 8)", range(6, 9), 4200),
+                              ("Secondary (9 and 10)", range(9, 11), 5000), ("Senior secondary (11 and 12)", range(11, 13), 5800)):
+    name = f"Tuition fee · {label}"
+    fi = items.get(name) or call("POST", S + "/fee-items", {"name": name, "amount": amount, "academicYearId": yr["id"]}, A)
+    if not fi or any(p.get("feeItemId") == fi["id"] for p in plans):
+        continue
+    ids = [c["id"] for std, level, sec, c in divs if level in levels and not (level == 5 and sec in ("A", "B"))]  # 5-A and 5-B have seed-demo.py's plan
+    fp = call("POST", S + "/fee-plans", {"academicYearId": yr["id"], "amount": amount, "classIds": ids, "feeItemId": fi["id"], "frequency": "QUARTERLY"}, A)
+    if fp:
+        call("POST", S + f"/fee-plans/{fp['id']}/generate", None, A)
+
+
+# --------------------------------------------------------- learning ---
+P = login("principal@gvps.test")
+ACC = login("accounts@gvps.test")
+if not P:
+    sys.exit("Could not sign in as the principal (principal@gvps.test)")
+
+say("Syllabus of every standard")
+TOPICS = {
+    "English": ["Reading for meaning", "Grammar in use", "Writing: letters and stories", "Poetry"],
+    "Hindi": ["पठन और समझ", "व्याकरण", "रचनात्मक लेखन", "कविता"],
+    "Mathematics": ["Numbers and operations", "Fractions, decimals and percentages", "Geometry and measurement", "Data handling"],
+    "EVS": ["My family and neighbourhood", "Plants and animals", "Food, water and shelter", "Keeping clean and safe"],
+    "Science": ["Matter and materials", "Living things", "Force, motion and energy", "Our environment"],
+    "Social Science": ["History: our past", "Geography: our earth", "Civics: how we are governed", "Economics in daily life"],
+    "Physics": ["Units and measurement", "Laws of motion", "Work, energy and power", "Electricity and magnetism"],
+    "Chemistry": ["Structure of the atom", "Chemical bonding", "Equilibrium", "Organic chemistry basics"],
+    "Biology": ["The living world", "Cell structure and function", "Plant physiology", "Human physiology"],
+}
+have_syl = {(s["gradeLevel"], s.get("subjectId")) for s in all_pages(S + "/syllabi", P)}
+for std, level in STANDARDS:
+    subs, n = stage_subjects(level)
+    for sj in subs:
+        if sj not in TOPICS or (level, SUB[sj]["id"]) in have_syl:
+            continue
+        units = "\n".join(f"Unit {i + 1}: {t}" for i, t in enumerate(TOPICS[sj]))
+        call("POST", S + "/syllabi", {"gradeLevel": level, "academicYear": YEAR, "subjectId": SUB[sj]["id"], "title": f"{sj} · {std if level < 1 else 'Class ' + std}",
+            "content": f"Term 1 (April to September)\n{units}\n\nTerm 2 (October to March): revision, projects and the annual examination.\n(Demo syllabus.)"}, P)
+
+say("Lesson videos")
+vdir = os.environ.get("DEMO_VIDEO_DIR", "/var/tmp/vidhya-demo-videos")
+ffmpeg = shutil.which("ffmpeg")
+font = next((f for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") if os.path.exists(f)), None)
+PATTERNS = ["testsrc2", "smptehdbars", "mandelbrot", "rgbtestsrc", "testsrc", "cellauto"]
+LESSON_SECONDS = 24
+
+
+def make_video(n, text):
+    """A short MP4 (24 s, 640x360) with the lesson's title, made by ffmpeg."""
+    if not ffmpeg:
+        return None
+    os.makedirs(vdir, exist_ok=True)
+    out = os.path.join(vdir, f"lesson-{n:02d}.mp4")
+    if os.path.exists(out) and os.path.getsize(out) > 0:
+        return out
+    src = PATTERNS[n % len(PATTERNS)]
+    vf = "scale=640:360,format=yuv420p"
+    if font:
+        safe = text.replace("\\", "").replace(":", " -").replace("'", "").replace("%", " percent")
+        vf += (f",drawbox=y=ih-90:w=iw:h=90:color=black@0.6:t=fill,drawtext=fontfile={font}:text='{safe}':fontcolor=white:fontsize=26:x=(w-tw)/2:y=h-70,"
+               f"drawtext=fontfile={font}:text='Green Valley Public School · demo lesson':fontcolor=white@0.8:fontsize=16:x=(w-tw)/2:y=h-32")
+    cmd = [ffmpeg, "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"{src}=size=640x360:rate=25", "-f", "lavfi", "-i", f"sine=frequency={330 + 55 * (n % 6)}:sample_rate=44100",
+           "-t", str(LESSON_SECONDS), "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", out]
+    try:
+        subprocess.run(cmd, check=True, timeout=180)
+        return out
+    except Exception as e:  # a missing codec or font: carry on without this video
+        print("  ! ffmpeg:", e, file=sys.stderr)
+        return None
+
+
+if not ffmpeg:
+    print("  ffmpeg is not installed: courses are made without uploaded lessons (sudo apt-get install -y ffmpeg, then run again).")
+
+vid_n = [0]
+
+
+def course(kind, title, desc, lessons, tok, base, level=None, subject=None, price=None):
+    """Find or make a published course with uploaded lessons."""
+    have = next((c for c in (call("GET", base + "/learning/courses", None, tok) or []) if c["title"] == title), None)
+    if not have:
+        body = {"kind": kind, "title": title, "description": desc}
+        if level is not None:
+            body["gradeLevel"] = level
+        if subject:
+            body["subjectId"] = SUB[subject]["id"]
+        if price is not None:
+            body["pricePaise"] = price
+        have = call("POST", base + "/learning/courses", body, tok)
+        if not have:
+            return None
+    full = call("GET", base + f"/learning/courses/{have['id']}", None, tok) or have
+    got = {l["title"]: l for l in full.get("lessons") or []}
+    for pos, (lt, ld) in enumerate(lessons, 1):
+        vid_n[0] += 1
+        l = got.get(lt) or call("POST", base + f"/learning/courses/{have['id']}/videos", {"title": lt, "description": ld, "position": pos, "durationSeconds": LESSON_SECONDS}, tok)
+        if l and l.get("status") != "READY":
+            f = make_video(vid_n[0], lt)
+            if f:
+                with open(f, "rb") as fh:
+                    call("PUT", base + f"/learning/videos/{l['id']}/file", raw=fh.read(), tok=tok, ctype="video/mp4")
+    yt = os.environ.get("DEMO_YOUTUBE_URLS", "") if kind != "PREMIUM" and title.startswith("Fire safety") else ""
+    for k, url in enumerate(u.strip() for u in yt.split(",") if u.strip()):
+        if f"Watch more {k + 1}" not in got:
+            call("POST", base + f"/learning/courses/{have['id']}/videos", {"title": f"Watch more {k + 1}", "youtubeUrl": url, "position": len(lessons) + k + 1}, tok)
+    if have.get("status") != "PUBLISHED":
+        call("PUT", base + f"/learning/courses/{have['id']}", {"status": "PUBLISHED"}, tok, quiet=(400,))
+    return have
+
+
+fire = course("GENERAL", "Fire safety at school", "What to do when the fire alarm rings, how to leave the building and where to gather.",
+              [("When the alarm rings", "Stop, stay calm, listen to your teacher."), ("Leaving the building", "Walk, do not run; use the nearest safe exit."), ("At the assembly point", "Line up by division so everyone is counted.")], P, S)
+course("GENERAL", "First aid basics", "Small cuts, nosebleeds and when to call an adult.",
+       [("Cuts and grazes", "Clean, cover and tell an adult."), ("Nosebleeds", "Sit up, lean forward, pinch the soft part of the nose."), ("When to get help", "Who to call and what to say.")], P, S)
+course("GENERAL", "Road safety", "Crossing the road and travelling to school safely.",
+       [("Crossing the road", "Stop, look both ways, cross at the zebra crossing."), ("On the school bus", "Stay seated and keep hands inside.")], P, S)
+course("GENERAL", "Cyber safety for students", "Strong passwords, kind words and asking an adult when something online feels wrong.",
+       [("Passwords", "Long, secret and never shared."), ("Being kind online", "What to do about mean messages.")], A, "/v1")
+for level, sj, title in ((5, "Mathematics", "Class 5 Mathematics: Fractions"), (7, "Science", "Class 7 Science: Heat and light"),
+                         (10, "Mathematics", "Class 10 Mathematics: Quadratic equations"), (12, "Physics", "Class 12 Physics: Current electricity")):
+    course("SYLLABUS", title, f"Short lessons following the {sj} syllabus.", [("Introduction", "What we will learn."), ("Worked examples", "Step by step."), ("Practice", "Try these at home.")], P, S, level, sj)
+spoken = course("PREMIUM", "Spoken English club", "Speak with confidence: one short lesson a week. Rs. 10 for the term.",
+                [("Introducing yourself", "Hello, my name is…"), ("Asking questions", "Who, what, where, when, why.")], P, S, 5, "English")
+course("PREMIUM", "Robotics club", "Build and program simple robots.", [("What is a robot?", "Sensors, motors and a brain."), ("Your first program", "Move forward, turn, stop.")], P, S, 8, "Computer")
+course("PREMIUM", "Board exam practice: Mathematics", "Timed practice papers with worked answers.", [("Paper 1 walkthrough", "Section A to E."), ("Common mistakes", "And how to avoid them.")], P, S, 10, "Mathematics", price=4900)
+
+say("Enrolments, a payment and a certificate")
+five_a = next(c for std, level, sec, c in divs if std == "5" and sec == "A")
+kids5 = sorted(in_class.get(five_a["id"], []), key=lambda s: int(s["rollNumber"]) if str(s.get("rollNumber", "")).isdigit() else 999)
+emails = []
+for s in kids5[:3]:
+    e = s.get("email") or (call("GET", S + f"/students/{s['userId']}", None, A) or {}).get("email")
+    emails.append(e)
+if spoken and emails and all(emails):
+    enrols = {e["studentId"]: e for e in all_pages(S + "/learning/enrolments", P) if e["courseId"] == spoken["id"]}
+    for k, (s, e) in enumerate(zip(kids5[:3], emails)):
+        if s["userId"] in enrols:
+            continue
+        tok = login(e)
+        if not tok:
+            continue
+        en = call("POST", S + f"/learning/courses/{spoken['id']}/enrolments", {"note": "I would like to speak better English."}, tok)
+        if en and k < 2:
+            call("POST", S + f"/learning/enrolments/{en['id']}/approve", {}, P)
+            if k == 0 and ACC:  # the first pays at the office; the second still owes; the third waits for approval
+                call("POST", S + f"/learning/enrolments/{en['id']}/payment", {"mode": "CASH"}, ACC)
+    # The first student finishes the fire-safety course: a certificate.
+    tok = login(emails[0])
+    if tok and fire:
+        full = call("GET", S + f"/learning/courses/{fire['id']}", None, tok) or {}
+        for l in full.get("lessons") or []:
+            if l.get("canPlay") and not l.get("completedAt"):
+                call("POST", S + f"/learning/videos/{l['id']}/progress", {"positionSeconds": l.get("durationSeconds") or LESSON_SECONDS, "durationSeconds": l.get("durationSeconds") or LESSON_SECONDS, "completed": True}, tok)
+
+call("POST", S + "/announcements", {"title": "Annual Sports Day on 15 January", "body": "All divisions take part. Parents are welcome from 9:00."}, A) if not any(
+    a.get("title", "").startswith("Annual Sports Day") for a in (call("GET", S + "/announcements", None, A) or [])) else None
+
+say(f"Done: {len(divs)} divisions, {len(pool)} teachers, {sum(len(v) for v in in_class.values())} students, {len(parents)} parents. {errors} calls failed.")
+print(json.dumps({"school": sch["id"], "divisions": len(divs), "teachers": len(pool), "students": sum(len(v) for v in in_class.values()), "errors": errors}))
