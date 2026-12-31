@@ -1536,7 +1536,7 @@
               }
             }
           ],
-          "name": "File a complaint (abuse or bullying)",
+          "name": "File a complaint",
           "request": {
             "auth": {
               "bearer": [
@@ -1550,9 +1550,9 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"aboutPrincipal\": false,\n  \"category\": \"BULLYING\",\n  \"description\": \"Older boys take my son's lunch every day near the bus stop and push him.\",\n  \"studentId\": \"{{student_id}}\"\n}"
+              "raw": "{\n  \"aboutPrincipal\": false,\n  \"aboutUserId\": \"{{teacher_id}}\",\n  \"category\": \"BULLYING\",\n  \"description\": \"Older boys take my son's lunch every day near the bus stop and push him.\",\n  \"studentId\": \"{{student_id}}\"\n}"
             },
-            "description": "**Roles:** PARENT, STUDENT.\n\nA STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING or OTHER. `aboutPrincipal` hides it from the principal: only trustees see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`.",
+            "description": "**Roles:** ACCOUNTANT, PARENT, STAFF, STUDENT, TEACHER.\n\nAnyone at the school but the principal files, in confidence. A STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). A TEACHER, ACCOUNTANT or STAFF member may name a student (`studentId`), a person of the school (`aboutUserId`: another teacher, a parent, anyone), or neither. The person it is about never sees it. `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING, HARASSMENT, MISCONDUCT or OTHER. `aboutPrincipal` (or naming the principal) hides it from the principal: only trustees and the platform admin see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`.",
             "header": [
               {
                 "key": "Content-Type",
@@ -6929,7 +6929,7 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                  "pm.test('status is 200 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
                 ],
                 "type": "text/javascript"
               }
@@ -8602,6 +8602,127 @@
               }
             }
           ],
+          "name": "Reset a role to its defaults",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nPuts every permission of the role back to its default. Audited when something changed.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "role-permissions",
+                "{{role}}",
+                "reset"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/role-permissions/{{role}}/reset"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Role permissions",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nEach fixed role's permissions at the school: teachers, accountants, parents, students and the principal, each on or off, with its default. `configurable` says whether the caller may change that role (the principal: not their own).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "role-permissions"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/role-permissions"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Switch a role's permissions",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permissions\": {\n    \"teacher.fees.view\": false\n  }\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nSwitches permissions of one role on or off for the school. The principal sets TEACHER, ACCOUNTANT, PARENT and STUDENT; the platform admin also PRINCIPAL. A permission only ever narrows what the role's routes allow, never widens it. Unknown keys, or another role's, are refused and nothing changes. Audited.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "role-permissions",
+                "{{role}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/role-permissions/{{role}}"
+            }
+          }
+        }
+      ],
+      "name": "22 - Role permissions"
+    },
+    {
+      "description": "",
+      "item": [
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "name": "Change school settings",
           "request": {
             "body": {
@@ -8667,7 +8788,7 @@
           }
         }
       ],
-      "name": "22 - Settings"
+      "name": "23 - Settings"
     },
     {
       "description": "",
@@ -8846,6 +8967,43 @@
               }
             }
           ],
+          "name": "What my role may not do here",
+          "request": {
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nThe permissions the caller's school switched off for the caller's role, and the routes they gate (the app hides those). Empty for the platform admin and STAFF.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "me",
+                "role-permissions"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/me/role-permissions"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "name": "My timetable (teacher)",
           "request": {
             "description": "**Roles:** ADMIN, TEACHER.\n\nThe signed-in teacher's periods for the week, by day and period.",
@@ -8872,7 +9030,7 @@
           }
         }
       ],
-      "name": "23 - Me"
+      "name": "24 - Me"
     },
     {
       "description": "",
@@ -9065,7 +9223,7 @@
           }
         }
       ],
-      "name": "24 - Profile changes"
+      "name": "25 - Profile changes"
     },
     {
       "description": "",
@@ -9393,7 +9551,7 @@
           }
         }
       ],
-      "name": "25 - Reports"
+      "name": "26 - Reports"
     },
     {
       "description": "",
@@ -10170,7 +10328,7 @@
           }
         }
       ],
-      "name": "26 - Data protection"
+      "name": "27 - Data protection"
     },
     {
       "description": "",
@@ -10299,7 +10457,7 @@
           }
         }
       ],
-      "name": "27 - Child protection"
+      "name": "28 - Child protection"
     },
     {
       "description": "",
@@ -10476,7 +10634,7 @@
           }
         }
       ],
-      "name": "28 - Family concerns"
+      "name": "29 - Family concerns"
     },
     {
       "description": "",
@@ -10529,7 +10687,7 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
               }
@@ -10537,7 +10695,7 @@
           ],
           "name": "The complaint box",
           "request": {
-            "description": "**Roles:** PRINCIPAL, STAFF.\n\nPRINCIPAL (complaints about the principal are left out) and trustees: STAFF with `complaints.handle` for all divisions (everything). Teachers, accountants and the platform admin cannot. Each read is audited. `mandatoryReport` marks sexual abuse, which must go to the police without delay (POCSO s.19).",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.\n\nPRINCIPAL (complaints about the principal are left out), trustees (STAFF with `complaints.handle` for all divisions) and the platform admin (read only) see everything. Complaints about the caller are always left out. Other teachers, accountants and parents cannot. Each read is audited. `mandatoryReport` marks sexual abuse, which must go to the police without delay (POCSO s.19).",
             "header": [
               {
                 "key": "Content-Type",
@@ -10573,7 +10731,61 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Find whom a complaint is about",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{parentToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "description": "**Roles:** ACCOUNTANT, PARENT, STAFF, STUDENT, TEACHER.\n\nFor filers: at most 20 active members of the school by name, with their role; no contact details. A STUDENT or PARENT chooses among the principal, teachers, accountants and staff; a TEACHER, ACCOUNTANT or STAFF member among everyone. Never the platform admin or the caller.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "complaints",
+                "people"
+              ],
+              "query": [
+                {
+                  "description": "2 to 60 characters of a name (required)",
+                  "key": "q",
+                  "value": "Riya"
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/complaints/people?q=Riya"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
               }
@@ -10581,7 +10793,7 @@
           ],
           "name": "The complaint box in numbers",
           "request": {
-            "description": "**Roles:** PRINCIPAL, STAFF.\n\nTotal, pending (open + in progress), resolved, new in the last 24 hours, by category, and when the oldest pending complaint was filed. The same numbers go to the principal and trustees every day at 08:00 IST.",
+            "description": "**Roles:** ADMIN, PRINCIPAL, STAFF.\n\nTotal, pending (open + in progress), resolved, new in the last 24 hours, by category, and when the oldest pending complaint was filed. The same numbers go to the principal and trustees every day at 08:00 IST.",
             "header": [
               {
                 "key": "Content-Type",
@@ -10628,7 +10840,7 @@
               ],
               "type": "bearer"
             },
-            "description": "**Roles:** PARENT, PRINCIPAL, STAFF, STUDENT.\n\nIts filer, the principal (not if it is about the principal) or a trustee. Anyone else gets 404, so its existence does not leak. Audited.",
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nIts filer, the principal (not if it is about the principal), a trustee or the platform admin; never the person it is about. Anyone else gets 404, so its existence does not leak. Audited.",
             "header": [
               {
                 "key": "Content-Type",
@@ -10675,7 +10887,7 @@
               ],
               "type": "bearer"
             },
-            "description": "**Roles:** PARENT, STUDENT.\n\nThe caller's own complaints with their status and the outcome note.",
+            "description": "**Roles:** ACCOUNTANT, PARENT, STAFF, STUDENT, TEACHER.\n\nThe caller's own complaints with their status and the outcome note.",
             "header": [
               {
                 "key": "Content-Type",
@@ -10699,7 +10911,7 @@
           }
         }
       ],
-      "name": "29 - Complaint box"
+      "name": "30 - Complaint box"
     },
     {
       "description": "",
@@ -10916,7 +11128,7 @@
           }
         }
       ],
-      "name": "30 - System"
+      "name": "31 - System"
     },
     {
       "description": "Worst cases. Each request passes only when the API refuses it (401, 403 or 400).",
@@ -11329,7 +11541,7 @@
           }
         }
       ],
-      "name": "31 - Negative checks (must be refused)"
+      "name": "32 - Negative checks (must be refused)"
     },
     {
       "description": "Deletes, exits, deactivation and sign-out. They run last so they do not break the requests before them.",
@@ -12767,7 +12979,7 @@
           }
         }
       ],
-      "name": "32 - Last: sign out, switch off and delete"
+      "name": "33 - Last: sign out, switch off and delete"
     }
   ],
   "variable": [
@@ -12815,6 +13027,11 @@
       "key": "other_school_id",
       "type": "string",
       "value": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "key": "role",
+      "type": "string",
+      "value": "TEACHER"
     },
     {
       "key": "activity_id",

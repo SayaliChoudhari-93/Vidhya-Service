@@ -23,6 +23,7 @@ import { Inbox, Concerns, Complaints } from "./Comms";
 import { Profile, TwoFactor } from "./Account";
 import { MyClassesView } from "./Academics";
 import { DepartmentsView, InsightsView, OrgChartView } from "./Organisation";
+import { RolePermissionsView } from "./RolePermissions";
 import { ClassTimetable, ExamCalendar, MonthlyRegister, SchoolTimetable, TrendsView } from "./SchoolViews";
 
 const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
@@ -32,7 +33,7 @@ const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
   counter: { C: Counter, covers: ["GET ~/students/search", "GET ~/students/{student_id}/fees", "POST ~/students/{student_id}/payments"] },
   inbox: { C: Inbox, covers: ["GET ~/me/notifications", "GET ~/me/notifications/unread-count", "POST ~/me/notifications/{notification_id}/read", "POST ~/me/notifications/read-all"] },
   concerns: { C: Concerns, covers: ["GET ~/family-concerns", "GET ~/family-concerns/{family_concern_id}", "POST ~/students/{student_id}/family-concerns", "POST ~/family-concerns/{family_concern_id}/messages", "POST ~/family-concerns/{family_concern_id}/close"] },
-  complaints: { C: Complaints, covers: ["POST ~/complaints", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
+  complaints: { C: Complaints, covers: ["POST ~/complaints", "GET ~/complaints/people", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
   mfa: { C: TwoFactor, covers: ["GET /v1/auth/mfa/status", "POST /v1/auth/mfa/setup", "POST /v1/auth/mfa/enable", "POST /v1/auth/mfa/disable", "POST /v1/auth/mfa/recovery-codes"] },
   profile: { C: Profile, covers: ["GET /v1/auth/me", "POST /v1/auth/password/change", "POST /v1/auth/logout"] },
   myclasses: { C: MyClassesView, covers: ["GET ~/me/classes", "GET ~/me/class", "GET ~/classes/{class_id}", "GET ~/classes/{class_id}/subjects"] },
@@ -43,6 +44,7 @@ const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
   trends: { C: TrendsView, covers: ["GET ~/analytics/trends"] },
   insights: { C: InsightsView, covers: ["GET ~/analytics/insights"] },
   orgchart: { C: OrgChartView, covers: ["GET ~/org-chart"] },
+  rolepermissions: { C: RolePermissionsView, covers: ["GET ~/role-permissions", "PUT ~/role-permissions/{role}", "POST ~/role-permissions/{role}/reset"] },
   departments: { C: DepartmentsView, covers: ["GET ~/departments", "PUT ~/subjects/{subject_id}/hod", "GET ~/departments/{subject_id}/teacher-attendance",
     "POST ~/departments/{subject_id}/teacher-attendance", "GET ~/departments/{subject_id}/leave-requests", "POST ~/departments/{subject_id}/leave-requests/{leave_id}/review"] },
 };
@@ -58,7 +60,7 @@ export function PageView() {
   const s = useSession();
   const page = findPage(section, pageId);
   if (!page || !s.user) return <Empty>Page not found.</Empty>;
-  const who = { role: s.user.role, permissions: s.permissions, disabledModules: s.disabledModules };
+  const who = { role: s.user.role, permissions: s.permissions, disabledModules: s.disabledModules, blocked: s.blocked };
   if (section !== "account" && !pageVisible(page, who)) return <Empty>This page is not available to you{s.disabledModules.length ? ", or the school has switched it off" : ""}.</Empty>;
   const tabs = page.tabs.filter((t) => tabVisible(t, who));
   const tab = tabs.find((t) => t.id === tabId) ?? tabs[0];

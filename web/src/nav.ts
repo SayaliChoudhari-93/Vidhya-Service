@@ -11,7 +11,7 @@ import { allowed, op, type Role } from "./api/catalog";
 export type View =
   | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints"
   | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends"
-  | "insights" | "orgchart" | "departments";
+  | "insights" | "orgchart" | "departments" | "rolepermissions";
 
 // pickers: which list fills a record on this tab, when not the usual one
 // (the staff tab picks from STAFF users, not every account).
@@ -170,7 +170,7 @@ export const SECTIONS: Section[] = [
   ] },
   { id: "safety", label: "Safety and privacy", pages: [
     { id: "complaints", label: "Complaint box", tabs: [
-      { id: "box", label: "Complaint box", view: "complaints", ops: ["POST ~/complaints", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
+      { id: "box", label: "Complaint box", view: "complaints", ops: ["POST ~/complaints", "GET ~/complaints/people", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
     ] },
     { id: "child-protection", label: "Child protection", tabs: [
       { id: "concerns", label: "Concerns", ops: ["POST ~/child-protection-concerns", "GET ~/child-protection-concerns", "GET ~/child-protection-concerns/{concern_id}", "POST ~/child-protection-concerns/{concern_id}/status"] },
@@ -196,6 +196,9 @@ export const SECTIONS: Section[] = [
       { id: "roles", label: "Custom roles", ops: ["GET ~/custom-roles", "GET ~/custom-roles/permissions", "POST ~/custom-roles", "GET ~/custom-roles/{role_id}", "PUT ~/custom-roles/{role_id}"] },
       { id: "staff", label: "Staff and assignments", pickers: { user_id: "staff_user_id" }, ops: ["GET ~/staff", "POST ~/staff", "GET ~/staff/{user_id}/assignments", "POST ~/staff/{user_id}/assignments", "DELETE ~/staff/{user_id}/assignments/{assignment_id}"] },
     ] },
+    { id: "role-permissions", label: "Role permissions", roles: ["ADMIN", "PRINCIPAL"], tabs: [
+      { id: "roles", label: "Role permissions", view: "rolepermissions", ops: ["GET ~/role-permissions", "PUT ~/role-permissions/{role}", "POST ~/role-permissions/{role}/reset"] },
+    ] },
     { id: "settings", label: "Settings and modules", tabs: [
       { id: "settings", label: "Settings", ops: ["GET ~/settings", "PUT ~/settings"], roles: ["ADMIN", "PRINCIPAL"] },
       { id: "school", label: "School profile", ops: ["GET ~", "PUT ~"], roles: ["ADMIN", "PRINCIPAL"] },
@@ -207,7 +210,7 @@ export const SECTIONS: Section[] = [
 export const ACCOUNT: Page = { id: "account", label: "My account", tabs: [
   { id: "profile", label: "Profile and password", view: "profile", ops: ["GET /v1/auth/me", "POST /v1/auth/password/change", "POST /v1/auth/logout"] },
   { id: "two-factor", label: "Two-factor sign-in", view: "mfa", ops: ["GET /v1/auth/mfa/status", "POST /v1/auth/mfa/setup", "POST /v1/auth/mfa/enable", "POST /v1/auth/mfa/disable", "POST /v1/auth/mfa/recovery-codes"] },
-  { id: "permissions", label: "My permissions", ops: ["GET ~/me/permissions"] },
+  { id: "permissions", label: "My permissions", ops: ["GET ~/me/permissions", "GET ~/me/role-permissions"] },
   { id: "changes", label: "Change my details", ops: ["GET ~/me/profile-changes", "POST ~/me/profile-changes"] },
   { id: "leave", label: "My leave requests", ops: ["GET ~/me/leave-requests"] },
   { id: "data", label: "My data requests", ops: ["GET ~/me/data-requests", "POST ~/data-requests"] },
@@ -224,11 +227,11 @@ export const PUBLIC_OPS = [
 /** Operations the UI deliberately does not call, with the reason. */
 export const NOT_CALLED: Record<string, string> = {};
 
-export interface Who { role: Role; permissions: string[]; disabledModules: string[] }
+export interface Who { role: Role; permissions: string[]; disabledModules: string[]; blocked?: string[] }
 
 export function tabVisible(t: Tab, w: Who): boolean {
   if (t.roles && !t.roles.includes(w.role)) return false;
-  return t.ops.some((k) => allowed(op(k), w.role, w.permissions));
+  return t.ops.some((k) => allowed(op(k), w.role, w.permissions, w.blocked));
 }
 
 export function pageVisible(p: Page, w: Who): boolean {

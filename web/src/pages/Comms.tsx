@@ -114,9 +114,10 @@ export function Concerns() {
   );
 }
 
-/** Complaint box for abuse and bullying. Students and parents file; only
- * the filer, the principal and those the admin named as trustees read it.
- * Teachers never see it (the menu hides it and the server refuses). */
+/** Complaint box. Anyone in the school files (students, parents, teachers,
+ * accountants, staff), about anyone in it or about something that happened.
+ * Only the filer, the principal, the trustees the admin named and the
+ * platform admin read it; the person it is about never does. */
 export function Complaints() {
   const can = useCan();
   const s = useSession();
@@ -132,29 +133,75 @@ export function Complaints() {
   );
 }
 
+type PersonRef = { userId: string; name: string; role: string };
+
+/** Search the school for the person a complaint is about (name only, no
+ * contact details; never the caller or the platform admin). */
+function AboutPicker({ value, onChange }: { value: PersonRef | null; onChange: (p: PersonRef | null) => void }) {
+  const page = usePage();
+  const [q, setQ] = useState("");
+  const [rows, setRows] = useState<PersonRef[] | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const find = async () => {
+    setErr(null);
+    try { setRows(await api<PersonRef[]>("GET", fillPath(expand("~/complaints/people"), page.values), { query: { q } })); } catch (e) { setErr(e); setRows(null); }
+  };
+  if (value) return (
+    <div className="field"><span>About</span>
+      <div><strong>{value.name}</strong> <span className="caption">({value.role.toLowerCase()})</span> <Button kind="link" onClick={() => onChange(null)}>Change</Button></div>
+    </div>
+  );
+  return (
+    <div className="field"><span>About whom (optional)</span>
+      <div style={{ display: "flex", gap: 8 }}>
+        <input aria-label="Name of the person" placeholder="Type at least 2 letters of a name" value={q} maxLength={60}
+          onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (q.trim().length >= 2) void find(); } }} />
+        <Button onClick={find} disabled={q.trim().length < 2}>Find</Button>
+      </div>
+      <ErrorNote error={err} />
+      {rows && (rows.length === 0 ? <span className="caption">No one by that name.</span> : (
+        <ul className="pick-list">{rows.map((r) => (
+          <li key={r.userId}><Button kind="link" onClick={() => { onChange(r); setRows(null); setQ(""); }}>{r.name}</Button> <span className="caption">{r.role.toLowerCase()}</span></li>
+        ))}</ul>
+      ))}
+    </div>
+  );
+}
+
 function FileComplaint() {
   const page = usePage();
   const s = useSession();
+  const can = useCan();
+  const family = s.user?.role === "STUDENT" || s.user?.role === "PARENT";
+  const [about, setAbout] = useState<PersonRef | null>(null);
   const [receipt, setReceipt] = useState<Row | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   return (
     <Card title="Tell us in confidence">
-      <div className="note info">Your complaint is <strong>secret</strong>. Only you, the principal and the school's trustees can read it. Teachers cannot see it. If a child is in danger right now, call <strong>1098</strong> (Childline) or <strong>112</strong>.</div>
+      <div className="note info">Your complaint is <strong>secret</strong>. Only you, the principal, the school's trustees and the platform administrator can read it. The person it is about never sees it. If a child is in danger right now, call <strong>1098</strong> (Childline) or <strong>112</strong>.</div>
       {receipt ? (
         <div className="note good" role="status">
           <strong>Received.</strong> {String(receipt.notice ?? "")} {String(receipt.help ?? "")}
           <div><Button kind="link" onClick={() => setReceipt(null)}>File another</Button></div>
         </div>
       ) : (
-        <SchemaForm schema="ComplaintFileRequest" submitLabel="Send in confidence" busy={busy} hidden={s.user?.role === "STUDENT" || s.user?.role === "PARENT" ? ["studentId"] : []}
-          onSubmit={async (v) => {
-            setBusy(true); setErr(null);
-            try {
-              setReceipt(await api<Row>("POST", fillPath(expand("~/complaints"), page.values), { body: { ...v, studentId: page.values.student_id }, idempotencyKey: newIdempotencyKey() }));
-              page.bump();
-            } catch (e) { setErr(e); } finally { setBusy(false); }
-          }} />
+        <>
+          {can("GET ~/complaints/people") && <AboutPicker value={about} onChange={setAbout} />}
+          <SchemaForm schema="ComplaintFileRequest" submitLabel="Send in confidence" busy={busy} hidden={family ? ["studentId", "aboutUserId"] : ["aboutUserId"]}
+            onSubmit={async (v) => {
+              setBusy(true); setErr(null);
+              const body: Row = { ...v, aboutUserId: about?.userId };
+              if (family) body.studentId = page.values.student_id;
+              if (!body.studentId) delete body.studentId;
+              if (!body.aboutUserId) delete body.aboutUserId;
+              try {
+                setReceipt(await api<Row>("POST", fillPath(expand("~/complaints"), page.values), { body, idempotencyKey: newIdempotencyKey() }));
+                setAbout(null); page.bump();
+              } catch (e) { setErr(e); } finally { setBusy(false); }
+            }} />
+          {!family && <p className="caption">Name a student only if the complaint concerns one.</p>}
+        </>
       )}
       {s.user?.role === "PARENT" && <p className="caption">About: {s.children.find((c) => c.studentUserId === s.childId)?.firstName ?? "your child"} (change in the top bar).</p>}
       <ErrorNote error={err} />
@@ -171,11 +218,11 @@ function ComplaintList({ rows, onOpen }: { rows: Row[]; onOpen?: (id: string) =>
   if (!rows.length) return <Empty>None.</Empty>;
   return (
     <div className="table-wrap"><table>
-      <thead><tr><th>Filed</th><th>Category</th><th>Student</th><th>Status</th><th>Outcome</th>{onOpen && <th />}</tr></thead>
+      <thead><tr><th>Filed</th><th>Category</th><th>Student</th><th>About</th><th>Status</th><th>Outcome</th>{onOpen && <th />}</tr></thead>
       <tbody>{rows.map((c) => (
         <tr key={String(c.id)}>
           <td>{when(c.filedAt)}</td><td>{String(c.category ?? "").replace(/_/g, " ").toLowerCase()}{c.mandatoryReport ? <> <span className="chip bad">POCSO: report to police</span></> : null}{c.aboutPrincipal ? <> <span className="chip warn">about principal</span></> : null}</td>
-          <td>{String(c.studentName ?? "")}</td><td><Chip value={String(c.status ?? "")} /></td><td>{String(c.outcomeNote ?? "")}</td>
+          <td>{String(c.studentName ?? "")}</td><td>{c.aboutName ? <>{String(c.aboutName)} <span className="caption">{String(c.aboutRole ?? "").toLowerCase()}</span></> : ""}</td><td><Chip value={String(c.status ?? "")} /></td><td>{String(c.outcomeNote ?? "")}</td>
           {onOpen && <td className="row-actions"><Button kind="link" onClick={() => onOpen(String(c.id))}>Open</Button></td>}
         </tr>))}</tbody>
     </table></div>
@@ -184,6 +231,7 @@ function ComplaintList({ rows, onOpen }: { rows: Row[]; onOpen?: (id: string) =>
 
 function HandleComplaints() {
   const page = usePage();
+  const can = useCan();
   const sum = useLoad<Row>("GET ~/complaints/summary");
   const list = useLoad<Row[]>("GET ~/complaints");
   const [open, setOpen] = useState<string | null>(null);
@@ -207,16 +255,17 @@ function HandleComplaints() {
             <>
               <dl className="kv">
                 <dt>Filed</dt><dd>{when(one.data.filedAt)} by {String(one.data.filedByName ?? "")} ({String(one.data.filerRole ?? "").toLowerCase()})</dd>
-                <dt>Student</dt><dd>{String(one.data.studentName ?? "")}</dd>
+                <dt>Student</dt><dd>{String(one.data.studentName ?? "—")}</dd>
+                {one.data.aboutName ? <><dt>About</dt><dd>{String(one.data.aboutName)} ({String(one.data.aboutRole ?? "").toLowerCase()})</dd></> : null}
                 <dt>Category</dt><dd>{String(one.data.category ?? "").replace(/_/g, " ").toLowerCase()}</dd>
                 <dt>Status</dt><dd><Chip value={String(one.data.status ?? "")} /></dd>
               </dl>
               {one.data.mandatoryReport ? <div className="note bad">Sexual abuse: the law (POCSO section 19) requires a report to the police or Special Juvenile Police Unit. Record it under Child protection.</div> : null}
               <h4>What happened</h4><p style={{ whiteSpace: "pre-wrap" }}>{String(one.data.description ?? "")}</p>
-              <SchemaForm schema="ComplaintUpdateRequest" submitLabel="Update" initial={{ status: one.data.status, note: one.data.outcomeNote ?? "" }} onSubmit={async (v) => {
+              {can("POST ~/complaints/{complaint_id}/status") ? <SchemaForm schema="ComplaintUpdateRequest" submitLabel="Update" initial={{ status: one.data.status, note: one.data.outcomeNote ?? "" }} onSubmit={async (v) => {
                 setErr(null);
                 try { await api("POST", fillPath(expand("~/complaints/{complaint_id}/status"), { ...page.values, complaint_id: open }), { body: v }); page.bump(); setOpen(null); } catch (e) { setErr(e); }
-              }} />
+              }} /> : <p className="caption">The principal or a trustee acts on complaints; the platform administrator reads them.</p>}
               <ErrorNote error={err} />
             </>
           )}

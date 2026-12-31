@@ -11,9 +11,12 @@
 import { useState, type ReactNode } from "react";
 import { BookOpen, Briefcase, Building2, CalendarCheck, Check, Crown, GraduationCap, Network, PieChart, UserCog, Users, X } from "lucide-react";
 import { op } from "../api/catalog";
+import { api, fillPath } from "../api/client";
+import { IdPicker } from "../components/IdPicker";
 import { ActionDialog } from "../components/OperationPanel";
 import { BarChart, LineChart } from "../components/Charts";
-import { Card, Chip, Empty, ErrorNote, Segmented, Skeleton, Stat } from "../components/ui";
+import { Button, Card, Chip, Empty, ErrorNote, Modal, Note, Segmented, Skeleton, Stat, useToast } from "../components/ui";
+import { usePage } from "../pageContext";
 import { useCan, useLoad, todayIST } from "./hooks";
 
 type Row = Record<string, unknown>;
@@ -313,7 +316,7 @@ export function OrgChartView() {
 
 export function DepartmentsView() {
   const can = useCan();
-  const { data, error, loading } = useLoad<Dept[]>("GET ~/departments");
+  const { data, error, loading, reload } = useLoad<Dept[]>("GET ~/departments");
   const [open, setOpen] = useState<string | null>(null);
   const [appoint, setAppoint] = useState<Dept | null>(null);
   if (error) return <ErrorNote error={error} />;
@@ -327,22 +330,52 @@ export function DepartmentsView() {
         {deps.map((d) => (
           <button key={d.subjectId} className={`dept-card ${current?.subjectId === d.subjectId ? "active" : ""}`} onClick={() => setOpen(d.subjectId)} aria-pressed={current?.subjectId === d.subjectId}>
             <div className="split"><b>{d.subject}</b><span className="count">{d.teachers.length} teacher{d.teachers.length === 1 ? "" : "s"}</span></div>
-            <div className="caption">{d.hod ? <>Head: <b>{d.hod.name}</b></> : "No head yet"}</div>
+            <div className="caption">{d.hod ? <>Head: <b>{d.hod.name}</b></> : <>No head · <span className="muted">the principal handles it</span></>}</div>
           </button>
         ))}
       </div>
       {current && (
         <Card title={`${current.subject} department`} icon={BookOpen}
           actions={can("PUT ~/subjects/{subject_id}/hod") ? <button className="btn sm" onClick={() => setAppoint(current)}><Crown size={14} aria-hidden /> {current.hod ? "Change head" : "Appoint head"}</button> : undefined}>
+          {!current.hod && <div style={{ marginBottom: 12 }}><Note>{current.subject} has no head of department. The principal marks these teachers' attendance and approves their leave. Appointing a head is optional.</Note></div>}
           <Department d={current} />
         </Card>
       )}
-      {appoint && (
-        <ActionDialog o={op("PUT ~/subjects/{subject_id}/hod")} label={`Head of ${appoint.subject}`} values={{ subject_id: appoint.subjectId }}
-          subtitle="Only a teacher expert in this subject can head it. Leave empty to remove the head."
-          initial={{ teacherId: appoint.hod?.userId ?? "" }} onClose={() => setAppoint(null)} />
-      )}
+      {appoint && <HeadDialog d={appoint} onClose={() => setAppoint(null)} onDone={reload} />}
     </div>
+  );
+}
+
+// Appoint, change or remove a department's head. The picker lists only the
+// subject's experts; the server checks it again.
+function HeadDialog({ d, onClose, onDone }: { d: Dept; onClose: () => void; onDone: () => void }) {
+  const page = usePage();
+  const toast = useToast();
+  const [teacher, setTeacher] = useState(d.hod?.userId ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const save = async (teacherId: string) => {
+    setBusy(true); setErr(null);
+    try {
+      await api("PUT", fillPath(op("PUT ~/subjects/{subject_id}/hod").path, { ...page.values, subject_id: d.subjectId }), { body: { teacherId } });
+      toast(teacherId ? "Head appointed." : "Head removed. The principal handles this department.");
+      onDone(); onClose();
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`Head of ${d.subject}`} subtitle="Optional. Without a head, the principal marks attendance and approves leave." onClose={onClose} side>
+      <div className="form">
+        <IdPicker param="teacher_id" label="Teacher (experts in this subject)" value={teacher} query={{ subjectId: d.subjectId }} onChange={(id) => setTeacher(id)} />
+      </div>
+      <ErrorNote error={err} />
+      <div className="form-actions" style={{ justifyContent: "space-between" }}>
+        {d.hod ? <Button kind="danger" disabled={busy} onClick={() => save("")}>Remove head</Button> : <span />}
+        <span className="split">
+          <Button kind="ghost" onClick={onClose}>Cancel</Button>
+          <Button kind="primary" disabled={busy || !teacher || teacher === d.hod?.userId} onClick={() => save(teacher)}>{busy ? "Saving…" : "Save"}</Button>
+        </span>
+      </div>
+    </Modal>
   );
 }
 

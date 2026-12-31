@@ -18,7 +18,7 @@ describe("UI coverage of the API", () => {
   it("every API operation is on a page, or listed with a reason", () => {
     const missing = operations.map((o) => o.key).filter((k) => !placed.has(k) && !NOT_CALLED[k]);
     expect(missing).toEqual([]);
-    expect(operations.length).toBe(284);
+    expect(operations.length).toBe(289);
   });
 
   it("every role reaches every operation it may call", () => {
@@ -60,13 +60,39 @@ describe("UI coverage of the API", () => {
     const fees = menuFor({ role: "STAFF", permissions: ["fees.collect", "fees.read"], disabledModules: [] }).flatMap((s) => s.pages.map((p) => p.id));
     expect(none).not.toContain("collect");
     expect(fees).toContain("collect");
-    expect(none).not.toContain("complaints");
-    expect(menuFor({ role: "STAFF", permissions: ["complaints.handle"], disabledModules: [] }).flatMap((s) => s.pages.map((p) => p.id))).toContain("complaints");
+    // Every staff member may file a complaint; only "complaints.handle" reads the school's.
+    expect(none).toContain("complaints");
+    expect(allowed(op("GET ~/complaints"), "STAFF", [])).toBe(false);
+    expect(allowed(op("GET ~/complaints"), "STAFF", ["complaints.handle"])).toBe(true);
   });
 
-  it("the complaint box is never shown to teachers, accountants or the platform admin", () => {
-    for (const role of ["TEACHER", "ACCOUNTANT", "ADMIN"] as Role[]) {
-      expect(menuFor({ role, permissions: [], disabledModules: [] }).flatMap((s) => s.pages.map((p) => p.id)), role).not.toContain("complaints");
+  it("everyone in a school may file a complaint; only the principal, admin and trustees handle them", () => {
+    for (const role of ["TEACHER", "ACCOUNTANT", "STUDENT", "PARENT", "PRINCIPAL", "ADMIN"] as Role[]) {
+      expect(menuFor({ role, permissions: [], disabledModules: [] }).flatMap((s) => s.pages.map((p) => p.id)), role).toContain("complaints");
+    }
+    for (const role of ["TEACHER", "ACCOUNTANT", "STUDENT", "PARENT"] as Role[]) {
+      expect(allowed(op("GET ~/complaints"), role, []), role).toBe(false);
+      expect(allowed(op("POST ~/complaints"), role, []), role).toBe(true);
+    }
+    for (const role of ["PRINCIPAL", "ADMIN"] as Role[]) expect(allowed(op("POST ~/complaints"), role, []), role).toBe(false);
+  });
+
+  it("a role permission the school switched off hides its pages and tabs", () => {
+    const blocked = ["POST ~/exams/{exam_id}/results", "POST ~/exams/{exam_id}/results/bulk", "PUT ~/exams/{exam_id}/results/{result_id}", "DELETE ~/exams/{exam_id}/results/{result_id}"].map(expand);
+    const w = { role: "TEACHER" as Role, permissions: [], disabledModules: [] };
+    expect(allowed(op("POST ~/exams/{exam_id}/results/bulk"), "TEACHER", [], blocked)).toBe(false);
+    expect(allowed(op("GET ~/exams/{exam_id}/results"), "TEACHER", [], blocked)).toBe(true);
+    // A whole tab goes when every operation on it is switched off.
+    const all = ["GET ~/departments", "GET ~/departments/{subject_id}/teacher-attendance", "POST ~/departments/{subject_id}/teacher-attendance", "GET ~/departments/{subject_id}/leave-requests", "POST ~/departments/{subject_id}/leave-requests/{leave_id}/review"].map(expand);
+    const pages = (b?: string[]) => menuFor({ ...w, blocked: b }).flatMap((s) => s.pages.flatMap((p) => p.tabs.map((t) => p.id + "/" + t.id)));
+    expect(pages().some((x) => x.includes("department"))).toBe(true);
+    expect(pages(all).some((x) => x.includes("department"))).toBe(false);
+  });
+
+  it("only the principal and the platform admin see role permissions", () => {
+    for (const role of ROLES) {
+      const ids = menuFor({ role, permissions: [], disabledModules: [] }).flatMap((s) => s.pages.map((p) => p.id));
+      expect(ids.includes("role-permissions"), role).toBe(role === "PRINCIPAL" || role === "ADMIN");
     }
   });
 });

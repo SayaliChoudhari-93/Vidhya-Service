@@ -40,8 +40,8 @@ func TestComplaintBoxIsConfidential(t *testing.T) {
 	e.must(403, "POST", base+"/complaints", w.Parent1Tok, fileBody(w.Student3, "BULLYING", false))
 	e.must(404, "POST", base+"/complaints", w.Parent1Tok, fileBody(other.Student1, "BULLYING", false))
 	e.must(400, "POST", base+"/complaints", w.Parent1Tok, map[string]interface{}{"category": "BULLYING", "description": complaintText})
-	// Staff do not file here (they raise child-protection concerns).
-	for _, tok := range []string{w.Teacher1Tok, w.AccountantTok, w.PrincipalTok, e.admin} {
+	// The principal and the platform admin read the box; they do not file.
+	for _, tok := range []string{w.PrincipalTok, e.admin} {
 		e.must(403, "POST", base+"/complaints", tok, fileBody(w.Student1, "BULLYING", false))
 	}
 
@@ -82,12 +82,17 @@ func TestComplaintBoxIsConfidential(t *testing.T) {
 	e.must(200, "GET", base+"/complaints/"+sid, w.Student1Tok, nil)
 	e.must(404, "GET", base+"/complaints/"+pid, w.Student1Tok, nil) // filed by the parent
 	e.must(404, "GET", base+"/complaints/"+sid, w.Parent3Tok, nil)
-	for _, tok := range []string{w.Teacher1Tok, w.Teacher2Tok, w.AccountantTok, e.admin} {
+	for _, tok := range []string{w.Teacher1Tok, w.Teacher2Tok, w.AccountantTok} {
 		e.must(403, "GET", base+"/complaints", tok, nil)
 		e.must(403, "GET", base+"/complaints/summary", tok, nil)
-		e.must(403, "GET", base+"/complaints/"+sid, tok, nil)
+		e.must(404, "GET", base+"/complaints/"+sid, tok, nil)
 		e.must(403, "POST", base+"/complaints/"+sid+"/status", tok, map[string]string{"status": "IN_PROGRESS"})
 	}
+	// The platform admin reads, but does not act.
+	require.Len(t, e.must(200, "GET", base+"/complaints", e.admin, nil).list(), 2)
+	e.must(200, "GET", base+"/complaints/summary", e.admin, nil)
+	e.must(200, "GET", base+"/complaints/"+sid, e.admin, nil)
+	e.must(403, "POST", base+"/complaints/"+sid+"/status", e.admin, map[string]string{"status": "IN_PROGRESS"})
 	// Another school sees nothing of ours.
 	e.must(403, "GET", base+"/complaints", other.PrincipalTok, nil)
 	e.must(404, "GET", "/v1/schools/"+other.SchoolID+"/complaints/"+sid, other.PrincipalTok, nil)
@@ -212,4 +217,176 @@ func TestComplaintDailySummary(t *testing.T) {
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, n, 0)
 	require.EqualValues(t, 1, e.count(&model.NotificationOutbox{}, "recipient = ? AND subject LIKE ?", "principal@cbd.test", "%Complaint box,%"))
+}
+
+const staffComplaint = "During the staff meeting he shouted at me and threatened to spoil my appraisal if I raise the timetable issue again."
+
+// Anyone at the school files: a teacher about another teacher, a student
+// or a parent; an accountant; a STAFF member. Only the filer, the
+// principal, trustees and the platform admin read it; never the person it
+// is about, other teachers, or another school.
+func TestComplaintBox_AnyoneFilesAboutAnyone(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedPTM("CBA")
+	other := e.seedSchool("CBA2")
+	base := "/v1/schools/" + w.SchoolID
+	file := func(tok string, body map[string]interface{}) map[string]interface{} {
+		body["description"] = staffComplaint
+		return e.must(201, "POST", base+"/complaints", tok, body).m()
+	}
+
+	// Teacher1 about Teacher2: no child involved.
+	t1 := file(w.Teacher1Tok, map[string]interface{}{"category": "harassment", "aboutUserId": w.Teacher2})
+	require.Equal(t, "HARASSMENT", t1["category"])
+	require.Equal(t, w.Teacher2, t1["aboutUserId"])
+	require.Equal(t, "TEACHER", t1["aboutRole"])
+	require.Equal(t, "TEACHER", t1["filerRole"])
+	require.Nil(t, t1["studentId"])
+	require.Equal(t, false, t1["mandatoryReport"])
+	// A teacher about a student and about a parent; an accountant about a
+	// parent; a STAFF member with no one named.
+	t2 := file(w.Teacher2Tok, map[string]interface{}{"category": "MISCONDUCT", "studentId": w.Student3})
+	t3 := file(w.Teacher1Tok, map[string]interface{}{"category": "MISCONDUCT", "aboutUserId": w.Parent1})
+	acc := file(w.AccountantTok, map[string]interface{}{"category": "HARASSMENT", "aboutUserId": w.Parent1})
+	staffID := e.staffUser(w.world, "Bus")
+	e.assign(w.world, staffID, e.customRole(w.world, "Bus attendant", model.PermStudentsDirectory))
+	staffTok := e.tokenFor(staffID)
+	st := file(staffTok, map[string]interface{}{"category": "OTHER"})
+	// A parent names the teacher their child's complaint is about.
+	par := file(w.Parent1Tok, map[string]interface{}{"category": "BULLYING", "studentId": w.Student1, "aboutUserId": w.Teacher1})
+
+	// Validation: not about yourself, not about the platform admin or a
+	// person of another school, a real student, a known category.
+	e.must(400, "POST", base+"/complaints", w.Teacher1Tok, map[string]interface{}{"category": "OTHER", "description": staffComplaint, "aboutUserId": w.Teacher1})
+	for _, id := range []string{other.Teacher1, other.Parent1, "no-such-user"} {
+		e.must(404, "POST", base+"/complaints", w.Teacher1Tok, map[string]interface{}{"category": "OTHER", "description": staffComplaint, "aboutUserId": id})
+	}
+	e.must(404, "POST", base+"/complaints", w.Teacher1Tok, map[string]interface{}{"category": "OTHER", "description": staffComplaint, "studentId": other.Student1})
+	e.must(400, "POST", base+"/complaints", w.Teacher1Tok, map[string]interface{}{"category": "GOSSIP", "description": staffComplaint})
+	// A family still names their child.
+	e.must(400, "POST", base+"/complaints", w.Parent1Tok, map[string]interface{}{"category": "BULLYING", "description": staffComplaint, "aboutUserId": w.Teacher1})
+
+	// The principal is told and reads all six; the platform admin too.
+	all := e.must(200, "GET", base+"/complaints", w.PrincipalTok, nil).list()
+	require.Len(t, all, 6)
+	require.Len(t, e.must(200, "GET", base+"/complaints", e.admin, nil).list(), 6)
+	require.EqualValues(t, 6, e.must(200, "GET", base+"/complaints/summary", w.PrincipalTok, nil).m()["total"])
+	for _, id := range []interface{}{t1["id"], t2["id"], t3["id"], acc["id"], st["id"], par["id"]} {
+		e.must(200, "GET", base+"/complaints/"+id.(string), w.PrincipalTok, nil)
+		e.must(200, "GET", base+"/complaints/"+id.(string), e.admin, nil)
+	}
+
+	// Each filer sees only their own.
+	mine := func(tok string) []string {
+		out := []string{}
+		for _, c := range e.must(200, "GET", base+"/me/complaints", tok, nil).list() {
+			out = append(out, c["id"].(string))
+		}
+		return out
+	}
+	require.ElementsMatch(t, []string{t1["id"].(string), t3["id"].(string)}, mine(w.Teacher1Tok))
+	require.ElementsMatch(t, []string{t2["id"].(string)}, mine(w.Teacher2Tok))
+	require.ElementsMatch(t, []string{acc["id"].(string)}, mine(w.AccountantTok))
+	require.ElementsMatch(t, []string{st["id"].(string)}, mine(staffTok))
+	e.must(200, "GET", base+"/complaints/"+t1["id"].(string), w.Teacher1Tok, nil)
+	e.must(200, "GET", base+"/complaints/"+acc["id"].(string), w.AccountantTok, nil)
+
+	// Nobody else: not the person it is about, not other teachers or the
+	// accountant, not the student or parent concerned, not the box's
+	// lists, not another school.
+	e.must(404, "GET", base+"/complaints/"+t1["id"].(string), w.Teacher2Tok, nil)  // about Teacher2
+	e.must(404, "GET", base+"/complaints/"+par["id"].(string), w.Teacher1Tok, nil) // about Teacher1
+	e.must(404, "GET", base+"/complaints/"+t2["id"].(string), w.Teacher1Tok, nil)
+	e.must(404, "GET", base+"/complaints/"+t3["id"].(string), w.AccountantTok, nil)
+	e.must(404, "GET", base+"/complaints/"+t3["id"].(string), w.Parent1Tok, nil) // about Parent1
+	e.must(404, "GET", base+"/complaints/"+t2["id"].(string), w.Parent3Tok, nil) // about their child
+	e.must(404, "GET", base+"/complaints/"+t2["id"].(string), w.Student1Tok, nil)
+	for _, tok := range []string{w.Teacher1Tok, w.Teacher2Tok, w.AccountantTok, w.Parent1Tok, w.Student1Tok, staffTok} {
+		e.must(403, "GET", base+"/complaints", tok, nil)
+		e.must(403, "GET", base+"/complaints/summary", tok, nil)
+		e.must(403, "POST", base+"/complaints/"+t1["id"].(string)+"/status", tok, map[string]string{"status": "IN_PROGRESS"})
+	}
+	for _, tok := range []string{other.PrincipalTok, other.Teacher1Tok} {
+		require.Contains(t, []int{403, 404}, e.req("GET", base+"/complaints/"+t1["id"].(string), tok, nil).Code)
+		require.Contains(t, []int{403, 404}, e.req("POST", base+"/complaints", tok, map[string]interface{}{"category": "OTHER", "description": staffComplaint}).Code)
+	}
+	require.Empty(t, e.must(200, "GET", "/v1/schools/"+other.SchoolID+"/complaints", other.PrincipalTok, nil).list())
+	require.Empty(t, e.must(200, "GET", "/v1/schools/"+other.SchoolID+"/me/complaints", other.Teacher1Tok, nil).list())
+
+	// The principal acts; the admin reads only; the filer is told.
+	e.must(403, "POST", base+"/complaints/"+t1["id"].(string)+"/status", e.admin, map[string]string{"status": "IN_PROGRESS"})
+	e.must(200, "POST", base+"/complaints/"+t1["id"].(string)+"/status", w.PrincipalTok, map[string]string{"status": "RESOLVED", "note": "Both teachers met the principal; the timetable issue is reassigned."})
+	require.Equal(t, []string{model.NotifyComplaintUpdated}, e.inboxKinds(base, w.Teacher1Tok))
+	require.Empty(t, e.inboxKinds(base, w.Teacher2Tok), "the person it is about is not told")
+}
+
+// A complaint naming the principal is a complaint about the principal:
+// hidden from them, read by trustees and the platform admin.
+func TestComplaintBox_NamingThePrincipalHidesItFromThem(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedPTM("CBN")
+	base := "/v1/schools/" + w.SchoolID
+	_, tTok := e.trustee(w.world, "Meera")
+	rec := e.must(201, "POST", base+"/complaints", w.Teacher1Tok, map[string]interface{}{
+		"category": "HARASSMENT", "description": staffComplaint, "aboutUserId": w.Principal}).m()
+	id := rec["id"].(string)
+	require.Equal(t, true, rec["aboutPrincipal"])
+	require.Empty(t, e.must(200, "GET", base+"/complaints", w.PrincipalTok, nil).list())
+	require.EqualValues(t, 0, e.must(200, "GET", base+"/complaints/summary", w.PrincipalTok, nil).m()["total"])
+	e.must(404, "GET", base+"/complaints/"+id, w.PrincipalTok, nil)
+	require.Empty(t, e.inboxKinds(base, w.PrincipalTok))
+	require.Len(t, e.must(200, "GET", base+"/complaints", tTok, nil).list(), 1)
+	require.Len(t, e.must(200, "GET", base+"/complaints", e.admin, nil).list(), 1)
+	e.must(200, "GET", base+"/complaints/"+id, e.admin, nil)
+	e.must(200, "POST", base+"/complaints/"+id+"/status", tTok, map[string]string{"status": "IN_PROGRESS"})
+}
+
+// Filers find whom a complaint is about by name: names and roles only.
+// Families choose among the school's staff; staff among everyone. Never
+// the platform admin, the caller or another school.
+func TestComplaintBox_PeopleSearch(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedPTM("CBS")
+	other := e.seedSchool("CBS2")
+	base := "/v1/schools/" + w.SchoolID
+	roles := func(rows []map[string]interface{}) map[string]bool {
+		out := map[string]bool{}
+		for _, r := range rows {
+			out[r["role"].(string)] = true
+			require.NotContains(t, r, "email")
+			require.NotContains(t, r, "phone")
+		}
+		return out
+	}
+	ids := func(rows []map[string]interface{}) []string {
+		out := []string{}
+		for _, r := range rows {
+			out = append(out, r["userId"].(string))
+		}
+		return out
+	}
+	// "Tea" matches both teachers; "o" is too short.
+	got := e.must(200, "GET", base+"/complaints/people?q=tea", w.Teacher1Tok, nil).list()
+	require.Equal(t, []string{w.Teacher2}, ids(got), "never the caller")
+	require.ElementsMatch(t, []string{w.Teacher1, w.Teacher2}, ids(e.must(200, "GET", base+"/complaints/people?q=TEA", w.Parent1Tok, nil).list()))
+	e.must(400, "GET", base+"/complaints/people?q=o", w.Teacher1Tok, nil)
+	e.must(400, "GET", base+"/complaints/people", w.Teacher1Tok, nil)
+	e.must(400, "GET", base+"/complaints/people?q="+strings.Repeat("a", 61), w.Teacher1Tok, nil)
+
+	// The seeded students and parents are named "Stu" and "Par".
+	require.True(t, roles(e.must(200, "GET", base+"/complaints/people?q=stu", w.Teacher1Tok, nil).list())["STUDENT"])
+	require.Empty(t, e.must(200, "GET", base+"/complaints/people?q=stu", w.Parent1Tok, nil).list(), "families choose among staff only")
+	require.Empty(t, e.must(200, "GET", base+"/complaints/people?q=stu", w.Student1Tok, nil).list())
+	require.True(t, roles(e.must(200, "GET", base+"/complaints/people?q=pri", w.Student1Tok, nil).list())["PRINCIPAL"])
+	// Another school's people never appear; % and _ are literal.
+	for _, q := range []string{"school", "%25", "_"} {
+		for _, r := range e.must(200, "GET", base+"/complaints/people?q="+q+"x", w.Teacher1Tok, nil).list() {
+			require.NotEqual(t, other.Teacher1, r["userId"])
+		}
+	}
+	require.NotContains(t, ids(e.must(200, "GET", base+"/complaints/people?q=tea", w.AccountantTok, nil).list()), other.Teacher1)
+	// The principal and the admin read the box instead; another school is refused.
+	for _, tok := range []string{w.PrincipalTok, e.admin, other.Teacher1Tok} {
+		require.True(t, forbiddenByRole(e.req("GET", base+"/complaints/people?q=tea", tok, nil)) || e.req("GET", base+"/complaints/people?q=tea", tok, nil).Code == 403)
+	}
 }

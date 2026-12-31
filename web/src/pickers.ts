@@ -46,6 +46,7 @@ export const PICKERS: Record<string, Picker> = {
   slot_id: { list: "GET ~/timetable", id: (r) => s(r.id), label: (r) => `${s(r.className)} · ${DAYS[Number(r.dayOfWeek)] ?? s(r.dayOfWeek)} P${s(r.periodNumber)} · ${s(r.subjectName)}` },
   change_id: { list: "GET ~/profile-changes", id: (r) => s(r.id), label: (r) => `${s(r.requestedByName)} · ${s(r.field)} · ${s(r.status)}` },
   role_id: { list: "GET ~/custom-roles", id: (r) => s(r.id), label: (r) => s(r.name) },
+  role: { list: "GET ~/role-permissions", id: (r) => s(r.role), label: (r) => s(r.role).charAt(0) + s(r.role).slice(1).toLowerCase() },
   assignment_id: { list: "GET ~/staff/{user_id}/assignments", id: (r) => s(r.id), label: (r) => `${s(r.customRoleId)} · from ${s(r.validFrom).slice(0, 10)}`, needs: ["user_id"] },
   notification_id: { list: "GET ~/me/notifications", id: (r) => s(r.id), label: (r) => s(r.title), rows: (d) => ((d as { notifications?: Row[] })?.notifications ?? []) },
   block_id: { list: "GET ~/students/{student_id}/parent-blocks", id: (r) => s(r.id), label: (r) => `${s(r.parentFirstName)} ${s(r.parentLastName)} · ${s(r.orderReference)}`, needs: ["student_id"] },

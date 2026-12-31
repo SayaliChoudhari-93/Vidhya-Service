@@ -34,9 +34,12 @@ export function hasOp(short: string): boolean {
 }
 
 /** May this user call the operation at all? (The server narrows further.) */
-export function allowed(o: Operation, role: Role, permissions: string[]): boolean {
+/** blocked: operation keys the school switched off for the role (role
+ * permissions, GET ~/me/role-permissions); the server refuses them too. */
+export function allowed(o: Operation, role: Role, permissions: string[], blocked: string[] = []): boolean {
   if (o.public) return true;
   if (!o.roles.includes(role)) return false;
+  if (blocked.includes(o.key)) return false;
   if (role === "STAFF" && o.staffPermission) return permissions.includes(o.staffPermission);
   return true;
 }

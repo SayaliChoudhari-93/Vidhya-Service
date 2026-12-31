@@ -45,6 +45,7 @@ import (
 	"vidhya-service/src/services/privacy"
 	"vidhya-service/src/services/records"
 	"vidhya-service/src/services/retention"
+	"vidhya-service/src/services/rolepolicy"
 	"vidhya-service/src/services/school"
 	"vidhya-service/src/services/schoolview"
 	"vidhya-service/src/services/sensitive"
@@ -92,7 +93,9 @@ type App struct {
 	// OrgChart builds the organisation chart and the school charts data.
 	OrgChart *orgchart.Service
 	// Departments holds subject expertise and heads of department.
-	Departments       *department.Service
+	Departments *department.Service
+	// RolePolicy holds each school's role permissions (on or off).
+	RolePolicy        *rolepolicy.Service
 	GradingService    *grading.Service
 	OnboardingService *onboarding.Service
 	StaffService      *staff.Service
@@ -239,6 +242,7 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.AnalyticsService = analytics.NewService(pilotRepo)
 	a.OrgChart = orgchart.NewService(gormDB)
 	a.Departments = department.NewService(gormDB)
+	a.RolePolicy = rolepolicy.NewService(gormDB)
 	a.OnboardingService = onboarding.NewService(gormDB, a.AuthService)
 	a.StaffService = staff.NewService(repository.NewStaffRepository(gormDB), a.AuthService)
 	a.ActivityService = activity.NewService(repository.NewActivityRepository(gormDB))

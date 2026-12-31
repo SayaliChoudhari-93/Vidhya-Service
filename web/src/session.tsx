@@ -1,5 +1,6 @@
 // Who is signed in, which school, which child (parents), which custom-role
-// permissions (STAFF) and which modules the school switched off.
+// permissions (STAFF), which role permissions and which modules the school
+// switched off.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, keepSignedIn, onSessionExpired, refreshSession, restoreToken, setKeepSignedIn, setToken } from "./api/client";
 import type { Role } from "./api/catalog";
@@ -12,6 +13,7 @@ export interface Session {
   schoolId: string | null; // the school being worked in (ADMIN may switch)
   setSchoolId: (id: string) => void;
   permissions: string[]; // STAFF custom-role permissions
+  blocked: string[]; // operations the school switched off for this role
   disabledModules: string[];
   children: Child[];
   childId: string | null; // parent: the child every page is about
@@ -39,6 +41,7 @@ export function SessionProvider({ children: kids }: { children: ReactNode }) {
   const [schoolId, setSchoolIdState] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<string[]>([]);
   const [disabledModules, setDisabled] = useState<string[]>([]);
+  const [blocked, setBlocked] = useState<string[]>([]);
   const [children, setChildren] = useState<Child[]>([]);
   const [childId, setChildIdState] = useState<string | null>(null);
   const [yearId, setYearId] = useState<string | null>(null);
@@ -47,12 +50,17 @@ export function SessionProvider({ children: kids }: { children: ReactNode }) {
   const loadSchool = useCallback(async (u: User, sid: string | null) => {
     setPermissions([]);
     setDisabled([]);
+    setBlocked([]);
     setChildren([]);
     if (!sid) return;
     const base = `/v1/schools/${encodeURIComponent(sid)}`;
     if (u.role === "STAFF") {
       const p = await api<{ permission: string }[]>("GET", base + "/me/permissions").catch(() => []);
       setPermissions(p.map((x) => x.permission));
+    }
+    if (u.role !== "STAFF" && u.role !== "ADMIN") {
+      const rp = await api<{ blockedRoutes?: string[] }>("GET", base + "/me/role-permissions").catch(() => ({ blockedRoutes: [] }));
+      setBlocked(rp.blockedRoutes || []);
     }
     if (u.role !== "STAFF") {
       const st = await api<{ disabledModules?: string[] }>("GET", base + "/settings").catch(() => ({ disabledModules: [] }));
@@ -95,7 +103,7 @@ export function SessionProvider({ children: kids }: { children: ReactNode }) {
   }, [load]);
 
   const value = useMemo<Session>(() => ({
-    user, ready, schoolId, permissions, disabledModules, children, childId, yearId, mfaSetupRequired,
+    user, ready, schoolId, permissions, blocked, disabledModules, children, childId, yearId, mfaSetupRequired,
     setMfaSetupRequired,
     setYearId,
     setChildId: setChildIdState,
@@ -118,7 +126,7 @@ export function SessionProvider({ children: kids }: { children: ReactNode }) {
       setUser(null);
     },
     reload: load,
-  }), [user, ready, schoolId, permissions, disabledModules, children, childId, yearId, mfaSetupRequired, load, loadSchool]);
+  }), [user, ready, schoolId, permissions, blocked, disabledModules, children, childId, yearId, mfaSetupRequired, load, loadSchool]);
 
   return <Ctx.Provider value={value}>{kids}</Ctx.Provider>;
 }

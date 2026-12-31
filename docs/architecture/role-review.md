@@ -98,6 +98,12 @@ on their own record: their own leave goes to the principal. They do not
 edit teacher profiles, appoint heads or change expertise (principal and
 admin only).
 
+**No head.** A head is optional. Where a subject has none, or the school
+has switched off "Heads of department" for teachers, the principal marks
+attendance and decides leave (`TestHOD_Optional_PrincipalHandlesWithoutAHead`,
+`TestRolePermissions_HeadsOfDepartmentCanBeSwitchedOff`). A head decides
+pending leave only; the principal's decision is final.
+
 ## Vice principal
 
 A teacher with the designation `VICE_PRINCIPAL`. Same access as any teacher
@@ -268,10 +274,30 @@ reaches nothing else.
 
 ---
 
+## Role permissions (every fixed role)
+
+Each fixed role has default permissions (`model/role_permission.go`). The
+principal switches those of teachers, accountants, parents and students on
+or off for their school; the platform admin also the principal's. A switch
+can only take away: every permission gates routes the role already reaches,
+so the role tables below remain the upper limit
+(`TestRoleCapabilityCatalogueIsSafe`). Rights no school may remove: signing
+in and two-factor, notifications, privacy notice and data requests,
+consents, the complaint box, child-protection reports.
+
+| Who | May change | Never |
+|-----|------------|-------|
+| Platform admin | Every configurable role, including the principal | Their own (not configurable) |
+| Principal | Teachers, accountants, parents, students | The principal's own; another school |
+| Everyone else | Nothing (sees what is switched off for them) | Any role |
+
 ## What changed in this review
 
 | Change | Why |
 |--------|-----|
+| Role permissions (`/role-permissions`, `/me/role-permissions`) | Schools differ: one has no heads of department, another does not let teachers see fees. The principal sets what each role may do, within the defaults. |
+| Optional heads of department | Some schools have no heads, or heads for some subjects only; the principal handles the rest. |
+| Complaint box for everyone | Staff need a confidential channel too (a teacher about a colleague). The platform admin reads complaints for oversight, but acts on none. |
 | Parent-teacher meetings (`/meetings`, `/me/meetings`, `/students/{id}/meetings`) | Teachers schedule a meeting with an agenda and slots. Parents are told by email and in the app, accept or decline, and read notes afterwards. |
 | In-app notifications (`/me/notifications`) | Each person has a notifications page with an unread badge. |
 | Holidays and term dates for everyone signed in | Students, parents and the accountant could not see the school calendar. |

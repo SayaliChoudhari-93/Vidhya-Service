@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -28,6 +29,9 @@ type ComplaintRow struct {
 	StudentLastName  string
 	FilerFirstName   string
 	FilerLastName    string
+	AboutFirstName   string
+	AboutLastName    string
+	AboutRole        string
 }
 
 // ComplaintFilter narrows a list.
@@ -37,14 +41,19 @@ type ComplaintFilter struct {
 	// them are for the trustees only.
 	IncludeAboutPrincipal bool
 	FiledBy               string // "" = anyone
+	// NotAbout leaves out complaints about this person: nobody reads a
+	// complaint about themself.
+	NotAbout string
 }
 
 func (r *ComplaintRepository) rows(ctx context.Context) *gorm.DB {
 	return r.db.WithContext(ctx).Table("complaints c").
 		Select("c.*, su.first_name AS student_first_name, su.last_name AS student_last_name, " +
-			"fu.first_name AS filer_first_name, fu.last_name AS filer_last_name").
-		Joins("JOIN users su ON su.id = c.student_user_id").
-		Joins("LEFT JOIN users fu ON fu.id = c.filed_by")
+			"fu.first_name AS filer_first_name, fu.last_name AS filer_last_name, " +
+			"au.first_name AS about_first_name, au.last_name AS about_last_name, au.role AS about_role").
+		Joins("LEFT JOIN users su ON su.id = c.student_user_id").
+		Joins("LEFT JOIN users fu ON fu.id = c.filed_by").
+		Joins("LEFT JOIN users au ON au.id = c.about_user_id")
 }
 
 // Create stores a new complaint.
@@ -76,6 +85,9 @@ func (r *ComplaintRepository) List(ctx context.Context, schoolID string, f Compl
 	}
 	if f.FiledBy != "" {
 		q = q.Where("c.filed_by = ?", f.FiledBy)
+	}
+	if f.NotAbout != "" {
+		q = q.Where("(c.about_user_id IS NULL OR c.about_user_id <> ?)", f.NotAbout)
 	}
 	var rows []ComplaintRow
 	if err := q.Order("c.filed_at DESC, c.id").Limit(500).Scan(&rows).Error; err != nil {
@@ -191,6 +203,51 @@ func (r *ComplaintRepository) Person(ctx context.Context, schoolID, userID strin
 		return nil, err
 	}
 	return &out, nil
+}
+
+// SchoolMember returns an active, signed-up member of the school (not the
+// platform admin), for naming who a complaint is about.
+func (r *ComplaintRepository) SchoolMember(ctx context.Context, schoolID, userID string) (*Recipient, error) {
+	var out Recipient
+	err := r.db.WithContext(ctx).Model(&model.User{}).
+		Select("id AS user_id, first_name, email, role").
+		Where("school_id = ? AND id = ? AND is_active = ? AND deleted_at IS NULL AND role <> ?", schoolID, userID, true, model.RoleAdmin).Take(&out).Error
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PersonRef names a member of the school, for choosing who a complaint is
+// about: no contact details.
+type PersonRef struct {
+	UserID string     `json:"userId"`
+	Name   string     `json:"name"`
+	Role   model.Role `json:"role"`
+}
+
+// SearchPeople finds active members of the school by name, among roles.
+func (r *ComplaintRepository) SearchPeople(ctx context.Context, schoolID, q string, roles []model.Role, exclude string, limit int) ([]PersonRef, error) {
+	like := "%" + escapeLike(strings.ToLower(q)) + "%"
+	var rows []struct {
+		UserID    string
+		FirstName string
+		LastName  string
+		Role      model.Role
+	}
+	err := r.db.WithContext(ctx).Model(&model.User{}).
+		Select("id AS user_id, first_name, last_name, role").
+		Where("school_id = ? AND is_active = ? AND deleted_at IS NULL AND role IN ? AND id <> ?", schoolID, true, roles, exclude).
+		Where(`(LOWER(first_name) LIKE ? ESCAPE '\' OR LOWER(last_name) LIKE ? ESCAPE '\' OR LOWER(first_name || ' ' || last_name) LIKE ? ESCAPE '\')`, like, like, like).
+		Order("first_name, last_name, id").Limit(limit).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("ComplaintRepository.SearchPeople: %w", err)
+	}
+	out := make([]PersonRef, 0, len(rows))
+	for _, p := range rows {
+		out = append(out, PersonRef{UserID: p.UserID, Name: strings.TrimSpace(p.FirstName + " " + p.LastName), Role: p.Role})
+	}
+	return out, nil
 }
 
 // ActiveSchools returns the IDs of active schools (for the daily summary).

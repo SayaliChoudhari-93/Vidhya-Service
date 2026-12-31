@@ -64,7 +64,7 @@ const pmSetup = "Set up a sample school"
 var folderOrder = []string{
 	"Auth", "Two-factor sign-in", "Schools", "Onboarding", "Users", "Calendar", "Classes and subjects", "People", "Students",
 	"Timetable and homework", "Attendance", "Exams and marks", "Fees", "Announcements", "Leave",
-	"Departments", "Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Settings",
+	"Departments", "Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Role permissions", "Settings",
 	"Me", "Profile changes", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "System",
 }
 
@@ -302,6 +302,7 @@ var pmTokens = map[string]string{
 	sp + "/students/{student_id}/consents/parent":               "parentToken",
 	sp + "/complaints":                                          "parentToken",
 	"GET /v1/schools/{school_id}/me/complaints":                 "parentToken",
+	"GET /v1/schools/{school_id}/complaints/people":             "parentToken",
 	sp + "/me/profile-changes":                                  "parentToken",
 	"GET /v1/schools/{school_id}/me/profile-changes":            "parentToken",
 	"GET /v1/schools/{school_id}/complaints/{complaint_id}":     "parentToken",
@@ -355,6 +356,7 @@ var pmOverrides = map[string]map[string]interface{}{
 	"PUT /v1/schools/{school_id}/teachers/{teacher_id}/expertise":     {"subjectIds": []string{"{{subject_id}}"}},
 	"PUT /v1/schools/{school_id}/subjects/{subject_id}/hod":           {"teacherId": "{{teacher_id}}"},
 	sp + "/me/profile-changes":                                        {"field": model.ProfileFieldPhone, "newValue": "+91 98100 00999", "studentUserId": nil, "note": "My new mobile number"},
+	"PUT /v1/schools/{school_id}/role-permissions/{role}":             {"permissions": map[string]bool{"teacher.fees.view": false}},
 	"PUT /v1/schools/{school_id}/custom-roles/{role_id}":              {"permissions": []string{string(model.PermStudentsDirectory)}},
 	"PUT /v1/schools/{school_id}/settings":                            {"childProtectionOfficerId": "{{teacher_id}}", "disabledModules": []string{}, "board": "CBSE", "attendanceMinPercent": 75},
 	"PUT /v1/schools/{school_id}/fee-policy":                          {"lateFeeType": "FLAT", "paymentModes": []string{"CASH", "UPI"}, "lateFeeMax": 500, "lateFeeAmount": 50},
@@ -362,7 +364,7 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/security-incidents/{incident_id}/notify-families":          {"allStudents": true, "studentIds": nil, "classIds": nil},
 	"PUT /v1/schools/{school_id}/security-incidents/{incident_id}":    {"severity": "LOW", "status": "CONTAINED", "detectedAt": "{{now}}", "certInReportedAt": nil, "boardReportedAt": nil, "familiesNotifiedAt": nil, "containedAt": nil, "resolvedAt": nil},
 	sp + "/child-protection-concerns/{concern_id}/status":             {"status": "CLOSED"},
-	sp + "/complaints": {"category": model.ComplaintBullying, "aboutPrincipal": false,
+	sp + "/complaints": {"category": model.ComplaintBullying, "aboutPrincipal": false, "studentId": "{{student_id}}", "aboutUserId": "{{teacher_id}}",
 		"description": "Older boys take my son's lunch every day near the bus stop and push him."},
 	sp + "/students/{student_id}/family-concerns": {"topic": "WELLBEING", "subject": "Seems quiet after lunch",
 		"message": "She has been quiet after the lunch break this week. Is everything all right at home?"},
@@ -427,11 +429,12 @@ var pmExpect = map[string][]int{
 	"PUT /v1/schools/{school_id}/meetings/{meeting_id}/outcome":    {200, 409},
 	"PUT /v1/schools/{school_id}/activities/{activity_id}/results": {200, 409},
 	sp + "/activities/{activity_id}/complete":                      {200, 409},
-	// The run signs in as the platform admin, who may not read the
-	// complaint box: send these with the principal's token to see 200.
-	"GET /v1/schools/{school_id}/complaints":         {200, 403},
-	"GET /v1/schools/{school_id}/complaints/summary": {200, 403},
-	sp + "/complaints/{complaint_id}/status":         {200, 403},
+	// The run signs in as the platform admin, who reads the complaint box
+	// but does not act on it: send this with the principal's token to see 200.
+	sp + "/complaints/{complaint_id}/status": {200, 403},
+	// A head decides only pending leave; the sample leave may already be
+	// decided by the principal earlier in the run.
+	sp + "/departments/{subject_id}/leave-requests/{leave_id}/review": {200, 409},
 	// The sample fee was paid in full in the setup folder.
 	sp + "/student-fees/{student_fee_id}/waive": {200, 409},
 	// Deleting refuses while the sample data still uses the record
@@ -1000,7 +1003,7 @@ func renderItem(r pmRequest) map[string]interface{} {
 func pmVariables() [][2]string {
 	vars := [][2]string{{"accessToken", ""}, {"refreshToken", ""}, {"mfaToken", ""}, {"mfaCode", ""},
 		{"parentToken", ""}, {"parentEmail", ""}, {"garbageToken", "not.a.jwt"}, {"newUserPassword", "Vidhya@Test2026"},
-		{"other_school_id", "00000000-0000-0000-0000-000000000000"}}
+		{"other_school_id", "00000000-0000-0000-0000-000000000000"}, {"role", "TEACHER"}}
 	seen := map[string]bool{}
 	for _, v := range vars {
 		seen[v[0]] = true

@@ -11,11 +11,13 @@ const (
 	ComplaintMentalAbuse   = "MENTAL_ABUSE"
 	ComplaintSexualAbuse   = "SEXUAL_ABUSE"
 	ComplaintBullying      = "BULLYING"
+	ComplaintHarassment    = "HARASSMENT"
+	ComplaintMisconduct    = "MISCONDUCT"
 	ComplaintOther         = "OTHER"
 )
 
 // ComplaintCategories lists every category.
-var ComplaintCategories = []string{ComplaintPhysicalAbuse, ComplaintMentalAbuse, ComplaintSexualAbuse, ComplaintBullying, ComplaintOther}
+var ComplaintCategories = []string{ComplaintPhysicalAbuse, ComplaintMentalAbuse, ComplaintSexualAbuse, ComplaintBullying, ComplaintHarassment, ComplaintMisconduct, ComplaintOther}
 
 // Complaint statuses.
 const (
@@ -29,7 +31,8 @@ const (
 type Complaint struct {
 	ID             string     `gorm:"column:id;primaryKey"`
 	SchoolID       string     `gorm:"column:school_id"`
-	StudentUserID  string     `gorm:"column:student_user_id"`
+	StudentUserID  *string    `gorm:"column:student_user_id"`
+	AboutUserID    *string    `gorm:"column:about_user_id"`
 	FiledBy        *string    `gorm:"column:filed_by"`
 	FilerRole      string     `gorm:"column:filer_role"`
 	Category       string     `gorm:"column:category"`

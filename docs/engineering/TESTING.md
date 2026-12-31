@@ -82,6 +82,9 @@ test (rule TEST-01).
 | Sensitive data | `sensitive_profile_http_test.go` | `services/sensitive` |
 | Legal compliance | `legal_compliance_http_test.go` | `services/privacy`, `childprotection`, `records`, `retention`, `platform/audit` |
 | Custom roles | `staff_http_test.go` | `services/staff` |
+| Role permissions | `role_permissions_http_test.go`: the catalogue only narrows the frozen role table; every permission of every role, switched off, refuses each route it gates, at that school only, never the admin; who may set which role; bad keys change nothing; audit; heads of department switched off | `services/rolepolicy` |
+| Heads of department | `department_http_test.go`: department scope, optional heads, the principal's decision is final | `services/department` |
+| Complaint box | `complaints_http_test.go`: anyone files about anyone, the person named never sees it, admin reads but cannot act, people search | `services/complaint` |
 | Activities | `activity_http_test.go` | `services/activity` |
 | Auth, MFA, lockout | `auth_http_test.go` | `services/auth` |
 | Audit of writes | `audit_writes_test.go` | |

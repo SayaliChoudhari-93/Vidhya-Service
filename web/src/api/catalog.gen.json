@@ -2267,8 +2267,9 @@
    "path": "/v1/schools/{school_id}/complaints",
    "tag": "Complaint box",
    "summary": "The complaint box",
-   "description": "PRINCIPAL (complaints about the principal are left out) and trustees: STAFF with `complaints.handle` for all divisions (everything). Teachers, accountants and the platform admin cannot. Each read is audited. `mandatoryReport` marks sexual abuse, which must go to the police without delay (POCSO s.19).\n\nSTAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "PRINCIPAL (complaints about the principal are left out), trustees (STAFF with `complaints.handle` for all divisions) and the platform admin (read only) see everything. Complaints about the caller are always left out. Other teachers, accountants and parents cannot. Each read is audited. `mandatoryReport` marks sexual abuse, which must go to the police without delay (POCSO s.19).\n\nSTAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
+    "ADMIN",
     "PRINCIPAL",
     "STAFF"
    ],
@@ -2299,11 +2300,14 @@
    "method": "POST",
    "path": "/v1/schools/{school_id}/complaints",
    "tag": "Complaint box",
-   "summary": "File a complaint (abuse or bullying)",
-   "description": "A STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING or OTHER. `aboutPrincipal` hides it from the principal: only trustees see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`.",
+   "summary": "File a complaint",
+   "description": "Anyone at the school but the principal files, in confidence. A STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). A TEACHER, ACCOUNTANT or STAFF member may name a student (`studentId`), a person of the school (`aboutUserId`: another teacher, a parent, anyone), or neither. The person it is about never sees it. `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING, HARASSMENT, MISCONDUCT or OTHER. `aboutPrincipal` (or naming the principal) hides it from the principal: only trustees and the platform admin see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`.",
    "roles": [
+    "ACCOUNTANT",
     "PARENT",
-    "STUDENT"
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
    ],
    "staffPermission": null,
    "public": false,
@@ -2327,12 +2331,15 @@
    "path": "/v1/schools/{school_id}/complaints/{complaint_id}",
    "tag": "Complaint box",
    "summary": "One complaint",
-   "description": "Its filer, the principal (not if it is about the principal) or a trustee. Anyone else gets 404, so its existence does not leak. Audited.\n\nSTAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.",
+   "description": "Its filer, the principal (not if it is about the principal), a trustee or the platform admin; never the person it is about. Anyone else gets 404, so its existence does not leak. Audited.\n\nSTAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
+    "ACCOUNTANT",
+    "ADMIN",
     "PARENT",
     "PRINCIPAL",
     "STAFF",
-    "STUDENT"
+    "STUDENT",
+    "TEACHER"
    ],
    "staffPermission": "complaints.handle",
    "public": false,
@@ -2391,6 +2398,42 @@
    "response": "ComplaintComplaint"
   },
   {
+   "key": "GET /v1/schools/{school_id}/complaints/people",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/complaints/people",
+   "tag": "Complaint box",
+   "summary": "Find whom a complaint is about",
+   "description": "For filers: at most 20 active members of the school by name, with their role; no contact details. A STUDENT or PARENT chooses among the principal, teachers, accountants and staff; a TEACHER, ACCOUNTANT or STAFF member among everyone. Never the platform admin or the caller.",
+   "roles": [
+    "ACCOUNTANT",
+    "PARENT",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "q",
+     "in": "query",
+     "required": false,
+     "description": "2 to 60 characters of a name (required)",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "RepositoryPersonRef[]"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/complaints/summary",
    "method": "GET",
    "path": "/v1/schools/{school_id}/complaints/summary",
@@ -2398,6 +2441,7 @@
    "summary": "The complaint box in numbers",
    "description": "Total, pending (open + in progress), resolved, new in the last 24 hours, by category, and when the oldest pending complaint was filed. The same numbers go to the principal and trustees every day at 08:00 IST.\n\nSTAFF callers need the `complaints.handle` custom-role permission, and reach only the divisions it is assigned for.",
    "roles": [
+    "ADMIN",
     "PRINCIPAL",
     "STAFF"
    ],
@@ -2424,8 +2468,11 @@
    "summary": "Complaints I filed",
    "description": "The caller's own complaints with their status and the outcome note.",
    "roles": [
+    "ACCOUNTANT",
     "PARENT",
-    "STUDENT"
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
    ],
    "staffPermission": null,
    "public": false,
@@ -6130,6 +6177,37 @@
    "response": "MyPermission[]"
   },
   {
+   "key": "GET /v1/schools/{school_id}/me/role-permissions",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/me/role-permissions",
+   "tag": "Me",
+   "summary": "What my role may not do here",
+   "description": "The permissions the caller's school switched off for the caller's role, and the routes they gate (the app hides those). Empty for the platform admin and STAFF.",
+   "roles": [
+    "ACCOUNTANT",
+    "ADMIN",
+    "PARENT",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "RolepolicyMine"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/me/timetable",
    "method": "GET",
    "path": "/v1/schools/{school_id}/me/timetable",
@@ -8449,6 +8527,99 @@
    "response": "OrgchartChart"
   },
   {
+   "key": "GET /v1/schools/{school_id}/role-permissions",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/role-permissions",
+   "tag": "Role permissions",
+   "summary": "Role permissions",
+   "description": "Each fixed role's permissions at the school: teachers, accountants, parents, students and the principal, each on or off, with its default. `configurable` says whether the caller may change that role (the principal: not their own).",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "RolepolicyRoleView[]"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/role-permissions/{role}",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/role-permissions/{role}",
+   "tag": "Role permissions",
+   "summary": "Switch a role's permissions",
+   "description": "Switches permissions of one role on or off for the school. The principal sets TEACHER, ACCOUNTANT, PARENT and STUDENT; the platform admin also PRINCIPAL. A permission only ever narrows what the role's routes allow, never widens it. Unknown keys, or another role's, are refused and nothing changes. Audited.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "role",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "RolepolicySetRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "RolepolicyRoleView"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/role-permissions/{role}/reset",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/role-permissions/{role}/reset",
+   "tag": "Role permissions",
+   "summary": "Reset a role to its defaults",
+   "description": "Puts every permission of the role back to its default. Audited when something changed.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "role",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "RolepolicyRoleView"
+  },
+  {
    "key": "GET /v1/schools",
    "method": "GET",
    "path": "/v1/schools",
@@ -10620,8 +10791,17 @@
   "ComplaintComplaint": {
    "required": [],
    "properties": {
+    "aboutName": {
+     "type": "string"
+    },
     "aboutPrincipal": {
      "type": "boolean"
+    },
+    "aboutRole": {
+     "type": "string"
+    },
+    "aboutUserId": {
+     "type": "string"
     },
     "category": {
      "type": "string"
@@ -10679,6 +10859,9 @@
     "aboutPrincipal": {
      "type": "boolean"
     },
+    "aboutUserId": {
+     "type": "string"
+    },
     "category": {
      "type": "string",
      "enum": [
@@ -10686,6 +10869,8 @@
       "MENTAL_ABUSE",
       "SEXUAL_ABUSE",
       "BULLYING",
+      "HARASSMENT",
+      "MISCONDUCT",
       "OTHER"
      ]
     },
@@ -10700,8 +10885,17 @@
   "ComplaintReceipt": {
    "required": [],
    "properties": {
+    "aboutName": {
+     "type": "string"
+    },
     "aboutPrincipal": {
      "type": "boolean"
+    },
+    "aboutRole": {
+     "type": "string"
+    },
+    "aboutUserId": {
+     "type": "string"
     },
     "category": {
      "type": "string"
@@ -15898,6 +16092,28 @@
     }
    }
   },
+  "RepositoryPersonRef": {
+   "required": [],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string",
+     "enum": [
+      "ADMIN",
+      "PRINCIPAL",
+      "TEACHER",
+      "STUDENT",
+      "PARENT",
+      "ACCOUNTANT"
+     ]
+    },
+    "userId": {
+     "type": "string"
+    }
+   }
+  },
   "RepositoryRegisterEntry": {
    "required": [],
    "properties": {
@@ -16210,6 +16426,87 @@
    "properties": {
     "reason": {
      "type": "string"
+    }
+   }
+  },
+  "RolepolicyCapability": {
+   "required": [],
+   "properties": {
+    "changed": {
+     "type": "boolean"
+    },
+    "defaultOn": {
+     "type": "boolean"
+    },
+    "description": {
+     "type": "string"
+    },
+    "group": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "on": {
+     "type": "boolean"
+    }
+   }
+  },
+  "RolepolicyMine": {
+   "required": [],
+   "properties": {
+    "blockedRoutes": {
+     "type": "array",
+     "items": "string"
+    },
+    "off": {
+     "type": "array",
+     "ref": "RolepolicyCapability"
+    },
+    "role": {
+     "type": "string",
+     "enum": [
+      "ADMIN",
+      "PRINCIPAL",
+      "TEACHER",
+      "STUDENT",
+      "PARENT",
+      "ACCOUNTANT"
+     ]
+    }
+   }
+  },
+  "RolepolicyRoleView": {
+   "required": [],
+   "properties": {
+    "capabilities": {
+     "type": "array",
+     "ref": "RolepolicyCapability"
+    },
+    "configurable": {
+     "type": "boolean"
+    },
+    "role": {
+     "type": "string",
+     "enum": [
+      "ADMIN",
+      "PRINCIPAL",
+      "TEACHER",
+      "STUDENT",
+      "PARENT",
+      "ACCOUNTANT"
+     ]
+    }
+   }
+  },
+  "RolepolicySetRequest": {
+   "required": [],
+   "properties": {
+    "permissions": {
+     "type": "object"
     }
    }
   },

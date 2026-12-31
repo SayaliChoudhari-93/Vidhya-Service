@@ -103,7 +103,11 @@ func handleSetHOD(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		recordAudit(r, a, "HOD_APPOINTED", "subject", subjectID)
+		action := "HOD_APPOINTED"
+		if req.TeacherID == "" {
+			action = "HOD_REMOVED"
+		}
+		recordAudit(r, a, action, "subject", subjectID)
 		util.WriteOK(w, d)
 	}
 }
@@ -311,11 +315,12 @@ func handleDepartmentReviewLeave(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		lr, err := a.OperationsService.ReviewLeave(r.Context(), schoolID, leaveID, ClaimsFromContext(r.Context()).UserID, req)
+		lr, err := a.Departments.ReviewPending(r.Context(), schoolID, leaveID, ClaimsFromContext(r.Context()).UserID, req.Status)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
+		recordAudit(r, a, "LEAVE_REVIEWED_BY_HOD", "leave_request", leaveID)
 		util.WriteOK(w, lr)
 	}
 }

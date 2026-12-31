@@ -323,6 +323,79 @@ func TestHOD_DepartmentScope(t *testing.T) {
 	e.must(200, "GET", maths+"/leave-requests", w.Teacher3Tok, nil)
 }
 
+// A head of department is optional: a school may have none, or heads for
+// some subjects only. Wherever there is no head, the principal marks the
+// teachers' attendance and approves their leave, and no teacher gains a
+// department. The principal keeps those powers where there is a head too.
+func TestHOD_Optional_PrincipalHandlesWithoutAHead(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedDepartments("HDO")
+	base := "/v1/schools/" + w.SchoolID
+	P := w.PrincipalTok
+	today := dateIn(0)
+	leave := func(tok string) string {
+		return e.must(201, "POST", base+"/leave-requests", tok, map[string]string{"fromDate": dateIn(6), "toDate": dateIn(6)}).m()["id"].(string)
+	}
+
+	// No head anywhere: every department reads "no head"; no teacher has a
+	// department; the principal does it all.
+	for _, d := range e.must(200, "GET", base+"/departments", P, nil).list() {
+		require.Nil(t, d["hod"], d["subject"])
+	}
+	for _, tok := range []string{w.Teacher1Tok, w.Teacher2Tok, w.Teacher3Tok} {
+		require.Empty(t, e.must(200, "GET", base+"/departments", tok, nil).list())
+		e.must(403, "GET", base+"/departments/"+w.Maths+"/leave-requests", tok, nil)
+		e.must(403, "POST", base+"/departments/"+w.Maths+"/teacher-attendance", tok, map[string]string{"teacherUserId": w.Teacher3, "date": today, "status": "PRESENT"})
+	}
+	for _, id := range []string{w.Teacher1, w.Teacher2, w.Teacher3} {
+		e.must(201, "POST", base+"/teacher-attendance", P, map[string]string{"teacherUserId": id, "date": today, "status": "PRESENT"})
+	}
+	l2 := leave(w.Teacher2Tok)
+	require.Equal(t, "APPROVED", e.must(200, "POST", base+"/leave-requests/"+l2+"/review", P, map[string]string{"status": "APPROVED"}).m()["status"])
+	// A teacher cannot use the school-wide routes instead.
+	l1 := leave(w.Teacher1Tok)
+	for _, tok := range []string{w.Teacher1Tok, w.Teacher3Tok} {
+		require.True(t, forbiddenByRole(e.req("POST", base+"/leave-requests/"+l1+"/review", tok, map[string]string{"status": "APPROVED"})))
+		require.True(t, forbiddenByRole(e.req("POST", base+"/teacher-attendance", tok, map[string]string{"teacherUserId": w.Teacher2, "date": today, "status": "ABSENT"})))
+	}
+
+	// A head for Maths only: Science stays with the principal.
+	e.must(200, "PUT", base+"/subjects/"+w.Maths+"/hod", P, map[string]string{"teacherId": w.Teacher1})
+	l2b, l3 := leave(w.Teacher2Tok), leave(w.Teacher3Tok)
+	ids := []string{}
+	for _, row := range e.must(200, "GET", base+"/departments/"+w.Maths+"/leave-requests", w.Teacher1Tok, nil).list() {
+		ids = append(ids, row["id"].(string))
+	}
+	require.Contains(t, ids, l3, "Teacher3 teaches Maths")
+	require.NotContains(t, ids, l2b, "Teacher2 teaches Science only, which has no head")
+	e.must(403, "POST", base+"/departments/"+w.Science+"/leave-requests/"+l2b+"/review", w.Teacher1Tok, map[string]string{"status": "APPROVED"})
+	e.must(403, "POST", base+"/departments/"+w.Maths+"/leave-requests/"+l2b+"/review", w.Teacher1Tok, map[string]string{"status": "APPROVED"})
+	e.must(200, "POST", base+"/leave-requests/"+l2b+"/review", P, map[string]string{"status": "APPROVED"})
+	// The principal may still decide a Maths teacher's leave themselves.
+	e.must(200, "POST", base+"/leave-requests/"+l3+"/review", P, map[string]string{"status": "REJECTED"})
+	// Whoever decided first, a decided request is not decided again.
+	r := e.must(409, "POST", base+"/departments/"+w.Maths+"/leave-requests/"+l3+"/review", w.Teacher1Tok, map[string]string{"status": "APPROVED"})
+	require.Contains(t, r.Body.String(), "only the principal")
+	e.must(400, "POST", base+"/departments/"+w.Maths+"/leave-requests/"+l3+"/review", w.Teacher1Tok, map[string]string{"status": "MAYBE"})
+	l3b := leave(w.Teacher3Tok)
+	e.must(200, "POST", base+"/departments/"+w.Maths+"/leave-requests/"+l3b+"/review", w.Teacher1Tok, map[string]string{"status": "APPROVED"})
+	e.must(409, "POST", base+"/departments/"+w.Maths+"/leave-requests/"+l3b+"/review", w.Teacher1Tok, map[string]string{"status": "REJECTED"})
+	// The principal can still change it.
+	require.Equal(t, "REJECTED", e.must(200, "POST", base+"/leave-requests/"+l3b+"/review", P, map[string]string{"status": "REJECTED"}).m()["status"])
+	require.EqualValues(t, 1, e.count(&model.AuditLog{}, "action = ? AND entity_id = ?", "LEAVE_REVIEWED_BY_HOD", l3b))
+
+	// Removing the head hands the department back to the principal.
+	e.must(200, "PUT", base+"/subjects/"+w.Maths+"/hod", P, map[string]string{"teacherId": ""})
+	require.EqualValues(t, 1, e.count(&model.AuditLog{}, "action = ? AND entity_id = ?", "HOD_REMOVED", w.Maths))
+	require.Empty(t, e.must(200, "GET", base+"/departments", w.Teacher1Tok, nil).list())
+	e.must(403, "GET", base+"/departments/"+w.Maths+"/leave-requests", w.Teacher1Tok, nil)
+	e.must(200, "GET", base+"/departments/"+w.Maths+"/leave-requests", P, nil)
+	// Only the principal or admin appoints or removes a head.
+	for _, tok := range []string{w.Teacher1Tok, w.AccountantTok, w.Parent1Tok, w.Student1Tok} {
+		require.True(t, forbiddenByRole(e.req("PUT", base+"/subjects/"+w.Maths+"/hod", tok, map[string]string{"teacherId": ""})))
+	}
+}
+
 // The org chart follows the school's structure: principal, vice
 // principals, departments with their heads and expert teachers (a teacher
 // expert in two subjects is in both), accountants and staff.

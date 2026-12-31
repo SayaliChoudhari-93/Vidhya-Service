@@ -362,6 +362,35 @@ func (s *Service) LeaveOwner(ctx context.Context, schoolID, leaveID string) (str
 	return lr.UserID, nil
 }
 
+// ReviewPending records a head of department's decision on a leave
+// request that is still pending. A decided request (by the principal or
+// another head) is never changed by a head: 409. The update is
+// conditional, so a principal and a head deciding at once cannot both win.
+func (s *Service) ReviewPending(ctx context.Context, schoolID, leaveID, reviewerID, status string) (*model.LeaveRequest, error) {
+	st := model.LeaveStatus(status)
+	if st != model.LeaveApproved && st != model.LeaveRejected {
+		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "status must be APPROVED or REJECTED")
+	}
+	db := s.db.WithContext(ctx)
+	res := db.Model(&model.LeaveRequest{}).
+		Where("id = ? AND school_id = ? AND status = ?", leaveID, schoolID, model.LeavePending).
+		Updates(map[string]interface{}{"status": st, "reviewed_by": reviewerID})
+	if res.Error != nil {
+		return nil, fmt.Errorf("department.ReviewPending: %w", res.Error)
+	}
+	var lr model.LeaveRequest
+	if err := db.Where("id = ? AND school_id = ?", leaveID, schoolID).First(&lr).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrNotFound
+		}
+		return nil, fmt.Errorf("department.ReviewPending: %w", err)
+	}
+	if res.RowsAffected == 0 {
+		return nil, apperrors.WithMessage(apperrors.ErrConflict, "this leave request is already decided; only the principal can change it")
+	}
+	return &lr, nil
+}
+
 // HeadOf maps each teacher to the subjects whose department they head.
 func (s *Service) HeadOf(ctx context.Context, schoolID string) (map[string][]SubjectRef, error) {
 	var subs []model.Subject

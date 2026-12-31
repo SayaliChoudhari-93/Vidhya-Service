@@ -56,6 +56,7 @@ import (
 	"vidhya-service/src/services/privacy"
 	"vidhya-service/src/services/records"
 	"vidhya-service/src/services/retention"
+	"vidhya-service/src/services/rolepolicy"
 	"vidhya-service/src/services/school"
 	"vidhya-service/src/services/schoolview"
 	"vidhya-service/src/services/sensitive"
@@ -259,6 +260,14 @@ var apiDocs = map[string]apiOp{
 		Desc: "Access ends on the user's next request. Audited."},
 	"GET /v1/schools/{school_id}/me/permissions": {Tag: "Me", Summary: "My custom-role permissions", Resp: []myPermission{},
 		Desc: "For a STAFF user, each permission they hold today and the divisions it covers. Empty for other roles."},
+	"GET /v1/schools/{school_id}/me/role-permissions": {Tag: "Me", Summary: "What my role may not do here", Resp: rolepolicy.Mine{},
+		Desc: "The permissions the caller's school switched off for the caller's role, and the routes they gate (the app hides those). Empty for the platform admin and STAFF."},
+	"GET /v1/schools/{school_id}/role-permissions": {Tag: "Role permissions", Summary: "Role permissions", Resp: []rolepolicy.RoleView{},
+		Desc: "Each fixed role's permissions at the school: teachers, accountants, parents, students and the principal, each on or off, with its default. `configurable` says whether the caller may change that role (the principal: not their own)."},
+	"PUT /v1/schools/{school_id}/role-permissions/{role}": {Tag: "Role permissions", Summary: "Switch a role's permissions", Req: rolepolicy.SetRequest{}, Resp: rolepolicy.RoleView{},
+		Desc: "Switches permissions of one role on or off for the school. The principal sets TEACHER, ACCOUNTANT, PARENT and STUDENT; the platform admin also PRINCIPAL. A permission only ever narrows what the role's routes allow, never widens it. Unknown keys, or another role's, are refused and nothing changes. Audited."},
+	"POST /v1/schools/{school_id}/role-permissions/{role}/reset": {Tag: "Role permissions", Summary: "Reset a role to its defaults", Resp: rolepolicy.RoleView{},
+		Desc: "Puts every permission of the role back to its default. Audited when something changed."},
 	"POST /v1/schools/{school_id}/parents": {Tag: "People", Summary: "Create a parent", Req: parent.CreateRequest{}, Resp: model.User{}, Status: 201},
 	"GET /v1/schools/{school_id}/parents/{parent_id}/children": {Tag: "People", Summary: "A parent's linked children", Resp: []model.StudentWithUser{},
 		Desc: "A parent may list only their own children."},
@@ -586,17 +595,20 @@ var apiDocs = map[string]apiOp{
 		Desc: "Adds a message (2-4000 characters) and tells the other side. 409 once the concern is closed."},
 	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/close": {Tag: "Family concerns", Summary: "Close a concern", Req: familyconcern.MessageRequest{}, Resp: familyconcern.Concern{},
 		Desc: "Either side may close it, with an optional last message; the other side is told."},
-	"POST /v1/schools/{school_id}/complaints": {Tag: "Complaint box", Summary: "File a complaint (abuse or bullying)", Req: complaint.FileRequest{}, Resp: complaint.Receipt{}, Status: 201,
-		Desc: "A STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING or OTHER. `aboutPrincipal` hides it from the principal: only trustees see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`."},
+	"POST /v1/schools/{school_id}/complaints": {Tag: "Complaint box", Summary: "File a complaint", Req: complaint.FileRequest{}, Resp: complaint.Receipt{}, Status: 201,
+		Desc: "Anyone at the school but the principal files, in confidence. A STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). A TEACHER, ACCOUNTANT or STAFF member may name a student (`studentId`), a person of the school (`aboutUserId`: another teacher, a parent, anyone), or neither. The person it is about never sees it. `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING, HARASSMENT, MISCONDUCT or OTHER. `aboutPrincipal` (or naming the principal) hides it from the principal: only trustees and the platform admin see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`."},
+	"GET /v1/schools/{school_id}/complaints/people": {Tag: "Complaint box", Summary: "Find whom a complaint is about", Resp: []repository.PersonRef{},
+		Query: []string{"q:2 to 60 characters of a name (required)"},
+		Desc:  "For filers: at most 20 active members of the school by name, with their role; no contact details. A STUDENT or PARENT chooses among the principal, teachers, accountants and staff; a TEACHER, ACCOUNTANT or STAFF member among everyone. Never the platform admin or the caller."},
 	"GET /v1/schools/{school_id}/me/complaints": {Tag: "Complaint box", Summary: "Complaints I filed", Resp: []complaint.Complaint{},
 		Desc: "The caller's own complaints with their status and the outcome note."},
 	"GET /v1/schools/{school_id}/complaints": {Tag: "Complaint box", Summary: "The complaint box", Resp: []complaint.Complaint{},
 		Query: []string{"status:OPEN, IN_PROGRESS or RESOLVED"},
-		Desc:  "PRINCIPAL (complaints about the principal are left out) and trustees: STAFF with `complaints.handle` for all divisions (everything). Teachers, accountants and the platform admin cannot. Each read is audited. `mandatoryReport` marks sexual abuse, which must go to the police without delay (POCSO s.19)."},
+		Desc:  "PRINCIPAL (complaints about the principal are left out), trustees (STAFF with `complaints.handle` for all divisions) and the platform admin (read only) see everything. Complaints about the caller are always left out. Other teachers, accountants and parents cannot. Each read is audited. `mandatoryReport` marks sexual abuse, which must go to the police without delay (POCSO s.19)."},
 	"GET /v1/schools/{school_id}/complaints/summary": {Tag: "Complaint box", Summary: "The complaint box in numbers", Resp: repository.ComplaintCounts{},
 		Desc: "Total, pending (open + in progress), resolved, new in the last 24 hours, by category, and when the oldest pending complaint was filed. The same numbers go to the principal and trustees every day at 08:00 IST."},
 	"GET /v1/schools/{school_id}/complaints/{complaint_id}": {Tag: "Complaint box", Summary: "One complaint", Resp: complaint.Complaint{},
-		Desc: "Its filer, the principal (not if it is about the principal) or a trustee. Anyone else gets 404, so its existence does not leak. Audited."},
+		Desc: "Its filer, the principal (not if it is about the principal), a trustee or the platform admin; never the person it is about. Anyone else gets 404, so its existence does not leak. Audited."},
 	"POST /v1/schools/{school_id}/complaints/{complaint_id}/status": {Tag: "Complaint box", Summary: "Take up or resolve a complaint", Req: complaint.UpdateRequest{}, Resp: complaint.Complaint{},
 		Desc: "IN_PROGRESS (optional `note`) or RESOLVED (a `note` of 10 to 2000 characters, shown to the filer). Resolved is final (409). The filer is told there is an update, without the text in the email."},
 	"PUT /v1/schools/{school_id}/users/{user_id}/police-verification": {Tag: "People", Summary: "Record a staff member's police verification", Req: records.PoliceVerificationRequest{},

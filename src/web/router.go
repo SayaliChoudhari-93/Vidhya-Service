@@ -72,14 +72,20 @@ var adminOnly = []model.Role{model.RoleAdmin}
 // principal (the service decides which concerns each may see).
 var concernParties = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleTeacher, model.RoleParent}
 
-// complaintFilers file in the complaint box and follow what they filed.
-var complaintFilers = []model.Role{model.RoleStudent, model.RoleParent}
+// complaintFilers file in the complaint box and follow what they filed:
+// everyone at the school but the principal, who reads it (STAFF with any
+// custom role in force).
+var complaintFilers = withStaff([]model.Role{model.RoleStudent, model.RoleParent, model.RoleTeacher, model.RoleAccountant})
 
-// principalOnly: the complaint box is not the platform admin's to read.
+// complaintOverseers read the whole box: the principal and the platform
+// admin (read only; the service refuses the admin's status changes).
+var complaintOverseers = []model.Role{model.RoleAdmin, model.RolePrincipal}
+
+// principalOnly acts on a complaint.
 var principalOnly = []model.Role{model.RolePrincipal}
 
-// complaintReaders open one complaint: the principal, or its filer.
-var complaintReaders = []model.Role{model.RolePrincipal, model.RoleStudent, model.RoleParent}
+// complaintReaders open one complaint: the overseers, or its filer.
+var complaintReaders = []model.Role{model.RoleAdmin, model.RolePrincipal, model.RoleStudent, model.RoleParent, model.RoleTeacher, model.RoleAccountant}
 
 // withStaff adds STAFF (custom-role holders) to a role list. STAFF reaches
 // such a route only through the custom-role checks in StaffGrants.
@@ -150,6 +156,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	authed := AuthMiddleware(a.JWTIssuer, a.UserRepo)
 	// gate refuses routes of a module the caller's school has switched off.
 	gate := ModuleGate(a.SettingsService)
+	// roleGate refuses routes whose role permission the school switched off
+	// for the caller's role (role_gate.go); it never widens access.
+	roleGate := RoleGate(a.RolePolicy)
 
 	// StaffGrants(a, "") is a no-op for every role but STAFF; for STAFF it
 	// loads the custom-role grants so handlers can narrow to their divisions.
@@ -163,19 +172,19 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	}
 	route := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		noteStaff(path, method, "", roles)
-		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), anyGrant, gate)).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), anyGrant, gate, roleGate)).Methods(method)
 	}
 	// permRoute opens a route to STAFF holding perm (on top of roles); the
 	// handler's division checks then use the divisions perm covers.
 	permRoute := func(path string, handler http.Handler, method string, perm model.Permission, roles ...model.Role) {
 		roles = withStaff(roles)
 		noteStaff(path, method, perm, roles)
-		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate)).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate, roleGate)).Methods(method)
 	}
 	permBulkRoute := func(path string, handler http.Handler, method string, perm model.Permission, roles ...model.Role) {
 		roles = withStaff(roles)
 		noteStaff(path, method, perm, roles)
-		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), StaffGrants(a, perm), gate, roleGate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
 
 	// authRoute is route() behind the stricter auth limiter, for signed-in
@@ -187,7 +196,7 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 
 	bulkRoute := func(path string, handler http.Handler, method string, roles ...model.Role) {
 		noteStaff(path, method, "", roles)
-		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), gate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
+		api.Handle(path, Chain(handler, authed, audited, RequireRoles(roles...), gate, roleGate, IdempotencyMiddleware(a.IdempotencyStore))).Methods(method)
 	}
 
 	// ---------------------------------------------------------- public ---
@@ -267,6 +276,15 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/staff/{user_id}/assignments", handleListAssignments(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/staff/{user_id}/assignments/{assignment_id}", handleRevokeAssignment(a), http.MethodDelete, staff...)
 	route("/v1/schools/{school_id}/me/permissions", handleMyPermissions(a), http.MethodGet, signedIn...)
+	route("/v1/schools/{school_id}/me/role-permissions", handleMyRolePermissions(a), http.MethodGet, signedIn...)
+
+	// Role permissions: the principal switches teachers', accountants',
+	// parents' and students' permissions on or off for the school; the
+	// platform admin also the principal's (the service checks who may set
+	// which role; role_gate.go enforces them).
+	route("/v1/schools/{school_id}/role-permissions", handleListRolePermissions(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/role-permissions/{role}", handleSetRolePermissions(a), http.MethodPut, staff...)
+	route("/v1/schools/{school_id}/role-permissions/{role}/reset", handleResetRolePermissions(a), http.MethodPost, staff...)
 
 	// -------------------------------------------------------- principals ---
 	route("/v1/schools/{school_id}/principals", handleCreatePrincipal(a), http.MethodPost, model.RoleAdmin)
@@ -535,9 +553,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}", handleGetConcern(a), http.MethodGet, staffAndTeachers...)
 	route("/v1/schools/{school_id}/child-protection-concerns/{concern_id}/status", handleUpdateConcern(a), http.MethodPost, staffAndTeachers...)
 
-	// Complaint box: a student or a parent files; only the filer, the
-	// principal and trustees (STAFF with complaints.handle) read. Teachers,
-	// accountants and the platform admin are left out on purpose.
+	// Complaint box: everyone at the school files; only the filer, the
+	// principal, trustees (STAFF with complaints.handle) and the platform
+	// admin (read only) read; never the person it is about.
 	route("/v1/schools/{school_id}/complaints", handleFileComplaint(a), http.MethodPost, complaintFilers...)
 	// Family concerns: a two-way thread about a child between the parents
 	// and the school (class teacher, the raiser, the principal).
@@ -547,8 +565,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/family-concerns/{family_concern_id}/messages", handleReplyFamilyConcern(a), http.MethodPost, concernParties...)
 	route("/v1/schools/{school_id}/family-concerns/{family_concern_id}/close", handleCloseFamilyConcern(a), http.MethodPost, concernParties...)
 	route("/v1/schools/{school_id}/me/complaints", handleMyComplaints(a), http.MethodGet, complaintFilers...)
-	permRoute("/v1/schools/{school_id}/complaints", handleListComplaints(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)
-	permRoute("/v1/schools/{school_id}/complaints/summary", handleComplaintSummary(a), http.MethodGet, model.PermComplaintsHandle, principalOnly...)
+	route("/v1/schools/{school_id}/complaints/people", handleComplaintPeople(a), http.MethodGet, complaintFilers...)
+	permRoute("/v1/schools/{school_id}/complaints", handleListComplaints(a), http.MethodGet, model.PermComplaintsHandle, complaintOverseers...)
+	permRoute("/v1/schools/{school_id}/complaints/summary", handleComplaintSummary(a), http.MethodGet, model.PermComplaintsHandle, complaintOverseers...)
 	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}", handleGetComplaint(a), http.MethodGet, model.PermComplaintsHandle, complaintReaders...)
 	permRoute("/v1/schools/{school_id}/complaints/{complaint_id}/status", handleUpdateComplaint(a), http.MethodPost, model.PermComplaintsHandle, principalOnly...)
 

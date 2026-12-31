@@ -43,6 +43,7 @@ const M: Record<string, PageMeta> = {
   "safety/audit": { icon: History, blurb: "Who did what, sealed against tampering" },
   "administration/users": { icon: UserCog, blurb: "Accounts, sign-in help and profile changes" },
   "administration/custom-roles": { icon: BadgeCheck, blurb: "Roles built from permissions, and who holds them" },
+  "administration/role-permissions": { icon: ShieldCheck, blurb: "What each role may do at this school, on or off" },
   "administration/settings": { icon: Settings2, blurb: "School profile, modules and alerts" },
   "account/account": { icon: UserCircle, blurb: "Your profile, sign-in and requests" },
 };

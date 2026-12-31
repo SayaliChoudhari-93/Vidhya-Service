@@ -43,12 +43,12 @@ function useClickAway(open: boolean, close: () => void) {
 
 export function useMenu(): Section[] {
   const s = useSession();
-  return useMemo(() => (s.user ? menuFor({ role: s.user.role, permissions: s.permissions, disabledModules: s.disabledModules }) : []), [s.user, s.permissions, s.disabledModules]);
+  return useMemo(() => (s.user ? menuFor({ role: s.user.role, permissions: s.permissions, disabledModules: s.disabledModules, blocked: s.blocked }) : []), [s.user, s.permissions, s.disabledModules, s.blocked]);
 }
 
 function useCan(key: string): boolean {
   const s = useSession();
-  return !!s.user && !!s.schoolId && allowed(op(key), s.user.role, s.permissions);
+  return !!s.user && !!s.schoolId && allowed(op(key), s.user.role, s.permissions, s.blocked);
 }
 
 function SchoolSwitcher() {

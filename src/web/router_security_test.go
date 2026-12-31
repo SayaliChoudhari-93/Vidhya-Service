@@ -168,9 +168,11 @@ var expectedRBAC = map[string]string{
 	"GET /v1/schools/{school_id}/child-protection-concerns":                         "ADMIN,PRINCIPAL,TEACHER",
 	"GET /v1/schools/{school_id}/child-protection-concerns/{concern_id}":            "ADMIN,PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/child-protection-concerns/{concern_id}/status":    "ADMIN,PRINCIPAL,TEACHER",
-	// Complaint box: never TEACHER, ACCOUNTANT or ADMIN (security review: a
-	// complaint is often about a teacher; the platform admin is outside the
-	// school). STAFF only with complaints.handle for all divisions.
+	// Complaint box (owner's decision): everyone at the school files and
+	// follows their own; the principal, trustees (STAFF with
+	// complaints.handle for all divisions) and the platform admin read the
+	// box. TEACHER and ACCOUNTANT open only their own complaint (the
+	// service answers 404 otherwise); the admin reads but never acts.
 	// Family concerns: parents, teachers and the principal; the service
 	// decides which concerns each may see (class teacher, raiser, parents).
 	"POST /v1/schools/{school_id}/students/{student_id}/family-concerns":               "ADMIN,PARENT,PRINCIPAL,TEACHER",
@@ -178,11 +180,12 @@ var expectedRBAC = map[string]string{
 	"GET /v1/schools/{school_id}/family-concerns/{family_concern_id}":                  "ADMIN,PARENT,PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/messages":        "ADMIN,PARENT,PRINCIPAL,TEACHER",
 	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/close":           "ADMIN,PARENT,PRINCIPAL,TEACHER",
-	"POST /v1/schools/{school_id}/complaints":                                          "PARENT,STUDENT",
-	"GET /v1/schools/{school_id}/me/complaints":                                        "PARENT,STUDENT",
-	"GET /v1/schools/{school_id}/complaints":                                           "PRINCIPAL,STAFF",
-	"GET /v1/schools/{school_id}/complaints/summary":                                   "PRINCIPAL,STAFF",
-	"GET /v1/schools/{school_id}/complaints/{complaint_id}":                            "PARENT,PRINCIPAL,STAFF,STUDENT",
+	"POST /v1/schools/{school_id}/complaints":                                          "ACCOUNTANT,PARENT,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/me/complaints":                                        "ACCOUNTANT,PARENT,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/complaints":                                           "ADMIN,PRINCIPAL,STAFF",
+	"GET /v1/schools/{school_id}/complaints/people":                                    "ACCOUNTANT,PARENT,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/complaints/summary":                                   "ADMIN,PRINCIPAL,STAFF",
+	"GET /v1/schools/{school_id}/complaints/{complaint_id}":                            "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
 	"POST /v1/schools/{school_id}/complaints/{complaint_id}/status":                    "PRINCIPAL,STAFF",
 	"GET /v1/schools/{school_id}/audit-logs/verify":                                    "ADMIN,PRINCIPAL",
 	"GET /v1/schools/{school_id}/students/{student_id}/parents":                        "ACCOUNTANT,ADMIN,PRINCIPAL,TEACHER",
@@ -306,6 +309,10 @@ var expectedRBAC = map[string]string{
 	"GET /v1/schools/{school_id}/me/classes":                                                 "ADMIN,TEACHER",
 	"GET /v1/schools/{school_id}/me/leave-requests":                                          "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
 	"GET /v1/schools/{school_id}/me/permissions":                                             "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/me/role-permissions":                                        "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/role-permissions":                                           "ADMIN,PRINCIPAL",
+	"PUT /v1/schools/{school_id}/role-permissions/{role}":                                    "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/role-permissions/{role}/reset":                             "ADMIN,PRINCIPAL",
 	"GET /v1/schools/{school_id}/me/timetable":                                               "ADMIN,TEACHER",
 	"GET /v1/schools/{school_id}/notifications":                                              "ADMIN,PRINCIPAL",
 	"GET /v1/schools/{school_id}/parents/{parent_id}/children":                               "ADMIN,PARENT,PRINCIPAL,TEACHER",
@@ -426,16 +433,15 @@ var expectedRBAC = map[string]string{
 	"PUT /v1/schools/{school_id}/teachers/{teacher_id}/expertise":                            "ADMIN,PRINCIPAL",
 }
 
-// adminExcluded are the only routes the platform admin may not use: the
-// complaint box, where a child or parent reports abuse in confidence. Its
-// readers are the filer, the principal and trustees; the platform operator
-// is outside the school. Adding a route here needs a security review.
+// adminExcluded are the only routes the platform admin may not use, in
+// the complaint box: filing (the admin is outside the school), "my
+// complaints", and acting on a complaint (the principal or a trustee
+// acts; the admin reads the box, by the owner's decision). Adding a route
+// here needs a security review.
 var adminExcluded = map[string]bool{
 	"POST /v1/schools/{school_id}/complaints":                       true,
 	"GET /v1/schools/{school_id}/me/complaints":                     true,
-	"GET /v1/schools/{school_id}/complaints":                        true,
-	"GET /v1/schools/{school_id}/complaints/summary":                true,
-	"GET /v1/schools/{school_id}/complaints/{complaint_id}":         true,
+	"GET /v1/schools/{school_id}/complaints/people":                 true,
 	"POST /v1/schools/{school_id}/complaints/{complaint_id}/status": true,
 }
 

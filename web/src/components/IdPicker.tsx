@@ -20,7 +20,7 @@ export function IdPicker({ param, value, onChange, label, autoSingle, query }: {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [failed, setFailed] = useState(false);
   const listOp = p ? op(p.list) : undefined;
-  const can = !!listOp && !!s.user && allowed(listOp, s.user.role, s.permissions);
+  const can = !!listOp && !!s.user && allowed(listOp, s.user.role, s.permissions, s.blocked);
   const missing = p?.needs?.filter((n) => !page.values[n]) ?? [];
   const deps = (p?.needs ?? []).map((n) => page.values[n]).join("|") + "|" + JSON.stringify(query ?? {});
 
@@ -82,7 +82,7 @@ export function IdMultiPicker({ param, value, onChange, label }: { param: string
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState("");
   const listOp = p ? op(p.list) : undefined;
-  const can = !!listOp && !!s.user && allowed(listOp, s.user.role, s.permissions);
+  const can = !!listOp && !!s.user && allowed(listOp, s.user.role, s.permissions, s.blocked);
   const missing = p?.needs?.filter((n) => !page.values[n]) ?? [];
   useEffect(() => {
     if (!p || !can || missing.length) return;

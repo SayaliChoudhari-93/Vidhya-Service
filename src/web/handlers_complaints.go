@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gorilla/mux"
 
@@ -13,10 +14,11 @@ import (
 	"vidhya-service/src/util"
 )
 
-// Complaint box: abuse and bullying reported by a student or a parent.
-// Readable only by the filer, the principal and trustees (STAFF holding
-// complaints.handle for all divisions); see services/complaint. Teachers,
-// accountants and the platform admin are refused by the route's role list.
+// Complaint box: anyone at the school files in confidence (students and
+// parents about a child; teachers, accountants and staff about anyone).
+// Readable only by the filer, the principal, trustees (STAFF holding
+// complaints.handle for all divisions) and the platform admin (read only);
+// never by the person it is about. See services/complaint.
 
 func complaintViewer(r *http.Request) complaint.Viewer {
 	c := ClaimsFromContext(r.Context())
@@ -25,7 +27,8 @@ func complaintViewer(r *http.Request) complaint.Viewer {
 
 // handleFileComplaint handles POST .../complaints. A student files about
 // themself; a parent about one of their linked children, unless a court
-// order bars them from that child.
+// order bars them from that child. Staff may name a student of the school,
+// a person of the school (aboutUserId), or neither.
 func handleFileComplaint(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)
@@ -46,11 +49,21 @@ func handleFileComplaint(a *app.App) http.HandlerFunc {
 			}
 			req.StudentID = v.UserID
 		}
-		if req.StudentID == "" {
+		family := v.Role == model.RoleStudent || v.Role == model.RoleParent
+		req.StudentID = strings.TrimSpace(req.StudentID)
+		req.AboutUserID = strings.TrimSpace(req.AboutUserID)
+		if family && req.StudentID == "" {
 			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrInvalidPayload, "studentId is required"))
 			return
 		}
-		if err := own(r.Context(), a, schoolID, refOf(repository.ResStudent, req.StudentID)); err != nil {
+		var refs []ref
+		if req.StudentID != "" {
+			refs = append(refs, refOf(repository.ResStudent, req.StudentID))
+		}
+		if req.AboutUserID != "" {
+			refs = append(refs, refOf(repository.ResUser, req.AboutUserID))
+		}
+		if err := own(r.Context(), a, schoolID, refs...); err != nil {
 			util.WriteError(w, r, err)
 			return
 		}
@@ -75,6 +88,24 @@ func handleFileComplaint(a *app.App) http.HandlerFunc {
 			return
 		}
 		util.WriteCreated(w, rec)
+	}
+}
+
+// handleComplaintPeople handles GET .../complaints/people?q=: whom a
+// complaint can be about (names and roles only).
+func handleComplaintPeople(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		rows, err := a.ComplaintService.People(r.Context(), schoolID, complaintViewer(r), r.URL.Query().Get("q"))
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, rows)
 	}
 }
 
@@ -112,7 +143,9 @@ func handleListComplaints(a *app.App) http.HandlerFunc {
 		if len(rows) > 0 {
 			det := sensitiveRead{Fields: []string{"complaint"}, Count: len(rows)}
 			for _, c := range rows {
-				det.StudentIDs = append(det.StudentIDs, c.StudentID)
+				if c.StudentID != "" {
+					det.StudentIDs = append(det.StudentIDs, c.StudentID)
+				}
 			}
 			recordRead(r, a, "complaint", "", det)
 		}
@@ -157,7 +190,11 @@ func handleGetComplaint(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		recordRead(r, a, "complaint", id, sensitiveRead{Fields: []string{"complaint"}, StudentIDs: []string{c.StudentID}, Count: 1})
+		det := sensitiveRead{Fields: []string{"complaint"}, Count: 1}
+		if c.StudentID != "" {
+			det.StudentIDs = []string{c.StudentID}
+		}
+		recordRead(r, a, "complaint", id, det)
 		util.WriteOK(w, c)
 	}
 }
