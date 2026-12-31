@@ -259,6 +259,8 @@ fieldset.sub legend { padding: 0 6px; }
 /* Notes, empty, loading */
 .note { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 12px 14px; margin: 10px 0; font-size: 14px; border: 1px solid transparent; }
 .note > svg { flex: none; margin-top: 2px; }
+/* A note written by hand (no icon) is plain text: keep its words in one flow. */
+.note:not(:has(> svg)) { display: block; }
 .note.bad { background: var(--bad-bg); color: var(--saffron-dark); border-color: #F9D3BF; }
 .note.good { background: var(--good-bg); color: var(--teal-dark); border-color: var(--teal-100); }
 .note.warn { background: var(--warn-bg); color: var(--warn); border-color: #F7E2A3; }
