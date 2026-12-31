@@ -75,6 +75,12 @@ var concernParties = []model.Role{model.RoleAdmin, model.RolePrincipal, model.Ro
 // complaintFilers file in the complaint box and follow what they filed:
 // everyone at the school but the principal, who reads it (STAFF with any
 // custom role in force).
+// emergencyRaisers press the emergency button: students and everyone
+// working at the school. emergencyReaders also include the platform admin,
+// who oversees (reads) but does not raise or respond.
+var emergencyRaisers = withStaff([]model.Role{model.RoleStudent, model.RoleTeacher, model.RoleAccountant, model.RolePrincipal})
+var emergencyReaders = append(append([]model.Role{}, emergencyRaisers...), model.RoleAdmin)
+
 var complaintFilers = withStaff([]model.Role{model.RoleStudent, model.RoleParent, model.RoleTeacher, model.RoleAccountant})
 
 // complaintOverseers read the whole box: the principal and the platform
@@ -562,6 +568,15 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// Complaint box: everyone at the school files; only the filer, the
 	// principal, trustees (STAFF with complaints.handle) and the platform
 	// admin (read only) read; never the person it is about.
+	// ------------------------------------------------- emergency button ---
+	route("/v1/schools/{school_id}/emergencies", handleRaiseEmergency(a), http.MethodPost, emergencyRaisers...)
+	route("/v1/schools/{school_id}/emergencies", handleListEmergencies(a), http.MethodGet, emergencyReaders...)
+	route("/v1/schools/{school_id}/emergencies/people", handleEmergencyPeople(a), http.MethodGet, emergencyRaisers...)
+	route("/v1/schools/{school_id}/emergencies/{emergency_id}", handleGetEmergency(a), http.MethodGet, emergencyReaders...)
+	route("/v1/schools/{school_id}/emergencies/{emergency_id}/acknowledge", handleAcknowledgeEmergency(a), http.MethodPost, emergencyRaisers...)
+	route("/v1/schools/{school_id}/emergencies/{emergency_id}/people", handleAddEmergencyPeople(a), http.MethodPost, emergencyRaisers...)
+	route("/v1/schools/{school_id}/emergencies/{emergency_id}/close", handleCloseEmergency(a), http.MethodPost, emergencyRaisers...)
+
 	route("/v1/schools/{school_id}/complaints", handleFileComplaint(a), http.MethodPost, complaintFilers...)
 	// Family concerns: a two-way thread about a child between the parents
 	// and the school (class teacher, the raiser, the principal).

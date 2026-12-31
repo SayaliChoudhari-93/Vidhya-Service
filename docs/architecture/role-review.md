@@ -251,6 +251,15 @@ parents). It must cover all divisions. It is the only way a complaint about
 the principal reaches anyone at the school, so every school should give it
 to at least one trustee. Trustees also get the daily complaint summary.
 
+**Emergency button.** Students, teachers, the accountant, staff (any
+custom role) and the principal can press it; parents cannot, and the
+platform admin only reads. Those alerted are the principals, the student's
+class teacher and the people picked (staff of the school, and students; a
+student only classmates). An emergency is visible only to whoever pressed
+it, those alerted, the principal and the admin. The audit log (principal
+and admin only) records who pressed it, who responded, who was added and
+who closed it.
+
 **Gap (later).** Trustees often want a monthly PDF and a term-wise fee and
 attendance trend. The data is all there, but no report endpoint has been
 built yet.

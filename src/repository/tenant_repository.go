@@ -35,6 +35,8 @@ const (
 	ResNotification Resource = "notification"
 	// ResComplaint is a complaint-box entry.
 	ResComplaint Resource = "complaint"
+	// ResEmergency is an emergency raised with the emergency button.
+	ResEmergency Resource = "emergency"
 	// ResFamilyConcern is a parent-school thread about a child.
 	ResFamilyConcern Resource = "family_concern"
 )
@@ -91,6 +93,8 @@ func (r *TenantRepository) BelongsToSchool(ctx context.Context, res Resource, id
 		err = q.Model(&model.Meeting{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResFamilyConcern:
 		err = q.Model(&model.FamilyConcern{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResEmergency:
+		err = q.Model(&model.Emergency{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResComplaint:
 		err = q.Model(&model.Complaint{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResNotification:

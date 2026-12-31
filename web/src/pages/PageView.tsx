@@ -2,6 +2,7 @@
 // student, a class…) and the tab's content. A hand-built view covers the
 // main job; every other operation on the tab is still offered below it,
 // so no API the role may call is left out.
+import { EmergencyView } from "./Emergency";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { expand } from "../api/catalog";
@@ -33,6 +34,7 @@ const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
   counter: { C: Counter, covers: ["GET ~/students/search", "GET ~/students/{student_id}/fees", "POST ~/students/{student_id}/payments"] },
   inbox: { C: Inbox, covers: ["GET ~/me/notifications", "GET ~/me/notifications/unread-count", "POST ~/me/notifications/{notification_id}/read", "POST ~/me/notifications/read-all"] },
   concerns: { C: Concerns, covers: ["GET ~/family-concerns", "GET ~/family-concerns/{family_concern_id}", "POST ~/students/{student_id}/family-concerns", "POST ~/family-concerns/{family_concern_id}/messages", "POST ~/family-concerns/{family_concern_id}/close"] },
+  emergency: { C: EmergencyView, covers: ["POST ~/emergencies", "GET ~/emergencies/people", "GET ~/emergencies", "POST ~/emergencies/{emergency_id}/acknowledge", "POST ~/emergencies/{emergency_id}/people", "POST ~/emergencies/{emergency_id}/close"] },
   complaints: { C: Complaints, covers: ["POST ~/complaints", "GET ~/complaints/people", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
   mfa: { C: TwoFactor, covers: ["GET /v1/auth/mfa/status", "POST /v1/auth/mfa/setup", "POST /v1/auth/mfa/enable", "POST /v1/auth/mfa/disable", "POST /v1/auth/mfa/recovery-codes"] },
   profile: { C: Profile, covers: ["GET /v1/auth/me", "POST /v1/auth/password/change", "POST /v1/auth/logout"] },

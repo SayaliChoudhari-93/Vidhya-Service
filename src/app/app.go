@@ -28,6 +28,7 @@ import (
 	"vidhya-service/src/services/complaint"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/services/department"
+	"vidhya-service/src/services/emergency"
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/familyconcern"
 	"vidhya-service/src/services/familynotify"
@@ -113,6 +114,8 @@ type App struct {
 	// ComplaintService: the complaint box (abuse reported by students and
 	// parents), read only by the filer, the principal and trustees.
 	ComplaintService *complaint.Service
+	// EmergencyService: the emergency button.
+	EmergencyService *emergency.Service
 	// FamilyNotifier sends in-app + email notices to parents and staff.
 	FamilyNotifier *familynotify.Notifier
 	// FamilyConcernService is the two-way thread about a child.
@@ -265,6 +268,7 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	// One notifier for every notice to families and staff (fees, holidays,
 	// announcements, family concerns).
 	a.FamilyNotifier = familynotify.New(familyRepo, parentRepo, meetingRepo, a.NotifyOutbox)
+	a.EmergencyService = emergency.NewService(repository.NewEmergencyRepository(gormDB), a.FamilyNotifier)
 	a.FeesService.EnableFamilyNotices(a.FamilyNotifier)
 	a.CalendarService.EnableFamilyNotices(a.FamilyNotifier)
 	a.OperationsService.EnableFamilyNotices(a.FamilyNotifier)

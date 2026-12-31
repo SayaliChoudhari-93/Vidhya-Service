@@ -484,3 +484,18 @@ a.btn { text-decoration: none; }
 .perm .check { align-items: flex-start; }
 .perm-desc { display: block; margin-top: 2px; }
 .pick-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+
+/* Emergency button: red, always in the top bar; the banner shows on every page while one is open. */
+.emergency-btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 12px; background: #C81E1E; color: #fff; font: 600 14px var(--body); text-decoration: none; border: 0; }
+.emergency-btn:hover, .emergency-btn:focus-visible { background: #9B1C1C; }
+.emergency-banner { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: #C81E1E; color: #fff; text-decoration: none; animation: emergency-pulse 1.6s ease-in-out infinite; }
+.emergency-banner:hover { background: #9B1C1C; }
+@keyframes emergency-pulse { 50% { box-shadow: 0 0 0 6px rgba(200, 30, 30, .25); } }
+@media (prefers-reduced-motion: reduce) { .emergency-banner { animation: none; } }
+.emergency-card { border-color: #F5B5B5; }
+.btn.big { height: 48px; padding: 0 20px; font-size: 16px; margin-top: 8px; }
+.emergency-item { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.emergency-item.live { border-left: 4px solid #C81E1E; padding-left: 12px; }
+.emergency-item:last-child { border-bottom: 0; }
+.emergency-card .btn.danger.solid { background: #C81E1E; border-color: #C81E1E; }
+.emergency-card .btn.danger.solid:hover { background: #9B1C1C; }

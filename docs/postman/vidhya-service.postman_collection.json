@@ -284,6 +284,47 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 201 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([201, 403]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('emergency_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Press the emergency button",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"Postman sample kind\",\n  \"location\": \"Postman sample location\",\n  \"note\": \"Postman sample note\",\n  \"people\": [\n    \"Postman sample people\"\n  ]\n}"
+            },
+            "description": "**Roles:** ACCOUNTANT, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nFor an accident, an injury, a fire or a threat. A STUDENT, TEACHER, ACCOUNTANT, STAFF member or the PRINCIPAL presses it (not parents, not the platform admin). `kind`: ACCIDENT, MEDICAL, FIRE, SAFETY or OTHER; `location` (2 to 200 characters) and an optional `note` (up to 400). Alerted at once, in the app and by email: every principal, the student's class teacher (when a student presses it) and up to 20 `people` the caller picks: anyone working at the school, and students; a student may pick only classmates. Parents and other schools are never alerted; one wrong id refuses the call (400). One open emergency per person (409 while one is open). Audited as EMERGENCY_RAISED with who pressed it (the note stays out of the log). `alerted` is how many were told.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "emergencies"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/emergencies"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
                   "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('fee_item_id', v); } catch (e) {} }"
                 ],
@@ -10960,6 +11001,258 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "I am responding",
+          "request": {
+            "description": "**Roles:** ACCOUNTANT, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nSomeone alerted (or a principal) says help is coming; the first answer turns OPEN into ACKNOWLEDGED. The admin oversees but does not respond (403). 409 once closed. Audited.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "emergencies",
+                "{{emergency_id}}",
+                "acknowledge"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/emergencies/{{emergency_id}}/acknowledge"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Close an emergency",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Postman sample note\"\n}"
+            },
+            "description": "**Roles:** ACCOUNTANT, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nThe person who raised it or a principal closes it, with an optional note (up to 400 characters). Audited.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "emergencies",
+                "{{emergency_id}}",
+                "close"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/emergencies/{{emergency_id}}/close"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Alert more people",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"people\": [\n    \"Postman sample people\"\n  ]\n}"
+            },
+            "description": "**Roles:** ACCOUNTANT, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nThe person who raised it or a principal alerts more people, by the same rules as when raising. People already alerted are not told twice. Audited.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "emergencies",
+                "{{emergency_id}}",
+                "people"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/emergencies/{{emergency_id}}/people"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Emergencies",
+          "request": {
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nThe principal and the platform admin see every emergency of the school; anyone else only those they raised or were alerted about. Newest first, with who raised it and who was alerted (names and roles, and who is responding).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "emergencies"
+              ],
+              "query": [
+                {
+                  "description": "ACTIVE (not closed), OPEN, ACKNOWLEDGED or CLOSED; all when left out",
+                  "disabled": true,
+                  "key": "status",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/emergencies"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Find people to alert",
+          "request": {
+            "description": "**Roles:** ACCOUNTANT, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nAt most 20 people the caller may alert, by name, with their role; no contact details. Staff of the school and students; for a STUDENT, students of their own division only. Never parents, the platform admin or the caller.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "emergencies",
+                "people"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Riya"
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/emergencies/people?q=Riya"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "One emergency",
+          "request": {
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PRINCIPAL, STAFF, STUDENT, TEACHER.\n\nOnly for the principal, the admin, the person who raised it and the people alerted; anyone else gets 404.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "emergencies",
+                "{{emergency_id}}"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/emergencies/{{emergency_id}}"
+            }
+          }
+        }
+      ],
+      "name": "31 - Emergency button"
+    },
+    {
+      "description": "",
+      "item": [
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
@@ -11166,7 +11459,7 @@
           }
         }
       ],
-      "name": "31 - System"
+      "name": "32 - System"
     },
     {
       "description": "Worst cases. Each request passes only when the API refuses it (401, 403 or 400).",
@@ -11579,7 +11872,7 @@
           }
         }
       ],
-      "name": "32 - Negative checks (must be refused)"
+      "name": "33 - Negative checks (must be refused)"
     },
     {
       "description": "Deletes, exits, deactivation and sign-out. They run last so they do not break the requests before them.",
@@ -13023,7 +13316,7 @@
           }
         }
       ],
-      "name": "33 - Last: sign out, switch off and delete"
+      "name": "34 - Last: sign out, switch off and delete"
     }
   ],
   "variable": [
@@ -13139,6 +13432,11 @@
     },
     {
       "key": "concession_type_id",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "emergency_id",
       "type": "string",
       "value": ""
     },

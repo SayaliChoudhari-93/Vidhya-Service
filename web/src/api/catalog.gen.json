@@ -3789,6 +3789,256 @@
    "response": "DepartmentSubjectRef[]"
   },
   {
+   "key": "GET /v1/schools/{school_id}/emergencies",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/emergencies",
+   "tag": "Emergency button",
+   "summary": "Emergencies",
+   "description": "The principal and the platform admin see every emergency of the school; anyone else only those they raised or were alerted about. Newest first, with who raised it and who was alerted (names and roles, and who is responding).",
+   "roles": [
+    "ACCOUNTANT",
+    "ADMIN",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "required": false,
+     "description": "ACTIVE (not closed), OPEN, ACKNOWLEDGED or CLOSED; all when left out",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "EmergencyView[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/emergencies",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/emergencies",
+   "tag": "Emergency button",
+   "summary": "Press the emergency button",
+   "description": "For an accident, an injury, a fire or a threat. A STUDENT, TEACHER, ACCOUNTANT, STAFF member or the PRINCIPAL presses it (not parents, not the platform admin). `kind`: ACCIDENT, MEDICAL, FIRE, SAFETY or OTHER; `location` (2 to 200 characters) and an optional `note` (up to 400). Alerted at once, in the app and by email: every principal, the student's class teacher (when a student presses it) and up to 20 `people` the caller picks: anyone working at the school, and students; a student may pick only classmates. Parents and other schools are never alerted; one wrong id refuses the call (400). One open emergency per person (409 while one is open). Audited as EMERGENCY_RAISED with who pressed it (the note stays out of the log). `alerted` is how many were told.",
+   "roles": [
+    "ACCOUNTANT",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "EmergencyRaiseRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "EmergencyView"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/emergencies/{emergency_id}",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/emergencies/{emergency_id}",
+   "tag": "Emergency button",
+   "summary": "One emergency",
+   "description": "Only for the principal, the admin, the person who raised it and the people alerted; anyone else gets 404.",
+   "roles": [
+    "ACCOUNTANT",
+    "ADMIN",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "emergency_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "EmergencyView"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/emergencies/{emergency_id}/acknowledge",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/emergencies/{emergency_id}/acknowledge",
+   "tag": "Emergency button",
+   "summary": "I am responding",
+   "description": "Someone alerted (or a principal) says help is coming; the first answer turns OPEN into ACKNOWLEDGED. The admin oversees but does not respond (403). 409 once closed. Audited.",
+   "roles": [
+    "ACCOUNTANT",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "emergency_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "EmergencyView"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/emergencies/{emergency_id}/close",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/emergencies/{emergency_id}/close",
+   "tag": "Emergency button",
+   "summary": "Close an emergency",
+   "description": "The person who raised it or a principal closes it, with an optional note (up to 400 characters). Audited.",
+   "roles": [
+    "ACCOUNTANT",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "emergency_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "EmergencyCloseRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "EmergencyView"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/emergencies/{emergency_id}/people",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/emergencies/{emergency_id}/people",
+   "tag": "Emergency button",
+   "summary": "Alert more people",
+   "description": "The person who raised it or a principal alerts more people, by the same rules as when raising. People already alerted are not told twice. Audited.",
+   "roles": [
+    "ACCOUNTANT",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "emergency_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "EmergencyPeopleRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "EmergencyView"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/emergencies/people",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/emergencies/people",
+   "tag": "Emergency button",
+   "summary": "Find people to alert",
+   "description": "At most 20 people the caller may alert, by name, with their role; no contact details. Staff of the school and students; for a STUDENT, students of their own division only. Never parents, the platform admin or the caller.",
+   "roles": [
+    "ACCOUNTANT",
+    "PRINCIPAL",
+    "STAFF",
+    "STUDENT",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "q",
+     "in": "query",
+     "required": false,
+     "description": "2 to 60 characters of a name (required)",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "RepositoryPersonRef[]"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/classes/{class_id}/exams",
    "method": "GET",
    "path": "/v1/schools/{school_id}/classes/{class_id}/exams",
@@ -11197,6 +11447,142 @@
     },
     "subjectId": {
      "type": "string"
+    }
+   }
+  },
+  "EmergencyCloseRequest": {
+   "required": [],
+   "properties": {
+    "note": {
+     "type": "string"
+    }
+   }
+  },
+  "EmergencyPeopleRequest": {
+   "required": [],
+   "properties": {
+    "people": {
+     "type": "array",
+     "items": "string"
+    }
+   }
+  },
+  "EmergencyPerson": {
+   "required": [],
+   "properties": {
+    "acknowledgedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "addedBy": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "name": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string",
+     "enum": [
+      "ADMIN",
+      "PRINCIPAL",
+      "TEACHER",
+      "STUDENT",
+      "PARENT",
+      "ACCOUNTANT"
+     ]
+    },
+    "userId": {
+     "type": "string"
+    }
+   }
+  },
+  "EmergencyRaiseRequest": {
+   "required": [],
+   "properties": {
+    "kind": {
+     "type": "string"
+    },
+    "location": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "people": {
+     "type": "array",
+     "items": "string"
+    }
+   }
+  },
+  "EmergencyView": {
+   "required": [],
+   "properties": {
+    "alerted": {
+     "type": "integer"
+    },
+    "closeNote": {
+     "type": "string"
+    },
+    "closedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "closedBy": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "location": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "people": {
+     "type": "array",
+     "ref": "EmergencyPerson"
+    },
+    "raisedBy": {
+     "type": "string"
+    },
+    "raisedByName": {
+     "type": "string"
+    },
+    "raisedRole": {
+     "type": "string",
+     "enum": [
+      "ADMIN",
+      "PRINCIPAL",
+      "TEACHER",
+      "STUDENT",
+      "PARENT",
+      "ACCOUNTANT"
+     ]
+    },
+    "schoolId": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
     }
    }
   },

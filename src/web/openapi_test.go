@@ -40,6 +40,7 @@ import (
 	"vidhya-service/src/services/complaint"
 	"vidhya-service/src/services/compliance"
 	"vidhya-service/src/services/department"
+	"vidhya-service/src/services/emergency"
 	"vidhya-service/src/services/exam"
 	"vidhya-service/src/services/familyconcern"
 	"vidhya-service/src/services/fees"
@@ -599,6 +600,22 @@ var apiDocs = map[string]apiOp{
 		Desc: "Adds a message (2-4000 characters) and tells the other side. 409 once the concern is closed."},
 	"POST /v1/schools/{school_id}/family-concerns/{family_concern_id}/close": {Tag: "Family concerns", Summary: "Close a concern", Req: familyconcern.MessageRequest{}, Resp: familyconcern.Concern{},
 		Desc: "Either side may close it, with an optional last message; the other side is told."},
+	"POST /v1/schools/{school_id}/emergencies": {Tag: "Emergency button", Summary: "Press the emergency button", Req: emergency.RaiseRequest{}, Resp: emergency.View{}, Status: 201,
+		Desc: "For an accident, an injury, a fire or a threat. A STUDENT, TEACHER, ACCOUNTANT, STAFF member or the PRINCIPAL presses it (not parents, not the platform admin). `kind`: ACCIDENT, MEDICAL, FIRE, SAFETY or OTHER; `location` (2 to 200 characters) and an optional `note` (up to 400). Alerted at once, in the app and by email: every principal, the student's class teacher (when a student presses it) and up to 20 `people` the caller picks: anyone working at the school, and students; a student may pick only classmates. Parents and other schools are never alerted; one wrong id refuses the call (400). One open emergency per person (409 while one is open). Audited as EMERGENCY_RAISED with who pressed it (the note stays out of the log). `alerted` is how many were told."},
+	"GET /v1/schools/{school_id}/emergencies": {Tag: "Emergency button", Summary: "Emergencies", Resp: []emergency.View{},
+		Query: []string{"status:ACTIVE (not closed), OPEN, ACKNOWLEDGED or CLOSED; all when left out"},
+		Desc:  "The principal and the platform admin see every emergency of the school; anyone else only those they raised or were alerted about. Newest first, with who raised it and who was alerted (names and roles, and who is responding)."},
+	"GET /v1/schools/{school_id}/emergencies/people": {Tag: "Emergency button", Summary: "Find people to alert", Resp: []repository.PersonRef{},
+		Query: []string{"q:2 to 60 characters of a name (required)"},
+		Desc:  "At most 20 people the caller may alert, by name, with their role; no contact details. Staff of the school and students; for a STUDENT, students of their own division only. Never parents, the platform admin or the caller."},
+	"GET /v1/schools/{school_id}/emergencies/{emergency_id}": {Tag: "Emergency button", Summary: "One emergency", Resp: emergency.View{},
+		Desc: "Only for the principal, the admin, the person who raised it and the people alerted; anyone else gets 404."},
+	"POST /v1/schools/{school_id}/emergencies/{emergency_id}/acknowledge": {Tag: "Emergency button", Summary: "I am responding", Resp: emergency.View{},
+		Desc: "Someone alerted (or a principal) says help is coming; the first answer turns OPEN into ACKNOWLEDGED. The admin oversees but does not respond (403). 409 once closed. Audited."},
+	"POST /v1/schools/{school_id}/emergencies/{emergency_id}/people": {Tag: "Emergency button", Summary: "Alert more people", Req: emergency.PeopleRequest{}, Resp: emergency.View{},
+		Desc: "The person who raised it or a principal alerts more people, by the same rules as when raising. People already alerted are not told twice. Audited."},
+	"POST /v1/schools/{school_id}/emergencies/{emergency_id}/close": {Tag: "Emergency button", Summary: "Close an emergency", Req: emergency.CloseRequest{}, Resp: emergency.View{},
+		Desc: "The person who raised it or a principal closes it, with an optional note (up to 400 characters). Audited."},
 	"POST /v1/schools/{school_id}/complaints": {Tag: "Complaint box", Summary: "File a complaint", Req: complaint.FileRequest{}, Resp: complaint.Receipt{}, Status: 201,
 		Desc: "Anyone at the school but the principal files, in confidence. A STUDENT about themself (`studentId` may be left out) or a PARENT about a linked child (not if a court order bars them). A TEACHER, ACCOUNTANT or STAFF member may name a student (`studentId`), a person of the school (`aboutUserId`: another teacher, a parent, anyone), or neither. The person it is about never sees it. `category`: PHYSICAL_ABUSE, MENTAL_ABUSE, SEXUAL_ABUSE, BULLYING, HARASSMENT, MISCONDUCT or OTHER. `aboutPrincipal` (or naming the principal) hides it from the principal: only trustees and the platform admin see it. The text is encrypted. The principal and trustees get a notice with the category only. The receipt carries help numbers (112, Childline 1098) and, if nobody can receive the complaint yet, a `notice`."},
 	"GET /v1/schools/{school_id}/complaints/people": {Tag: "Complaint box", Summary: "Find whom a complaint is about", Resp: []repository.PersonRef{},

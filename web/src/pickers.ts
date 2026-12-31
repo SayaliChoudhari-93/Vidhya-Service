@@ -53,6 +53,7 @@ export const PICKERS: Record<string, Picker> = {
   attendance_id: { list: "GET ~/students/{student_id}/attendance", id: (r) => s(r.id), label: (r) => `${s(r.date).slice(0, 10)} · ${s(r.status)}`, needs: ["student_id"] },
   concern_id: { list: "GET ~/child-protection-concerns", id: (r) => s(r.id), label: (r) => `${s(r.studentName)} · ${s(r.status)}` },
   family_concern_id: { list: "GET ~/family-concerns", id: (r) => s(r.id), label: (r) => s(r.subject) },
+  emergency_id: { list: "GET ~/emergencies", id: (r) => s(r.id), label: (r) => `${s(r.kind)} · ${s(r.location)} · ${s(r.status)}` },
   complaint_id: { list: "GET ~/complaints", id: (r) => s(r.id), label: (r) => `${s(r.category)} · ${s(r.studentName)} · ${s(r.status)}` },
   request_id: { list: "GET ~/data-requests", id: (r) => s(r.id), label: (r) => `${s(r.requestType)} · ${s(r.status)}` },
   incident_id: { list: "GET ~/security-incidents", id: (r) => s(r.id), label: (r) => s(r.title) },

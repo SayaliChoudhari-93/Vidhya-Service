@@ -65,7 +65,7 @@ var folderOrder = []string{
 	"Auth", "Two-factor sign-in", "Schools", "Onboarding", "Users", "Calendar", "Classes and subjects", "People", "Students",
 	"Timetable and homework", "Attendance", "Exams and marks", "Fees", "Announcements", "Leave",
 	"Departments", "Parent-teacher meetings", "Notifications", "Co-curricular activities", "Custom roles", "Role permissions", "Settings",
-	"Me", "Profile changes", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "System",
+	"Me", "Profile changes", "Reports", "Data protection", "Child protection", "Family concerns", "Complaint box", "Emergency button", "System",
 }
 
 // pmAlias maps a request field to the path variable holding its value.
@@ -442,6 +442,16 @@ var pmExpect = map[string][]int{
 	"PUT /v1/schools/{school_id}/exams/{exam_id}":                        {200, 409},
 	"DELETE /v1/schools/{school_id}/exams/{exam_id}":                     {204, 409},
 	"DELETE /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}": {204, 409},
+	// The emergency button is for people at the school; the run signs in as
+	// the platform admin, who reads emergencies but never raises or answers
+	// one (403), so there is no sample emergency to read either (404). Sign
+	// in as a teacher or student to see 201/200.
+	sp + "/emergencies": {201, 403},
+	"GET /v1/schools/{school_id}/emergencies/people":         {200, 403},
+	"GET /v1/schools/{school_id}/emergencies/{emergency_id}": {200, 404},
+	sp + "/emergencies/{emergency_id}/acknowledge":           {200, 403},
+	sp + "/emergencies/{emergency_id}/people":                {200, 403},
+	sp + "/emergencies/{emergency_id}/close":                 {200, 403},
 	// The sample fee was paid in full in the setup folder.
 	sp + "/student-fees/{student_fee_id}/waive": {200, 409},
 	// Deleting refuses while the sample data still uses the record
@@ -456,6 +466,7 @@ var pmExpect = map[string][]int{
 // pmQuery fills in query parameters the route needs ("key=value").
 var pmQuery = map[string][]string{
 	"GET /v1/schools/{school_id}/students/search":                        {"q=Riya"},
+	"GET /v1/schools/{school_id}/emergencies/people":                     {"q=Riya"},
 	"DELETE /v1/schools/{school_id}/exams/{exam_id}/results/{result_id}": {"reason=re-check"},
 	"GET /v1/schools/{school_id}/classes/{class_id}/attendance-register": {"month={{this_month}}"},
 }

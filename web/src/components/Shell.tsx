@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell, ChevronDown, CornerDownLeft, HelpCircle, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, ShieldCheck, UserRound,
-  FileClock, ScrollText, School, MonitorX,
+  FileClock, ScrollText, School, MonitorX, Siren,
 } from "lucide-react";
 import { api } from "../api/client";
 import { allowed, op } from "../api/catalog";
@@ -217,6 +217,44 @@ function BellLink() {
   );
 }
 
+/** The emergency button: always one click away, in red, for everyone who
+ * may press it (students and everyone working at the school). */
+function EmergencyButton() {
+  const ok = useCan("POST ~/emergencies");
+  if (!ok) return null;
+  return (
+    <Link to="/safety/emergency" className="emergency-btn" aria-label="Emergency: press for help">
+      <Siren size={18} aria-hidden /><span className="hide-sm">Emergency</span>
+    </Link>
+  );
+}
+
+/** A red band on every page while an emergency the user was alerted about
+ * (or, for the principal, any in the school) is still open. */
+function EmergencyBanner() {
+  const s = useSession();
+  const loc = useLocation();
+  const ok = useCan("GET ~/emergencies");
+  const [rows, setRows] = useState<Row[]>([]);
+  useEffect(() => {
+    if (!ok || !s.schoolId) { setRows([]); return; }
+    let live = true;
+    const load = () => api<Row[]>("GET", `/v1/schools/${encodeURIComponent(s.schoolId!)}/emergencies`, { query: { status: "ACTIVE" } })
+      .then((r) => live && setRows(Array.isArray(r) ? r : [])).catch(() => undefined);
+    void load();
+    const t = setInterval(load, 30_000);
+    return () => { live = false; clearInterval(t); };
+  }, [ok, s.schoolId, loc.pathname]);
+  if (!rows.length || loc.pathname.startsWith("/safety/emergency")) return null;
+  const e = rows[0];
+  return (
+    <Link to="/safety/emergency" className="emergency-banner" role="alert">
+      <Siren size={18} aria-hidden />
+      <span><strong>Emergency:</strong> {String(e.kind ?? "").toLowerCase()} at {String(e.location ?? "")}, pressed by {String(e.raisedByName ?? "")}{rows.length > 1 ? ` (+${rows.length - 1} more)` : ""}. Open</span>
+    </Link>
+  );
+}
+
 function ProfileMenu() {
   const s = useSession();
   const [open, setOpen] = useState(false);
@@ -295,6 +333,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="grow" />
         <StudentSearch />
         <button className="cmd-btn" onClick={() => setPalette(true)} aria-label="Go to (Ctrl+K)"><Search size={16} aria-hidden />Go to <span className="kbd">Ctrl K</span></button>
+        <EmergencyButton />
         <ChildSwitcher />
         <BellLink />
         <Help />
@@ -329,7 +368,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </nav>
-      <main className="main" id="main" key={loc.pathname}>{children}</main>
+      <main className="main" id="main" key={loc.pathname}><EmergencyBanner />{children}</main>
       <nav className="bottom-tabs" aria-label="Quick menu">
         {first.map(({ sec, p }) => {
           const I = metaFor(sec.id, p.id).icon;

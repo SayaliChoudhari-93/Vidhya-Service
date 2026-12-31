@@ -37,6 +37,7 @@ const M: Record<string, PageMeta> = {
   "communication/family-concerns": { icon: MessagesSquare, blurb: "Private conversations about one child" },
   "communication/activities": { icon: Trophy, blurb: "Co-curricular activities, entries and winners" },
   "communication/leave": { icon: Plane, blurb: "Ask for leave and approve requests" },
+  "safety/emergency": { icon: Siren, blurb: "Press for help: the principal and the people you pick are alerted at once" },
   "safety/complaints": { icon: ShieldAlert, blurb: "Raise and follow complaints, confidentially" },
   "safety/child-protection": { icon: Siren, blurb: "POCSO concerns, handled by the designated officer" },
   "safety/data-protection": { icon: ShieldCheck, blurb: "Consents, data requests, retention and incidents" },

@@ -9,7 +9,7 @@
 import { allowed, op, type Role } from "./api/catalog";
 
 export type View =
-  | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints"
+  | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints" | "emergency"
   | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends"
   | "insights" | "orgchart" | "departments" | "rolepermissions";
 
@@ -169,6 +169,9 @@ export const SECTIONS: Section[] = [
     ] },
   ] },
   { id: "safety", label: "Safety and privacy", pages: [
+    { id: "emergency", label: "Emergency", tabs: [
+      { id: "now", label: "Emergency", view: "emergency", ops: ["POST ~/emergencies", "GET ~/emergencies/people", "GET ~/emergencies", "GET ~/emergencies/{emergency_id}", "POST ~/emergencies/{emergency_id}/acknowledge", "POST ~/emergencies/{emergency_id}/people", "POST ~/emergencies/{emergency_id}/close"] },
+    ] },
     { id: "complaints", label: "Complaint box", tabs: [
       { id: "box", label: "Complaint box", view: "complaints", ops: ["POST ~/complaints", "GET ~/complaints/people", "GET ~/me/complaints", "GET ~/complaints", "GET ~/complaints/summary", "GET ~/complaints/{complaint_id}", "POST ~/complaints/{complaint_id}/status"] },
     ] },

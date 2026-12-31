@@ -184,6 +184,13 @@ var expectedRBAC = map[string]string{
 	"GET /v1/schools/{school_id}/me/complaints":                                        "ACCOUNTANT,PARENT,STAFF,STUDENT,TEACHER",
 	"GET /v1/schools/{school_id}/complaints":                                           "ADMIN,PRINCIPAL,STAFF",
 	"GET /v1/schools/{school_id}/complaints/people":                                    "ACCOUNTANT,PARENT,STAFF,STUDENT,TEACHER",
+	"POST /v1/schools/{school_id}/emergencies":                                         "ACCOUNTANT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/emergencies":                                          "ACCOUNTANT,ADMIN,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/emergencies/people":                                   "ACCOUNTANT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/emergencies/{emergency_id}":                           "ACCOUNTANT,ADMIN,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"POST /v1/schools/{school_id}/emergencies/{emergency_id}/acknowledge":              "ACCOUNTANT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"POST /v1/schools/{school_id}/emergencies/{emergency_id}/people":                   "ACCOUNTANT,PRINCIPAL,STAFF,STUDENT,TEACHER",
+	"POST /v1/schools/{school_id}/emergencies/{emergency_id}/close":                    "ACCOUNTANT,PRINCIPAL,STAFF,STUDENT,TEACHER",
 	"GET /v1/schools/{school_id}/complaints/summary":                                   "ADMIN,PRINCIPAL,STAFF",
 	"GET /v1/schools/{school_id}/complaints/{complaint_id}":                            "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
 	"POST /v1/schools/{school_id}/complaints/{complaint_id}/status":                    "PRINCIPAL,STAFF",
@@ -444,6 +451,13 @@ var adminExcluded = map[string]bool{
 	"GET /v1/schools/{school_id}/me/complaints":                     true,
 	"GET /v1/schools/{school_id}/complaints/people":                 true,
 	"POST /v1/schools/{school_id}/complaints/{complaint_id}/status": true,
+	// The emergency button is pressed and answered by people at the
+	// school; the admin reads every emergency but does not raise or respond.
+	"POST /v1/schools/{school_id}/emergencies":                            true,
+	"GET /v1/schools/{school_id}/emergencies/people":                      true,
+	"POST /v1/schools/{school_id}/emergencies/{emergency_id}/acknowledge": true,
+	"POST /v1/schools/{school_id}/emergencies/{emergency_id}/people":      true,
+	"POST /v1/schools/{school_id}/emergencies/{emergency_id}/close":       true,
 }
 
 func TestRBACPolicyMatrix(t *testing.T) {
