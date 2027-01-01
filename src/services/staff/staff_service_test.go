@@ -158,3 +158,32 @@ func TestGrantsFollowTimeRevocationAndRoleState(t *testing.T) {
 	_, err = s.Assignments(ctx, "s1", "t1")
 	require.Equal(t, "NOT_FOUND", code(err))
 }
+
+// TestDatesAreIndiasBetweenMidnightAnd530 is the night-time case: at 02:00
+// IST on 22 December it is still 21 December in UTC. "Today" is India's
+// date: an assignment from the 22nd is allowed and in force, one from the
+// 21st is backdated, and one that ended on the 21st is over.
+func TestDatesAreIndiasBetweenMidnightAnd530(t *testing.T) {
+	s, now := setup(t)
+	ctx := context.Background()
+	*now = time.Date(2026, 12, 21, 20, 30, 0, 0, time.UTC) // 02:00 IST on the 22nd
+	r, err := s.CreateRole(ctx, "s1", "admin", RoleRequest{Name: "Night", Permissions: []model.Permission{"attendance.read"}})
+	require.NoError(t, err)
+
+	as, err := s.Assign(ctx, "s1", "u1", "admin", AssignRequest{CustomRoleID: r.ID, ClassIDs: []string{"c1"}, ValidUntil: "2027-01-05"})
+	require.NoError(t, err)
+	require.Equal(t, "2026-12-22", as.ValidFrom.Format("2006-01-02"), "starts on India's date")
+	_, err = s.Assign(ctx, "s1", "u1", "admin", AssignRequest{CustomRoleID: r.ID, ClassIDs: []string{"c2"}, ValidFrom: "2026-12-22", ValidUntil: "2027-01-05"})
+	require.NoError(t, err, "today in India is not in the past")
+	_, err = s.Assign(ctx, "s1", "u1", "admin", AssignRequest{CustomRoleID: r.ID, AllDivisions: true, ValidFrom: "2026-12-21", ValidUntil: "2027-01-05"})
+	require.Equal(t, "INVALID_PAYLOAD", code(err), "yesterday in India is backdated")
+
+	g, err := s.Grants(ctx, "u1")
+	require.NoError(t, err)
+	require.True(t, g["attendance.read"].Has("c2"), "an assignment from India's today is in force")
+
+	*now = time.Date(2027, 1, 5, 19, 0, 0, 0, time.UTC) // 00:30 IST on 6 January
+	g, err = s.Grants(ctx, "u1")
+	require.NoError(t, err)
+	require.False(t, g["attendance.read"].Has("c1"), "ended on the 5th in India")
+}

@@ -16,6 +16,7 @@ import (
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/daily"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/auth"
 	"vidhya-service/src/util"
@@ -224,7 +225,9 @@ type AssignRequest struct {
 	ValidUntil   string   `json:"validUntil"`
 }
 
-func day(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC) }
+// day is the date in India (every school served is there), as stored:
+// midnight UTC. Between midnight and 5:30 IST the UTC date is a day behind.
+func day(t time.Time) time.Time { return daily.Today(t) }
 
 // Assign gives a STAFF user a custom role. The caller has proved that the
 // class ids belong to the school.
@@ -332,7 +335,7 @@ func (s *Service) Grants(ctx context.Context, userID string) (map[model.Permissi
 	if err != nil {
 		return nil, err
 	}
-	today := s.now()
+	today := day(s.now())
 	out := map[model.Permission]repository.DivisionScope{}
 	for _, g := range live {
 		if !g.Assignment.ActiveOn(today) {

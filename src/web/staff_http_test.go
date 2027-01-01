@@ -9,9 +9,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/daily"
 )
 
-func dateIn(days int) string { return time.Now().UTC().AddDate(0, 0, days).Format("2006-01-02") }
+// dateIn is a date days from today in India, as the API reads dates (in UTC
+// it would be a day behind between midnight and 5:30 IST).
+func dateIn(days int) string { return daily.Today(time.Now()).AddDate(0, 0, days).Format("2006-01-02") }
 
 // customRole creates a custom role as ADMIN and returns its id.
 func (e *testEnv) customRole(w *world, name string, perms ...model.Permission) string {

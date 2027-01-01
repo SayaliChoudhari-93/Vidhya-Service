@@ -138,7 +138,7 @@ func TestSchoolTrends(t *testing.T) {
 	w := e.seedSchool("STR")
 	other := e.seedSchool("STS")
 	base := "/v1/schools/" + w.SchoolID
-	today := time.Now().UTC().Format("2006-01-02")
+	today := dateIn(0)
 	e.must(201, "POST", base+"/attendance", w.Teacher1Tok, map[string]string{
 		"studentId": w.Student1, "classId": w.Class1, "date": today, "status": "ABSENT"})
 	e.must(201, "POST", base+"/students/"+w.Student1+"/payments", w.AccountantTok, map[string]interface{}{"amount": 1000, "mode": "CASH"})
