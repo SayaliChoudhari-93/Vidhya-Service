@@ -12,7 +12,8 @@
 import { RescheduleButton } from "./Reschedule";
 import { choiceLabel, OP_CHOICES, queryChoices } from "../enums";
 import { orderKeys } from "../fieldOrder";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown, Download, Info, MoreHorizontal, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { api, download, fillPath, newIdempotencyKey } from "../api/client";
 import { op as getOp, schemas, type Operation } from "../api/catalog";
@@ -69,24 +70,53 @@ export function NeedIds({ names }: { names: string[] }) {
 function RowMenu({ ops, param, row, id }: { ops: Operation[]; param: string; row: Row; id: string }) {
   const [open, setOpen] = useState(false);
   const [run, setRun] = useState<Operation | null>(null);
+  const [pos, setPos] = useState<CSSProperties>({});
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // The menu floats over the page (position: fixed, placed from its button),
+  // so a table's scroll box can never cut it off. It opens upward when
+  // there is more room above, and follows the button when anything scrolls.
+  const place = () => {
+    if (!ref.current) return;
+    const r = ref.current.getBoundingClientRect();
+    const need = Math.min(ops.length * 44 + 16, window.innerHeight * 0.7);
+    const below = window.innerHeight - r.bottom;
+    const right = Math.max(8, window.innerWidth - r.right);
+    setPos(below >= need || below >= r.top
+      ? { position: "fixed", top: r.bottom + 4, right, maxHeight: Math.max(160, below - 12) }
+      : { position: "fixed", bottom: window.innerHeight - r.top + 4, right, maxHeight: Math.max(160, r.top - 12) });
+  };
   useEffect(() => {
     if (!open) return;
-    const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const h = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !menuRef.current?.contains(t)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [open]);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", esc); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = () => {
+    if (!open) place();
+    setOpen(!open);
+  };
   const label = String(row.name ?? row.title ?? (row.firstName ? `${row.firstName} ${row.lastName ?? ""}` : ""));
   return (
     <div className="dots" ref={ref}>
-      <Button kind="ghost" size="sm" icon={MoreHorizontal} aria-label={`Actions${label ? " for " + label : ""}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} />
-      {open && (
-        <div className="dots-menu" role="menu">
+      <Button kind="ghost" size="sm" icon={MoreHorizontal} aria-label={`Actions${label ? " for " + label : ""}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle} />
+      {/* Drawn on the page body, so no table box or transformed parent can
+          clip or shift it. */}
+      {open && createPortal(
+        <div className="dots-menu" role="menu" style={pos} ref={menuRef}>
           {ops.map((o) => {
             const I = o.method === "DELETE" ? Trash2 : o.method === "PUT" || o.method === "PATCH" ? Pencil : Zap;
             return <button key={o.key} role="menuitem" className={o.method === "DELETE" ? "danger" : ""} onClick={() => { setOpen(false); setRun(o); }}><I size={16} aria-hidden />{o.summary}</button>;
           })}
-        </div>
+        </div>,
+        document.body,
       )}
       {run && <ActionDialog o={run} values={{ [param]: id }} initial={run.method === "PUT" || run.method === "PATCH" ? row : undefined} subtitle={label || undefined} onClose={() => setRun(null)} />}
     </div>

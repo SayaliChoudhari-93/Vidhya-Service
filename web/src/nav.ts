@@ -191,6 +191,7 @@ export const SECTIONS: Section[] = [
     { id: "leave", label: "Leave", module: "LEAVE", tabs: [
       { id: "mine", label: "My leave", ops: ["GET ~/me/leave-requests", "POST ~/leave-requests"] },
       { id: "approvals", label: "Approvals", ops: ["GET ~/leave-requests", "POST ~/leave-requests/{leave_id}/review"] },
+      { id: "class", label: "My class's leave", ops: ["GET ~/me/class-leave-requests", "POST ~/me/class-leave-requests/{leave_id}/review"] },
     ] },
   ] },
   { id: "safety", label: "Safety and privacy", pages: [

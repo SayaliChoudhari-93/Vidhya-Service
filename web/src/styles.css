@@ -212,7 +212,7 @@ tbody tr.clickable { cursor: pointer; }
 
 /* Row action menu */
 .dots { position: relative; display: inline-block; }
-.dots-menu { position: absolute; right: 0; top: 38px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-3); padding: 6px; min-width: 220px; z-index: 20; animation: pop .12s var(--ease); text-align: left; }
+.dots-menu { position: absolute; right: 0; top: 38px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-3); padding: 6px; min-width: 220px; z-index: 60; overflow-y: auto; animation: pop .12s var(--ease); text-align: left; }
 .dots-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: 8px; font: 500 14px var(--body); color: var(--text); cursor: pointer; min-height: 40px; text-align: left; }
 .dots-menu button:hover { background: var(--hover); }
 .dots-menu button.danger { color: var(--saffron-dark); }
@@ -323,6 +323,7 @@ fieldset.sub legend { padding: 0 6px; }
 .seg button[aria-pressed="true"].ABSENT { background: var(--saffron); color: #fff; }
 .seg button[aria-pressed="true"].LATE { background: #B45309; color: #fff; }
 .seg button[aria-pressed="true"].HALF_DAY { background: var(--info); color: #fff; }
+.seg button[aria-pressed="true"].LEAVE { background: #6D5BD0; color: #fff; }
 .sticky-foot { position: sticky; bottom: -96px; background: rgba(255,255,255,.95); backdrop-filter: blur(8px); border-top: 1px solid var(--line); padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .marks-input { width: 96px; min-height: 40px; border: 1px solid #D5DCE6; border-radius: 8px; padding: 0 10px; font: inherit; }
 .marks-input:focus { border-color: var(--teal); box-shadow: 0 0 0 4px var(--teal-glow); outline: none; }
@@ -365,6 +366,7 @@ a.btn { text-decoration: none; }
 .d.A { background: #FBD9C8; color: var(--saffron-dark); }
 .d.L { background: #FCEBC0; color: var(--warn); }
 .d.H { background: #DCE7FE; color: var(--info); }
+.d.Lv { background: #E6E1FA; color: #4B3BA8; font-size: 10px; }
 .reg-grid .d.off { background: none; }
 .reg-grid td.tot { font-weight: 600; padding: 0 8px; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--sub); align-items: center; }
@@ -380,6 +382,9 @@ a.btn { text-decoration: none; }
 .chart .area { fill: url(#g-area); }
 .chart .dot { fill: #fff; stroke: var(--teal); stroke-width: 2.5; }
 .chart .val { font-weight: 600; fill: var(--ink); }
+.chart.hbar text { font-size: 12px; }
+.chart .track { fill: var(--line); opacity: .45; }
+.chart .dim .bar { opacity: .35; }
 
 /* Date sheet */
 .datesheet { display: grid; gap: 12px; }

@@ -24,14 +24,15 @@ var moduleByKey = map[string]string{
 	"marks": model.ModuleExams, "remarks": model.ModuleExams,
 
 	"attendance": model.ModuleAttendance, "attendance-register": model.ModuleAttendance, "teacher-attendance": model.ModuleAttendance,
-	"timetable":      model.ModuleTimetable,
-	"homework":       model.ModuleHomework,
-	"announcements":  model.ModuleAnnouncements,
-	"leave-requests": model.ModuleLeave,
-	"activities":     model.ModuleActivities,
-	"learning":       model.ModuleLearning,
-	"syllabi":        model.ModuleLearning,
-	"certificates":   model.ModuleLearning,
+	"timetable":            model.ModuleTimetable,
+	"homework":             model.ModuleHomework,
+	"announcements":        model.ModuleAnnouncements,
+	"leave-requests":       model.ModuleLeave,
+	"class-leave-requests": model.ModuleLeave,
+	"activities":           model.ModuleActivities,
+	"learning":             model.ModuleLearning,
+	"syllabi":              model.ModuleLearning,
+	"certificates":         model.ModuleLearning,
 }
 
 // moduleOfRoute returns the module a route template belongs to, or "" for

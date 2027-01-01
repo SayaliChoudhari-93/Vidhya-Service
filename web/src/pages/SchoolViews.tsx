@@ -123,7 +123,7 @@ export function SchoolTimetable() {
   );
 }
 
-const CODE: Record<string, string> = { PRESENT: "P", ABSENT: "A", LATE: "L", HALF_DAY: "H" };
+const CODE: Record<string, string> = { PRESENT: "P", ABSENT: "A", LATE: "L", HALF_DAY: "H", LEAVE: "Lv" };
 
 /** A division's month: one row per student, one cell per day. */
 export function MonthlyRegister() {
@@ -154,13 +154,13 @@ export function MonthlyRegister() {
                 <thead><tr>
                   <th scope="col" style={{ textAlign: "left" }}>Student</th>
                   {Array.from({ length: days }, (_, i) => i + 1).map((d) => <th key={d} scope="col" style={{ color: weekday(d) === 0 ? "var(--saffron)" : undefined }}>{d}</th>)}
-                  <th scope="col">P</th><th scope="col">A</th><th scope="col">%</th>
+                  <th scope="col">P</th><th scope="col">A</th><th scope="col" title="On approved leave">Lv</th><th scope="col">%</th>
                 </tr></thead>
                 <tbody>
                   {students.map((s) => {
                     const map = (s.days ?? {}) as Record<string, string>;
                     const attended = Number(s.present ?? 0) + Number(s.late ?? 0) + Number(s.halfDay ?? 0);
-                    const total = attended + Number(s.absent ?? 0);
+                    const total = attended + Number(s.absent ?? 0) + Number(s.leave ?? 0);
                     const pct = total ? Math.round((attended * 100) / total) : null;
                     return (
                       <tr key={String(s.studentId)}>
@@ -171,6 +171,7 @@ export function MonthlyRegister() {
                         })}
                         <td className="tot">{String(s.present ?? 0)}</td>
                         <td className="tot" style={{ color: Number(s.absent) ? "var(--saffron)" : undefined }}>{String(s.absent ?? 0)}</td>
+                        <td className="tot">{String(s.leave ?? 0)}</td>
                         <td className="tot" style={{ color: pct !== null && pct < 75 ? "var(--saffron)" : "var(--teal-dark)" }}>{pct === null ? "—" : `${pct}%`}</td>
                       </tr>
                     );

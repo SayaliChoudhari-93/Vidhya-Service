@@ -7625,10 +7625,91 @@
    "path": "/v1/schools/{school_id}/leave-requests/{leave_id}/review",
    "tag": "Leave",
    "summary": "Approve or reject leave",
-   "description": "",
+   "description": "Approving a student's leave marks their school days in it (not Sundays or holidays) as LEAVE in the attendance register; a day they were marked present keeps that mark. Rejecting a leave that was approved turns those days back into absences.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "leave_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "OperationsReviewLeaveRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "ModelLeaveRequest"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/me/class-leave-requests",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/me/class-leave-requests",
+   "tag": "Leave",
+   "summary": "Leave requests of my class's students",
+   "description": "For a class teacher: the leave requests of the students now in the divisions they are class teacher of; newest first.",
+   "roles": [
+    "ADMIN",
+    "TEACHER"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 25, max 200)",
+     "type": "integer"
+    },
+    {
+     "name": "offset",
+     "in": "query",
+     "required": false,
+     "description": "Rows to skip",
+     "type": "integer"
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "required": false,
+     "description": "PENDING, APPROVED or REJECTED",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "ModelLeaveRequest[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/me/class-leave-requests/{leave_id}/review",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/me/class-leave-requests/{leave_id}/review",
+   "tag": "Leave",
+   "summary": "Approve or reject a student's leave (class teacher)",
+   "description": "Only for a student now in one of the teacher's divisions (anything else reads as not found). Approved days read LEAVE in the attendance register, and marking the roll later records LEAVE instead of ABSENT for them.",
+   "roles": [
+    "ADMIN",
+    "TEACHER"
    ],
    "staffPermission": null,
    "public": false,
@@ -11126,7 +11207,7 @@
    "path": "/v1/schools/{school_id}/users/{user_id}",
    "tag": "Users",
    "summary": "Correct a person's name or phone",
-   "description": "For parents, accountants and STAFF members; a principal only by the platform administrator. Teachers and students have their own edit endpoints. Not for your own account.",
+   "description": "Corrects a misspelt name or a wrong phone of anyone in the school: parents, accountants, STAFF members, teachers and students; a principal only by the platform administrator. Not for your own account.",
    "roles": [
     "ADMIN",
     "PRINCIPAL"
@@ -11875,7 +11956,8 @@
       "PRESENT",
       "ABSENT",
       "LATE",
-      "HALF_DAY"
+      "HALF_DAY",
+      "LEAVE"
      ]
     },
     "studentId": {
@@ -11926,7 +12008,8 @@
       "PRESENT",
       "ABSENT",
       "LATE",
-      "HALF_DAY"
+      "HALF_DAY",
+      "LEAVE"
      ]
     },
     "studentId": {
@@ -14950,7 +15033,8 @@
       "PRESENT",
       "ABSENT",
       "LATE",
-      "HALF_DAY"
+      "HALF_DAY",
+      "LEAVE"
      ]
     },
     "studentId": {
@@ -14978,6 +15062,9 @@
      "type": "integer"
     },
     "lateDays": {
+     "type": "integer"
+    },
+    "leaveDays": {
      "type": "integer"
     },
     "presentDays": {
@@ -17458,6 +17545,9 @@
     "marked": {
      "type": "integer"
     },
+    "note": {
+     "type": "string"
+    },
     "present": {
      "type": "integer"
     },
@@ -17523,14 +17613,23 @@
     "classId": {
      "type": "string"
     },
+    "gradeLevel": {
+     "type": "integer"
+    },
     "label": {
      "type": "string"
     },
     "marked": {
      "type": "integer"
     },
+    "present": {
+     "type": "integer"
+    },
     "rate": {
      "type": "number"
+    },
+    "standard": {
+     "type": "string"
     }
    }
   },
@@ -17570,6 +17669,10 @@
      "type": "array",
      "ref": "OrgchartDivisionRate"
     },
+    "attendanceByStandard": {
+     "type": "array",
+     "ref": "OrgchartStandardRate"
+    },
     "attendanceToday": {
      "type": "object",
      "ref": "OrgchartStatusCounts"
@@ -17588,6 +17691,9 @@
     },
     "date": {
      "type": "string"
+    },
+    "schoolDays": {
+     "type": "integer"
     },
     "staff": {
      "type": "object",
@@ -17656,6 +17762,29 @@
     },
     "userId": {
      "type": "string"
+    }
+   }
+  },
+  "OrgchartStandardRate": {
+   "required": [],
+   "properties": {
+    "divisions": {
+     "type": "integer"
+    },
+    "gradeLevel": {
+     "type": "integer"
+    },
+    "label": {
+     "type": "string"
+    },
+    "marked": {
+     "type": "integer"
+    },
+    "present": {
+     "type": "integer"
+    },
+    "rate": {
+     "type": "number"
     }
    }
   },
@@ -19087,6 +19216,9 @@
      "type": "integer"
     },
     "late": {
+     "type": "integer"
+    },
+    "leave": {
      "type": "integer"
     },
     "name": {

@@ -421,7 +421,13 @@ var apiDocs = map[string]apiOp{
 	"POST /v1/schools/{school_id}/leave-requests":           {Tag: "Leave", Summary: "Request leave", Req: operations.LeaveRequestPayload{}, Resp: model.LeaveRequest{}, Status: 201},
 	"GET /v1/schools/{school_id}/leave-requests": {Tag: "Leave", Summary: "Leave requests", Resp: []model.LeaveRequest{}, Paged: true,
 		Query: []string{"status:PENDING, APPROVED or REJECTED"}},
-	"POST /v1/schools/{school_id}/leave-requests/{leave_id}/review": {Tag: "Leave", Summary: "Approve or reject leave", Req: operations.ReviewLeaveRequest{}, Resp: model.LeaveRequest{}},
+	"POST /v1/schools/{school_id}/leave-requests/{leave_id}/review": {Tag: "Leave", Summary: "Approve or reject leave", Req: operations.ReviewLeaveRequest{}, Resp: model.LeaveRequest{},
+		Desc: "Approving a student's leave marks their school days in it (not Sundays or holidays) as LEAVE in the attendance register; a day they were marked present keeps that mark. Rejecting a leave that was approved turns those days back into absences."},
+	"GET /v1/schools/{school_id}/me/class-leave-requests": {Tag: "Leave", Summary: "Leave requests of my class's students", Resp: []model.LeaveRequest{}, Paged: true,
+		Query: []string{"status:PENDING, APPROVED or REJECTED"},
+		Desc:  "For a class teacher: the leave requests of the students now in the divisions they are class teacher of; newest first."},
+	"POST /v1/schools/{school_id}/me/class-leave-requests/{leave_id}/review": {Tag: "Leave", Summary: "Approve or reject a student's leave (class teacher)", Req: operations.ReviewLeaveRequest{}, Resp: model.LeaveRequest{},
+		Desc: "Only for a student now in one of the teacher's divisions (anything else reads as not found). Approved days read LEAVE in the attendance register, and marking the roll later records LEAVE instead of ABSENT for them."},
 	"POST /v1/schools/{school_id}/announcements": {Tag: "Announcements", Summary: "Publish an announcement", Req: operations.AnnouncementRequest{}, Resp: operations.AnnouncementResult{}, Status: 201,
 		Desc: "Addresses the whole school, one division (`classId`) or a whole standard (`gradeLevel`, including divisions opened later). Every parent in the audience also gets it in the app (bell); `parentsNotified` says how many. With `notifyEmail`, it is also emailed to the audience's students, parents and teachers."},
 	"GET /v1/schools/{school_id}/announcements": {Tag: "Announcements", Summary: "Announcements", Resp: []model.Announcement{}, Paged: true,
@@ -509,7 +515,7 @@ var apiDocs = map[string]apiOp{
 	"PUT /v1/schools/{school_id}/parents/{parent_id}": {Tag: "People", Summary: "Correct a parent's name or phone", Req: people.ContactUpdate{}, Resp: people.PersonView{},
 		Desc: "Email is the sign-in name and is not changed here."},
 	"PUT /v1/schools/{school_id}/users/{user_id}": {Tag: "Users", Summary: "Correct a person's name or phone", Req: people.ContactUpdate{}, Resp: people.PersonView{},
-		Desc: "For parents, accountants and STAFF members; a principal only by the platform administrator. Teachers and students have their own edit endpoints. Not for your own account."},
+		Desc: "Corrects a misspelt name or a wrong phone of anyone in the school: parents, accountants, STAFF members, teachers and students; a principal only by the platform administrator. Not for your own account."},
 	"POST /v1/schools/{school_id}/me/profile-changes": {Tag: "Profile changes", Summary: "Ask the office to change my phone or a student's address", Req: people.ChangeRequest{}, Resp: model.ProfileChangeRequest{}, Status: 201,
 		Desc: "PHONE changes the caller's own number. ADDRESS changes a student's home address: a student's own, or a parent's child's (studentUserId). Nothing changes until the office approves. One pending request per field and person (409)."},
 	"GET /v1/schools/{school_id}/me/profile-changes": {Tag: "Profile changes", Summary: "Changes I asked for", Resp: []model.ProfileChangeRequest{}},
@@ -838,7 +844,7 @@ var requiredFields = map[reflect.Type][]string{
 var enumValues = map[reflect.Type][]string{
 	reflect.TypeOf(model.Role("")):                    {"ADMIN", "PRINCIPAL", "TEACHER", "STUDENT", "PARENT", "ACCOUNTANT"},
 	reflect.TypeOf(model.ExamType("")):                {"UNIT_TEST", "MID_TERM", "FINAL", "QUIZ"},
-	reflect.TypeOf(model.AttendanceStatus("")):        {"PRESENT", "ABSENT", "LATE", "HALF_DAY"},
+	reflect.TypeOf(model.AttendanceStatus("")):        {"PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"},
 	reflect.TypeOf(model.LeaveStatus("")):             {"PENDING", "APPROVED", "REJECTED"},
 	reflect.TypeOf(model.TeacherAttendanceStatus("")): {"PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"},
 }
@@ -1211,4 +1217,17 @@ func TestOpenAPIIsWellFormed(t *testing.T) {
 		}
 	}
 	require.Equal(t, len(apiDocs), ops)
+}
+
+// The spec's attendance statuses are the ones the server accepts, so every
+// form built from the spec offers each of them (LEAVE was once missing from
+// the one-student form).
+func TestAttendanceStatusEnumMatchesModel(t *testing.T) {
+	spec := enumValues[reflect.TypeOf(model.AttendanceStatus(""))]
+	for _, s := range spec {
+		require.True(t, model.AttendanceStatus(s).IsValid(), s)
+	}
+	for _, s := range []model.AttendanceStatus{model.AttendancePresent, model.AttendanceAbsent, model.AttendanceLate, model.AttendanceHalfDay, model.AttendanceLeave} {
+		require.Contains(t, spec, string(s))
+	}
 }

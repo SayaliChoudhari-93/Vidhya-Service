@@ -131,6 +131,8 @@ func (r *AttendanceRepository) Summary(ctx context.Context, studentID string, fr
 			summary.LateDays++
 		case model.AttendanceHalfDay:
 			summary.HalfDays++
+		case model.AttendanceLeave:
+			summary.LeaveDays++
 		}
 	}
 	if summary.TotalDays > 0 {

@@ -15,7 +15,7 @@ export const ENUMS: Record<string, string[]> = {
   "ComplaintUpdateRequest.status": ["OPEN", "IN_PROGRESS", "RESOLVED"],
   "FamilyconcernRaiseRequest.topic": ["ACADEMIC", "BEHAVIOUR", "HEALTH", "WELLBEING", "ATTENDANCE", "OTHER"],
   "FeesCollectRequest.mode": ["CASH", "UPI", "CARD", "CHEQUE", "NETBANKING", "DD"],
-  "AttendanceBulkEntry.status": ["PRESENT", "ABSENT", "LATE", "HALF_DAY"],
+  "AttendanceBulkEntry.status": ["PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"],
   "*.frequency": ["ONE_TIME", "MONTHLY", "BI_MONTHLY", "QUARTERLY", "HALF_YEARLY", "ANNUAL"],
   "*.requestType": ["GRIEVANCE", "ACCESS", "CORRECTION", "ERASURE", "NOMINATION"],
   "*.severity": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],

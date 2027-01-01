@@ -455,3 +455,52 @@ func authorizeLeaveFor(r *http.Request, a *app.App, schoolID string, req *operat
 	req.UserType = string(target.Role)
 	return nil
 }
+
+// handleClassLeave handles GET .../me/class-leave-requests: the leave
+// requests of the students in the divisions the teacher is class teacher of.
+func handleClassLeave(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var status *model.LeaveStatus
+		if v := r.URL.Query().Get("status"); v != "" {
+			s := model.LeaveStatus(v)
+			status = &s
+		}
+		page := util.ParsePagination(r)
+		rows, err := a.OperationsService.ListClassLeave(r.Context(), schoolID, ClaimsFromContext(r.Context()).UserID, status, page.Limit, page.Offset)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		nameLeaveRequests(r.Context(), a, schoolID, rows)
+		util.WriteOK(w, rows)
+	}
+}
+
+// handleReviewClassLeave handles POST
+// .../me/class-leave-requests/{leave_id}/review: the class teacher approves
+// or rejects a student's leave; approved days read LEAVE in the register.
+func handleReviewClassLeave(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		schoolID, err := resolveSchoolID(r)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		var req operations.ReviewLeaveRequest
+		if err := util.DecodeJSON(r, &req); err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		lr, err := a.OperationsService.ReviewClassLeave(r.Context(), schoolID, mux.Vars(r)["leave_id"], ClaimsFromContext(r.Context()).UserID, req)
+		if err != nil {
+			util.WriteError(w, r, err)
+			return
+		}
+		util.WriteOK(w, lr)
+	}
+}

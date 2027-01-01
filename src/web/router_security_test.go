@@ -359,6 +359,8 @@ var expectedRBAC = map[string]string{
 	"GET /v1/schools/{school_id}/me/children":                                                "ADMIN,PARENT",
 	"GET /v1/schools/{school_id}/me/classes":                                                 "ADMIN,TEACHER",
 	"GET /v1/schools/{school_id}/me/leave-requests":                                          "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STUDENT,TEACHER",
+	"GET /v1/schools/{school_id}/me/class-leave-requests":                                    "ADMIN,TEACHER",
+	"POST /v1/schools/{school_id}/me/class-leave-requests/{leave_id}/review":                 "ADMIN,TEACHER",
 	"GET /v1/schools/{school_id}/me/permissions":                                             "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
 	"GET /v1/schools/{school_id}/me/role-permissions":                                        "ACCOUNTANT,ADMIN,PARENT,PRINCIPAL,STAFF,STUDENT,TEACHER",
 	"GET /v1/schools/{school_id}/role-permissions":                                           "ADMIN,PRINCIPAL",

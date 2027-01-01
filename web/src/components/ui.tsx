@@ -9,7 +9,7 @@ import { ApiError } from "../api/client";
 const GOOD = ["PRESENT", "PAID", "ACTIVE", "APPROVED", "PUBLISHED", "RESOLVED", "COMPLETED", "GRANTED", "SENT", "ACCEPTED", "SUCCESS", "CLOSED", "VERIFIED", "true"];
 const BAD = ["ABSENT", "DUE", "OVERDUE", "REJECTED", "CANCELLED", "FAILED", "REVERSED", "WITHDRAWN", "DECLINED", "OPEN", "DEAD", "HIGH", "CRITICAL"];
 const WARN = ["LATE", "PENDING", "PARTIAL", "IN_PROGRESS", "DRAFT_PENDING", "INVITED", "SCHEDULED", "REPORTED", "MEDIUM", "UNPAID"];
-const INFO = ["HALF_DAY", "WAIVED", "UPCOMING", "LOW", "NEW"];
+const INFO = ["HALF_DAY", "LEAVE", "WAIVED", "UPCOMING", "LOW", "NEW"];
 
 export function chipClass(v: string): string {
   const u = v.toUpperCase();

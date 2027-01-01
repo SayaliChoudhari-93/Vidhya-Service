@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Clock } from "lucide-react";
-import { onSessionTimes, refreshSession, sessionTimes, type SessionTimes } from "../api/client";
+import { lastRefreshFailure, onSessionTimes, refreshSession, sessionTimes, type SessionTimes } from "../api/client";
 import { useSession } from "../session";
 import { Button } from "./ui";
 
@@ -55,8 +55,10 @@ export function SessionTimeout() {
     if (synced.current !== times.expiresAt) {
       synced.current = times.expiresAt;
       void refreshSession().then((tok) => {
-        if (!tok) end("ended");
-        else setNow(Date.now());
+        if (tok) return setNow(Date.now());
+        // A dropped connection is not a reason to sign out: ask again soon.
+        if (lastRefreshFailure() === "network") { synced.current = 0; window.setTimeout(() => setNow(Date.now()), 10_000); return; }
+        end("ended");
       });
       return;
     }
@@ -78,6 +80,7 @@ export function SessionTimeout() {
     setBusy(true);
     const tok = await refreshSession(true);
     setBusy(false);
+    if (!tok && lastRefreshFailure() === "network") return; // keep asking; the person can try again
     if (!tok) end("ended");
     else setAsking(false);
   };

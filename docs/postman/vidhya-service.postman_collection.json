@@ -3005,7 +3005,7 @@
               "mode": "raw",
               "raw": "{\n  \"firstName\": \"Riya\",\n  \"lastName\": \"Sharma\",\n  \"phone\": \"{{rand_phone_1}}\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nFor parents, accountants and STAFF members; a principal only by the platform administrator. Teachers and students have their own edit endpoints. Not for your own account.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nCorrects a misspelt name or a wrong phone of anyone in the school: parents, accountants, STAFF members, teachers and students; a principal only by the platform administrator. Not for your own account.",
             "header": [
               {
                 "key": "Content-Type",
@@ -7127,7 +7127,7 @@
               "mode": "raw",
               "raw": "{\n  \"status\": \"APPROVED\"\n}"
             },
-            "description": "**Roles:** ADMIN, PRINCIPAL.",
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nApproving a student's leave marks their school days in it (not Sundays or holidays) as LEAVE in the attendance register; a day they were marked present keeps that mark. Rejecting a leave that was approved turns those days back into absences.",
             "header": [
               {
                 "key": "Content-Type",
@@ -7148,6 +7148,49 @@
                 "review"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/leave-requests/{{leave_id}}/review"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Approve or reject a student's leave (class teacher)",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\"\n}"
+            },
+            "description": "**Roles:** ADMIN, TEACHER.\n\nOnly for a student now in one of the teacher's divisions (anything else reads as not found). Approved days read LEAVE in the attendance register, and marking the roll later records LEAVE instead of ABSENT for them.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "me",
+                "class-leave-requests",
+                "{{leave_id}}",
+                "review"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/me/class-leave-requests/{{leave_id}}/review"
             }
           }
         },
@@ -7204,6 +7247,63 @@
                 }
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/leave-requests"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Leave requests of my class's students",
+          "request": {
+            "description": "**Roles:** ADMIN, TEACHER.\n\nFor a class teacher: the leave requests of the students now in the divisions they are class teacher of; newest first.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "me",
+                "class-leave-requests"
+              ],
+              "query": [
+                {
+                  "description": "PENDING, APPROVED or REJECTED",
+                  "disabled": true,
+                  "key": "status",
+                  "value": ""
+                },
+                {
+                  "description": "Page size (default 25, max 200)",
+                  "disabled": true,
+                  "key": "limit",
+                  "value": ""
+                },
+                {
+                  "description": "Rows to skip",
+                  "disabled": true,
+                  "key": "offset",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/me/class-leave-requests"
             }
           }
         }

@@ -126,6 +126,15 @@ func (s *Service) Mark(ctx context.Context, schoolID, markedBy string, req MarkR
 		return nil, err
 	}
 
+	if status == model.AttendanceAbsent && req.SubjectID == nil {
+		onLeave, err := s.repo.OnApprovedLeave(ctx, schoolID, []string{req.StudentID}, date)
+		if err != nil {
+			return nil, fmt.Errorf("attendance.Mark: %w", err)
+		}
+		if onLeave[req.StudentID] {
+			status = model.AttendanceLeave
+		}
+	}
 	record := &model.Attendance{
 		ID:        uuid.NewString(),
 		SchoolID:  schoolID,
@@ -162,12 +171,27 @@ func (s *Service) MarkBulk(ctx context.Context, schoolID, markedBy string, req B
 		return nil, err
 	}
 
+	// A student on approved leave is recorded as LEAVE, not ABSENT, when
+	// the roll is marked (whole-day attendance only).
+	onLeave := map[string]bool{}
+	if req.SubjectID == nil {
+		ids := make([]string, 0, len(req.Entries))
+		for _, e := range req.Entries {
+			ids = append(ids, e.StudentID)
+		}
+		if onLeave, err = s.repo.OnApprovedLeave(ctx, schoolID, ids, date); err != nil {
+			return nil, fmt.Errorf("attendance.MarkBulk: %w", err)
+		}
+	}
 	results := make([]model.Attendance, 0, len(req.Entries))
 	changes := make([]change, 0, len(req.Entries))
 	for _, entry := range req.Entries {
 		status := model.AttendanceStatus(entry.Status)
 		if !status.IsValid() {
 			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, fmt.Sprintf("invalid status %q for student %q", entry.Status, entry.StudentID))
+		}
+		if status == model.AttendanceAbsent && onLeave[entry.StudentID] {
+			status = model.AttendanceLeave
 		}
 		record := &model.Attendance{
 			ID:        uuid.NewString(),
@@ -259,7 +283,7 @@ func (s *Service) validate(dateStr, statusStr string) (time.Time, model.Attendan
 	}
 	status := model.AttendanceStatus(statusStr)
 	if !status.IsValid() {
-		return time.Time{}, "", apperrors.WithMessage(apperrors.ErrInvalidPayload, "status must be one of PRESENT, ABSENT, LATE, HALF_DAY")
+		return time.Time{}, "", apperrors.WithMessage(apperrors.ErrInvalidPayload, "status must be one of PRESENT, ABSENT, LATE, HALF_DAY, LEAVE")
 	}
 	return date, status, nil
 }

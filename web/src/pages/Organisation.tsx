@@ -14,7 +14,7 @@ import { op } from "../api/catalog";
 import { api, fillPath } from "../api/client";
 import { IdPicker } from "../components/IdPicker";
 import { ActionDialog } from "../components/OperationPanel";
-import { BarChart, LineChart } from "../components/Charts";
+import { HBarChart, LineChart } from "../components/Charts";
 import { Button, Card, Chip, Empty, ErrorNote, Modal, Note, Segmented, Skeleton, Stat, useToast } from "../components/ui";
 import { usePage } from "../pageContext";
 import { useCan, useLoad, todayIST } from "./hooks";
@@ -142,9 +142,82 @@ type Insights = {
   byStandard: (Counts & { label: string })[]; byDivision: (Counts & { label: string })[];
   staff: Record<string, number>;
   attendanceToday: Record<string, number>; teacherAttendanceToday: Record<string, number>;
-  attendanceTrend: { date: string; marked: number; present: number; rate: number }[];
-  attendanceByDivision: { label: string; marked: number; rate: number }[];
+  attendanceTrend: DayRate[];
+  attendanceByDivision: DivRate[];
+  attendanceByStandard?: StdRate[];
+  schoolDays?: number;
 };
+type DayRate = { date: string; marked: number; present: number; rate: number; note?: string };
+type DivRate = { label: string; classId: string; standard?: string; marked: number; present?: number; rate: number };
+type StdRate = { label: string; divisions: number; marked: number; present: number; rate: number };
+
+const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-12-21" -> "Mon 21 Dec" (the date is a calendar day: no time zone). */
+export function dayLabel(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${MONTH[m - 1]}`;
+}
+
+/** The last 30 days: every day is in the table, so it matches the title;
+ *  days without marks say why (Sunday, a holiday, not marked). */
+export function AttendanceTrendCard({ days, schoolDays }: { days: DayRate[]; schoolDays?: number }) {
+  const marked = schoolDays ?? days.filter((d) => d.marked > 0).length;
+  return (
+    <Card title="Attendance, last 30 days" icon={CalendarCheck}>
+      {marked === 0 ? <Empty>No attendance marked in the last 30 days.</Empty> : (
+        <>
+          <p className="caption" style={{ marginTop: 0 }}>{marked} school {marked === 1 ? "day" : "days"} marked out of the last {days.length}. Sundays, holidays and unmarked days have no dot.</p>
+          <LineChart title="Attendance, last 30 days" max={100} format={(v) => `${v}%`} joinGaps
+            points={days.map((d) => ({ label: d.date.slice(8, 10) + "/" + d.date.slice(5, 7), value: d.marked ? Math.round(d.rate) : null }))} />
+          <TableView head={["Date", "Marked", "Present", "Present %"]}
+            rows={days.map((d) => d.marked ? [dayLabel(d.date), d.marked, d.present, Math.round(d.rate)] : [dayLabel(d.date), d.note ?? "Not marked", "", ""])} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Attendance by standard, Nursery to 12, as horizontal bars; a drop-down
+ *  picks one division to see it next to the other divisions of its
+ *  standard. */
+export function AttendanceByStandardCard({ standards, divisions }: { standards: StdRate[]; divisions: DivRate[] }) {
+  const [pick, setPick] = useState("");
+  const chosen = divisions.find((d) => d.classId === pick);
+  const siblings = chosen ? divisions.filter((d) => d.standard === chosen.standard) : [];
+  const groups: [string, DivRate[]][] = [];
+  for (const d of divisions) {
+    const k = d.standard ?? "";
+    const g = groups.find(([s]) => s === k);
+    if (g) g[1].push(d); else groups.push([k, [d]]);
+  }
+  return (
+    <Card title="Attendance by standard, 30 days" icon={Building2}>
+      {standards.length === 0 ? <Empty>No attendance marked yet.</Empty> : (
+        <>
+          <HBarChart title="Attendance by standard" max={100} format={(v) => `${v}%`}
+            points={standards.map((s) => ({ label: s.label, value: s.marked ? Math.round(s.rate) : null }))} />
+          <TableView head={["Standard", "Divisions", "Marks", "Present", "Present %"]} rows={standards.map((s) => [s.label, s.divisions, s.marked, s.present, Math.round(s.rate)])} />
+          <div style={{ borderTop: "1px solid var(--line)", marginTop: 14, paddingTop: 14 }}>
+            <label className="field" style={{ maxWidth: 320 }}><span>See one division</span>
+              <select value={pick} onChange={(e) => setPick(e.target.value)}>
+                <option value="">Choose a division</option>
+                {groups.map(([std, ds]) => <optgroup key={std} label={std}>{ds.map((d) => <option key={d.classId} value={d.classId}>{d.label}</option>)}</optgroup>)}
+              </select>
+            </label>
+            {chosen && (
+              <>
+                <p style={{ margin: "10px 0 4px" }}><b>{chosen.label}</b>: {Math.round(chosen.rate)}% present{chosen.present !== undefined ? ` (${chosen.present.toLocaleString("en-IN")} of ${chosen.marked.toLocaleString("en-IN")} marks)` : ""}. Beside the other divisions of {chosen.standard}:</p>
+                <HBarChart title={`Attendance in ${chosen.standard}`} max={100} format={(v) => `${v}%`} highlight={chosen.label}
+                  points={siblings.map((d) => ({ label: d.label, value: d.marked ? Math.round(d.rate) : null }))} />
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
 
 export function InsightsView() {
   const { data, error, loading } = useLoad<Insights>("GET ~/analytics/insights");
@@ -156,14 +229,14 @@ export function InsightsView() {
   const groups = (by === "standard" ? data.byStandard : data.byDivision) ?? [];
   const at = data.attendanceToday ?? {}, tat = data.teacherAttendanceToday ?? {};
   const statusSlices = (c: Record<string, number>, keys: readonly string[]) => STATUS.filter((s) => keys.includes(s.key)).map((s) => ({ label: s.label, value: c[s.key] ?? 0, color: s.color }));
-  const markedToday = (at.present ?? 0) + (at.late ?? 0) + (at.halfDay ?? 0) + (at.absent ?? 0);
+  const markedToday = (at.present ?? 0) + (at.late ?? 0) + (at.halfDay ?? 0) + (at.absent ?? 0) + (at.leave ?? 0);
   const presentToday = (at.present ?? 0) + (at.late ?? 0);
   const staffTotal = (staff.teachers ?? 0) + (staff.principals ?? 0) + (staff.accountants ?? 0) + (staff.staff ?? 0);
   return (
     <div>
       <div className="stats">
         <Stat label="Students" value={st.total.toLocaleString("en-IN")} icon={GraduationCap}>{st.boys} boys · {st.girls} girls{st.other ? ` · ${st.other} other` : ""}</Stat>
-        <Stat label="Present today" value={markedToday ? `${pct(presentToday, markedToday)}%` : "—"} icon={CalendarCheck} tone={markedToday && pct(presentToday, markedToday) < 75 ? "bad" : "good"}>{presentToday} of {markedToday} marked{at.notMarked ? ` · ${at.notMarked} not marked` : ""}</Stat>
+        <Stat label="Present today" value={markedToday ? `${pct(presentToday, markedToday)}%` : "—"} icon={CalendarCheck} tone={markedToday && pct(presentToday, markedToday) < 75 ? "bad" : "good"}>{presentToday} of {markedToday} marked · {at.absent ?? 0} absent · {at.leave ?? 0} on leave{at.notMarked ? ` · ${at.notMarked} not marked` : ""}</Stat>
         <Stat label="Teachers" value={String(staff.teachers ?? 0)} icon={BookOpen} tone="info">{staff.vicePrincipals ?? 0} vice principal{staff.vicePrincipals === 1 ? "" : "s"} · {staff.hods ?? 0} HOD{staff.hods === 1 ? "" : "s"}</Stat>
         <Stat label="All staff" value={String(staffTotal)} icon={Users} tone="violet">{staff.divisions ?? 0} divisions</Stat>
       </div>
@@ -173,7 +246,7 @@ export function InsightsView() {
           <Donut title="Boys and girls" center={st.total.toLocaleString("en-IN")} sub="students" slices={GENDER.map((g) => ({ label: g.label, value: st[g.key], color: g.color }))} />
         </Card>
         <Card title="Student attendance today" icon={CalendarCheck}>
-          <Donut title="Student attendance today" center={markedToday ? `${pct(presentToday, markedToday)}%` : "—"} sub="present" slices={statusSlices(at, ["present", "late", "halfDay", "absent", "notMarked"])} />
+          <Donut title="Student attendance today" center={markedToday ? `${pct(presentToday, markedToday)}%` : "—"} sub="present" slices={statusSlices(at, ["present", "late", "halfDay", "leave", "absent", "notMarked"])} />
         </Card>
         <Card title="Teachers today" icon={UserCog}>
           <Donut title="Teacher attendance today" center={String((tat.present ?? 0) + (tat.late ?? 0))} sub="in school" slices={statusSlices(tat, ["present", "late", "halfDay", "leave", "absent", "notMarked"])} />
@@ -191,23 +264,8 @@ export function InsightsView() {
       </Card>
 
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", marginTop: 16 }}>
-        <Card title="Attendance, last 30 days" icon={CalendarCheck}>
-          {(data.attendanceTrend ?? []).length === 0 ? <Empty>No attendance marked in the last 30 days.</Empty> : (
-            <>
-              <LineChart title="Attendance, last 30 days" max={100} format={(v) => `${v}%`}
-                points={data.attendanceTrend.map((d) => ({ label: d.date.slice(8, 10) + "/" + d.date.slice(5, 7), value: d.marked ? Math.round(d.rate) : null }))} />
-              <TableView head={["Date", "Marked", "Present", "Rate %"]} rows={data.attendanceTrend.map((d) => [d.date, d.marked, d.present, Math.round(d.rate)])} />
-            </>
-          )}
-        </Card>
-        <Card title="Attendance by division, 30 days" icon={Building2}>
-          {(data.attendanceByDivision ?? []).length === 0 ? <Empty>No attendance marked yet.</Empty> : (
-            <>
-              <div className="chart-scroll"><BarChart title="Attendance by division" format={(v) => `${v}%`} points={data.attendanceByDivision.map((d) => ({ label: d.label, value: d.marked ? Math.round(d.rate) : null }))} /></div>
-              <TableView head={["Division", "Marks", "Rate %"]} rows={data.attendanceByDivision.map((d) => [d.label, d.marked, Math.round(d.rate)])} />
-            </>
-          )}
-        </Card>
+        <AttendanceTrendCard days={data.attendanceTrend ?? []} schoolDays={data.schoolDays} />
+        <AttendanceByStandardCard standards={data.attendanceByStandard ?? []} divisions={data.attendanceByDivision ?? []} />
       </div>
       <p className="caption" style={{ marginTop: 12 }}>Numbers only: no chart names a child. {data.academicYear ? `Academic year ${data.academicYear}. ` : ""}As of {data.date}.</p>
     </div>

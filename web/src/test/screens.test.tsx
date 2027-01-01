@@ -293,6 +293,49 @@ describe("UI v2 interactions", () => {
     expect(fake.calls.find((c) => c.method === "PUT")).toMatchObject({ path: `${S}/fee-items/fi1`, body: { name: "Tuition fee" } });
   });
 
+  it("the school charts count students on leave beside present and absent", async () => {
+    setToken("t");
+    fakeApi(base("PRINCIPAL", { [`GET ${S}/analytics/insights`]: {
+      students: { total: 100, boys: 50, girls: 50, other: 0 }, staff: { teachers: 5, divisions: 3 },
+      attendanceToday: { present: 80, late: 2, halfDay: 0, absent: 8, leave: 6, notMarked: 4 },
+      teacherAttendanceToday: { present: 5 }, byStandard: [], byDivision: [], attendanceTrend: [], attendanceByStandard: [], attendanceByDivision: [],
+    } }));
+    renderAt("/overview/school/insights");
+    const chart = await screen.findByRole("img", { name: /^Student attendance today/ });
+    expect(chart.getAttribute("aria-label")).toMatch(/On leave: 6/);
+    expect(chart.getAttribute("aria-label")).toMatch(/Absent: 8/);
+    expect(chart.getAttribute("aria-label")).toMatch(/Present: 80/);
+    // Leave is a mark: 82 of 96 marked (present + late), with the absent and leave counts named.
+    expect(screen.getByText(/82 of 96 marked · 8 absent · 6 on leave · 4 not marked/)).toBeInTheDocument();
+  });
+
+  it("the accounts Role filter lists the built-in roles, not custom roles", async () => {
+    setToken("t");
+    const asked: string[] = [];
+    fakeApi(base("PRINCIPAL", { [`GET ${S}/users`]: (_b: unknown, u: URL) => { asked.push(u.searchParams.get("role") ?? ""); return [{ id: "u1", firstName: "Kavita", lastName: "Pawar", role: "TEACHER" }]; } }));
+    renderAt("/administration/users/users");
+    expect(await screen.findByText("Kavita Pawar")).toBeInTheDocument();
+    const role = screen.getByRole("combobox", { name: "Role" }) as HTMLSelectElement;
+    const options = Array.from(role.options).map((o) => o.value);
+    expect(options).toEqual(expect.arrayContaining(["", "TEACHER", "STUDENT", "PARENT", "ACCOUNTANT", "PRINCIPAL", "STAFF"]));
+    fireEvent.change(role, { target: { value: "STUDENT" } });
+    await waitFor(() => expect(asked).toContain("STUDENT"));
+  });
+
+  it("a row's menu floats over the page, outside the table's scroll box, so every option shows", async () => {
+    setToken("t");
+    fakeApi(base("PRINCIPAL", { [`GET ${S}/fee-items`]: [{ id: "fi1", name: "Tuition", amount: 1500 }] }));
+    renderAt("/fees/fee-setup/items");
+    expect(await screen.findByText("Tuition")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Tuition" }));
+    const menu = screen.getByRole("menu");
+    expect(menu.parentElement).toBe(document.body);
+    expect(menu.closest(".table-wrap")).toBeNull();
+    expect(menu.style.position).toBe("fixed");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("a list that needs the academic year gets it from the top bar", async () => {
     setToken("t");
     const fake = fakeApi(base("PRINCIPAL", { [`GET ${S}/fee-plans`]: [], [`GET ${S}/fee-plans/unbilled-divisions`]: [], [`GET ${S}/classes`]: [] }));
