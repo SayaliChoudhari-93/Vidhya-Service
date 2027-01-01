@@ -322,3 +322,27 @@ func TestRecoveryCodeEndpointIsRateLimited(t *testing.T) {
 	}
 	require.True(t, got429, "password + code guessing is limited like login")
 }
+
+// A refused refresh signs the person out, so refreshes must not share the
+// small sign-in limit: a school behind one Wi-Fi address refreshes often.
+// Refresh still has a limit of its own (ten times the sign-in one).
+func TestRefreshHasItsOwnWiderRateLimit(t *testing.T) {
+	e := newTestEnv(t, map[string]string{"AUTH_RATE_LIMIT_PER_MINUTE": "3", "APP_MFA_REQUIRED_ROLES": "none"})
+	for i := 0; i < 5; i++ { // more than the sign-in limit
+		require.NotEqual(t, 429, e.req("POST", "/v1/auth/refresh", "", map[string]string{"refreshToken": "not-a-token"}).Code)
+	}
+	login429 := false
+	for i := 0; i < 5; i++ {
+		if e.req("POST", "/v1/auth/login", "", map[string]string{"email": "nobody@x.test", "password": "wrong"}).Code == 429 {
+			login429 = true
+		}
+	}
+	require.True(t, login429, "sign-in keeps its strict limit")
+	capped := false
+	for i := 0; i < 40; i++ {
+		if e.req("POST", "/v1/auth/refresh", "", map[string]string{"refreshToken": "not-a-token"}).Code == 429 {
+			capped = true
+		}
+	}
+	require.True(t, capped, "refresh is still limited")
+}

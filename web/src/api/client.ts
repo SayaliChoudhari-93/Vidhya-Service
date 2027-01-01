@@ -63,20 +63,64 @@ export function setKeepSignedIn(on: boolean) {
 }
 
 let refreshing: Promise<string | null> | null = null;
+/** Why the last refresh gave no token: "auth" (the server refused it, so the
+ * session is over) or "network" (no answer, a 5xx or a 429: try again, and
+ * never sign the person out for it). */
+let lastFailure: "auth" | "network" | null = null;
+export function lastRefreshFailure() { return lastFailure; }
+
+// Tabs of one browser share one refresh cookie, and a refresh token works
+// once. Without care, two tabs whose access tokens run out together both
+// send the same cookie: one wins, the other is refused and signs its tab out.
+// So one tab refreshes at a time (a Web Lock), and tells the others the new
+// token; a tab that waited for the lock takes that token instead of sending
+// a cookie that was just used.
+const channel: BroadcastChannel | null = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("vidhya.session") : null;
+let shared: { at: number; token: string; times: SessionTimes | null } | null = null;
+channel?.addEventListener("message", (e: MessageEvent) => {
+  const m = e.data as { kind?: string; at?: number; token?: string; times?: SessionTimes | null };
+  if (m?.kind !== "refreshed" || !m.token || typeof m.at !== "number") return;
+  shared = { at: m.at, token: m.token, times: m.times ?? null };
+  // Only a tab that is signed in takes it (same browser, same person).
+  if (token) { setToken(m.token); if (m.times) setTimes(m.times); }
+});
+function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
+  type Locks = { request: (name: string, cb: () => Promise<T>) => Promise<T> };
+  const locks = typeof navigator !== "undefined" ? (navigator as unknown as { locks?: Locks }).locks : undefined;
+  return locks ? locks.request("vidhya.refresh", fn) : fn();
+}
+
 /** A refresh from the httpOnly cookie; concurrent silent callers share it.
  * With extend (the user chose "Continue") the session runs another hour. */
 export function refreshSession(extend = false): Promise<string | null> {
-  const run = () => fetch(API_PREFIX + "/v1/auth/refresh", {
-    method: "POST", credentials: "same-origin",
-    headers: { Accept: "application/json", "X-Refresh-Transport": "cookie", ...(extend ? { "Content-Type": "application/json" } : {}) },
-    body: extend ? JSON.stringify({ extend: true }) : undefined,
-  }).then(async (r) => {
-    if (!r.ok) { setKeepSignedIn(false); return null; }
-    const b = (await r.json()) as { accessToken?: string };
-    noteSession(b);
-    if (b.accessToken) setToken(b.accessToken);
-    return b.accessToken ?? null;
-  }).catch(() => null);
+  const asked = Date.now();
+  const run = () => withRefreshLock(async () => {
+    // Another tab refreshed while this one waited: its token is ours too.
+    if (!extend && shared && shared.at >= asked) { lastFailure = null; setToken(shared.token); if (shared.times) setTimes(shared.times); return shared.token; }
+    try {
+      const r = await fetch(API_PREFIX + "/v1/auth/refresh", {
+        method: "POST", credentials: "same-origin",
+        headers: { Accept: "application/json", "X-Refresh-Transport": "cookie", ...(extend ? { "Content-Type": "application/json" } : {}) },
+        body: extend ? JSON.stringify({ extend: true }) : undefined,
+      });
+      if (!r.ok) {
+        lastFailure = r.status === 401 || r.status === 403 ? "auth" : "network";
+        if (lastFailure === "auth") setKeepSignedIn(false);
+        return null;
+      }
+      const b = (await r.json()) as { accessToken?: string };
+      noteSession(b);
+      lastFailure = null;
+      if (b.accessToken) {
+        setToken(b.accessToken);
+        channel?.postMessage({ kind: "refreshed", at: Date.now(), token: b.accessToken, times });
+      }
+      return b.accessToken ?? null;
+    } catch {
+      lastFailure = "network";
+      return null;
+    }
+  });
   if (extend) return (refreshing ?? Promise.resolve(null)).then(run);
   refreshing ??= run().finally(() => { refreshing = null; });
   return refreshing;
@@ -151,6 +195,9 @@ export async function api<T = unknown>(method: string, path: string, opts: Reque
     if (res.status === 401 && t && opts.token === undefined && !path.startsWith("/v1/auth/")) {
       const fresh = await refreshSession();
       if (fresh) return api<T>(method, path, { ...opts, token: fresh });
+      // No answer from the server is not a signed-out session: keep the
+      // person signed in and let them try again.
+      if (lastFailure === "network") throw new ApiError(0, "NETWORK", "Could not reach the server. Check the connection and try again.", b.requestId);
     }
     if (res.status === 401 && t && onUnauthorized) onUnauthorized();
     throw new ApiError(res.status, b.error?.code || String(res.status), b.error?.message || res.statusText || "Request failed", b.requestId || res.headers.get("X-Request-ID") || undefined);

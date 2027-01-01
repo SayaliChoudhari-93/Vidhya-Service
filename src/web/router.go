@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -157,7 +158,22 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	api.MethodNotAllowedHandler = router.MethodNotAllowedHandler
 
 	// Stricter limiter for credential-guessing surfaces.
-	authLimiter := NewRateLimiter(cfg.Security.AuthRateLimitPerMinute, time.Minute).Middleware(cfg.Server.TrustProxyHeaders)
+	signInLimiter := NewRateLimiter(cfg.Security.AuthRateLimitPerMinute, time.Minute).Middleware(cfg.Server.TrustProxyHeaders)
+	// Refresh has its own, wider limit: it carries a 256-bit single-use
+	// token (nothing to guess), and a whole school behind one Wi-Fi address
+	// refreshes every 15 minutes. Sharing the 20-a-minute sign-in limit
+	// signed people out mid-work (a refused refresh ends the session).
+	refreshLimiter := NewRateLimiter(cfg.Security.AuthRateLimitPerMinute*10, time.Minute).Middleware(cfg.Server.TrustProxyHeaders)
+	authLimiter := func(h http.Handler) http.Handler {
+		strict, wide := signInLimiter(h), refreshLimiter(h)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/v1/auth/refresh") {
+				wide.ServeHTTP(w, r)
+				return
+			}
+			strict.ServeHTTP(w, r)
+		})
+	}
 	public := func(path string, h http.Handler, method string) {
 		api.Handle(path, h).Methods(method)
 	}
