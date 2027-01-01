@@ -520,3 +520,6 @@ call("POST", S + "/announcements", {"title": "Annual Sports Day on 15 January", 
 
 say(f"Done: {len(divs)} divisions, {len(pool)} teachers, {sum(len(v) for v in in_class.values())} students, {len(parents)} parents. {errors} calls failed.")
 print(json.dumps({"school": sch["id"], "divisions": len(divs), "teachers": len(pool), "students": sum(len(v) for v in in_class.values()), "errors": errors}))
+if errors:
+    # Not done: setup.sh runs it again next time (it only adds what is missing).
+    sys.exit(1)
