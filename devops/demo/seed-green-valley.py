@@ -122,7 +122,7 @@ ADULT_M = "Sunil Prakash Sachin Rahul Mahesh Ganesh Santosh Vinayak Milind Sanja
 ADULT_F = "Sunita Vaishali Pallavi Smita Madhuri Supriya Ashwini Manisha Sangeeta Rohini Anjali Varsha Swati Shubhangi Jyoti Archana Savita Vandana Meghana Kavita Rupali Deepali Sheetal Meera Anita Neha".split()
 # The demo accounts people sign in with keep their emails; these are their names.
 FIXED = {
-    "principal@gvps.test": ("Meera", "Sardeshmukh"), "accounts@gvps.test": ("Rakesh", "Patil"),
+    "principal@gvps.test": ("Meera", "Pawar"), "accounts@gvps.test": ("Rakesh", "Patil"),
     "anita@gvps.test": ("Anita", "Kulkarni"), "vikram@gvps.test": ("Vikram", "Ghorpade"), "parent@gvps.test": ("Sunil", "Kale"),
     "riya@gvps.test": ("Riya", "Kale"), "aarav@gvps.test": ("Aarav", "Deshmukh"), "ishaan@gvps.test": ("Ishaan", "Pawar"),
     "diya@gvps.test": ("Diya", "Sarode"), "kabir@gvps.test": ("Kabir", "Gaikwad"), "saanvi@gvps.test": ("Saanvi", "Joshi"),
@@ -179,7 +179,7 @@ S = "/v1/schools/" + sch["id"]
 
 years = call("GET", S + "/academic-years", None, A) or []
 yr = next((y for y in years if y["name"] == YEAR), None) or call("POST", S + "/academic-years", {"name": YEAR, "startDate": Y_START, "endDate": Y_END, "isCurrent": True}, A)
-call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Sardeshmukh", "phone": "+919810000001", "password": PW}, A, quiet=(409,))
+call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Pawar", "phone": "+919810000001", "password": PW}, A, quiet=(409,))
 call("POST", S + "/accountants", {"email": "accounts@gvps.test", "firstName": "Rakesh", "lastName": "Patil", "phone": "+919810000002", "password": PW}, A, quiet=(409,))
 
 subjects = {s["code"]: s for s in all_pages(S + "/subjects", A)}

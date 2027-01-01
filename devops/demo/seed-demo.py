@@ -21,7 +21,7 @@ sch = call("POST", "/v1/schools", {"name": "Green Valley Public School", "code":
 if not sch: sys.exit("Could not create the school")
 S = "/v1/schools/" + sch["id"]
 PW = os.environ["DEMO_PASSWORD"]
-pr = call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Sardeshmukh", "phone": "+919810000001", "password": PW}, A)
+pr = call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Pawar", "phone": "+919810000001", "password": PW}, A)
 call("POST", S + "/accountants", {"email": "accounts@gvps.test", "firstName": "Rakesh", "lastName": "Patil", "phone": "+919810000002", "password": PW}, A)
 t1 = call("POST", S + "/teachers", {"email": "anita@gvps.test", "firstName": "Anita", "lastName": "Kulkarni", "phone": "+919810000003", "employeeNumber": "T-001", "password": PW}, A)
 t2 = call("POST", S + "/teachers", {"email": "vikram@gvps.test", "firstName": "Vikram", "lastName": "Ghorpade", "phone": "+919810000004", "employeeNumber": "T-002", "password": PW}, A)

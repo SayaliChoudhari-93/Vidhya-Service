@@ -293,6 +293,19 @@ describe("UI v2 interactions", () => {
     expect(fake.calls.find((c) => c.method === "PUT")).toMatchObject({ path: `${S}/fee-items/fi1`, body: { name: "Tuition fee" } });
   });
 
+  it("the accounts Role filter lists the built-in roles, not custom roles", async () => {
+    setToken("t");
+    const asked: string[] = [];
+    fakeApi(base("PRINCIPAL", { [`GET ${S}/users`]: (_b: unknown, u: URL) => { asked.push(u.searchParams.get("role") ?? ""); return [{ id: "u1", firstName: "Kavita", lastName: "Pawar", role: "TEACHER" }]; } }));
+    renderAt("/administration/users/users");
+    expect(await screen.findByText("Kavita Pawar")).toBeInTheDocument();
+    const role = screen.getByRole("combobox", { name: "Role" }) as HTMLSelectElement;
+    const options = Array.from(role.options).map((o) => o.value);
+    expect(options).toEqual(expect.arrayContaining(["", "TEACHER", "STUDENT", "PARENT", "ACCOUNTANT", "PRINCIPAL", "STAFF"]));
+    fireEvent.change(role, { target: { value: "STUDENT" } });
+    await waitFor(() => expect(asked).toContain("STUDENT"));
+  });
+
   it("a row's menu floats over the page, outside the table's scroll box, so every option shows", async () => {
     setToken("t");
     fakeApi(base("PRINCIPAL", { [`GET ${S}/fee-items`]: [{ id: "fi1", name: "Tuition", amount: 1500 }] }));
