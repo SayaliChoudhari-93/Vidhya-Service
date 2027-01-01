@@ -626,8 +626,14 @@ course("GENERAL", "Road safety", "Crossing the road and travelling to school saf
        [("Crossing the road", "Stop, look both ways, cross at the zebra crossing."), ("On the school bus", "Stay seated and keep hands inside.")], P, S)
 course("GENERAL", "Cyber safety for students", "Strong passwords, kind words and asking an adult when something online feels wrong.",
        [("Passwords", "Long, secret and never shared."), ("Being kind online", "What to do about mean messages.")], A, "/v1")
+# Several subjects in several standards, so Courses and videos can be
+# filtered by standard and then by subject.
 for level, sj, title in ((5, "Mathematics", "Class 5 Mathematics: Fractions"), (7, "Science", "Class 7 Science: Heat and light"),
-                         (10, "Mathematics", "Class 10 Mathematics: Quadratic equations"), (12, "Physics", "Class 12 Physics: Current electricity")):
+                         (10, "Mathematics", "Class 10 Mathematics: Quadratic equations"), (12, "Physics", "Class 12 Physics: Current electricity"),
+                         (5, "English", "Class 5 English: Reading aloud"), (5, "EVS", "Class 5 EVS: Water and its sources"),
+                         (7, "Mathematics", "Class 7 Mathematics: Integers"), (7, "English", "Class 7 English: Tenses"),
+                         (10, "Science", "Class 10 Science: Chemical reactions"), (10, "English", "Class 10 English: Letter writing"),
+                         (12, "Chemistry", "Class 12 Chemistry: Solutions"), (12, "Mathematics", "Class 12 Mathematics: Integrals")):
     course("SYLLABUS", title, f"Short lessons following the {sj} syllabus.", [("Introduction", "What we will learn."), ("Worked examples", "Step by step."), ("Practice", "Try these at home.")], P, S, level, sj)
 spoken = course("PREMIUM", "Spoken English club", "Speak with confidence: one short lesson a week. Rs. 10 for the term.",
                 [("Introducing yourself", "Hello, my name is…"), ("Asking questions", "Who, what, where, when, why.")], P, S, 5, "English")

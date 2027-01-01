@@ -50,6 +50,7 @@ const ACCESS: Record<string, [string, string]> = {
   REQUESTED: ["Waiting for approval", "warn"], PAYMENT_DUE: ["Fee to pay", "warn"], APPROVED: ["Enrolled", "good"], REJECTED: ["Not approved", "bad"], REVOKED: ["Enrolment withdrawn", "bad"],
 };
 const GRADES = ENUMS["*.gradeLevel"];
+const NO_SUBJECT = "-";
 const gradeName = (g?: number | string) => (g === undefined || g === null || g === "" ? "" : choiceLabel("gradeLevel", String(g)));
 export function duration(sec?: number): string {
   if (!sec) return "";
@@ -99,10 +100,26 @@ function Catalogue({ platform, onOpen }: { platform: boolean; onOpen: (id: strin
   const learner = s.user?.role === "STUDENT" || s.user?.role === "PARENT";
   const [kind, setKind] = useState("");
   const [grade, setGrade] = useState("");
+  const [subject, setSubject] = useState("");
   const list = useLoad<Course[]>(`GET ${base}/courses`, platform ? undefined : { kind: kind || undefined, gradeLevel: grade || undefined });
   const [making, setMaking] = useState(false);
   const mayMake = can(key("POST", "/courses"));
-  const rows = list.data ?? [];
+  const loaded = list.data ?? [];
+  // The subject filter works on what the standard (and kind) filter
+  // loaded, so it only offers subjects that have courses there.
+  const subjects = [...new Map(loaded.filter((c) => c.subjectId).map((c) => [c.subjectId!, c.subjectName || "Subject"])).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const general = loaded.some((c) => !c.subjectId);
+  const shown = subject && (subject === NO_SUBJECT ? general : subjects.some(([id]) => id === subject)) ? subject : "";
+  const rows = !shown ? loaded : loaded.filter((c) => (shown === NO_SUBJECT ? !c.subjectId : c.subjectId === shown));
+  const subjectFilter = !platform && (subjects.length > 0 || general) && (
+    <label className="field small"><span>Subject</span>
+      <select aria-label="Subject" value={shown} onChange={(e) => setSubject(e.target.value)}>
+        <option value="">All subjects</option>
+        {subjects.map(([id, nm]) => <option key={id} value={id}>{nm}</option>)}
+        {general && subjects.length > 0 && <option value={NO_SUBJECT}>No subject (safety, life skills)</option>}
+      </select></label>
+  );
 
   const shelves: [string, string, Course[]][] = learner
     ? [["GENERAL", "For everyone", rows.filter((c) => c.kind === "GENERAL")],
@@ -123,15 +140,17 @@ function Catalogue({ platform, onOpen }: { platform: boolean; onOpen: (id: strin
               <select aria-label="Standard" value={grade} onChange={(e) => setGrade(e.target.value)}>
                 <option value="">All standards</option>{GRADES.map((g) => <option key={g} value={g}>{gradeName(g)}</option>)}
               </select></label>
+            {subjectFilter}
           </div>
           <div className="grow" />
           {mayMake && <Button kind="primary" icon={Plus} onClick={() => setMaking(true)}>New course</Button>}
         </div>
       )}
+      {learner && !mayMake && subjectFilter && <div className="toolbar"><div className="filters">{subjectFilter}</div></div>}
       {platform && mayMake && <div className="toolbar"><Note>Courses here are shown to every student of every school once published. Keep them general: safety, first aid, life skills.</Note><div className="grow" /><Button kind="primary" icon={Plus} onClick={() => setMaking(true)}>New course for every school</Button></div>}
       <ErrorNote error={list.error} />
       {list.loading && !list.data && <Card><div className="muted">Loading courses…</div></Card>}
-      {list.data && shelves.map(([k, title, cs]) => (
+      {list.data && shelves.filter(([, , cs]) => !shown || cs.length > 0).map(([k, title, cs]) => (
         <Card key={k || "all"} title={title || undefined} icon={title ? BookOpen : undefined}>
           {title && <p className="caption" style={{ marginTop: -6 }}>{KIND_HINT[k]}</p>}
           {cs.length === 0 ? <Empty icon={Video}>{learner ? "Nothing here yet." : "No course yet."}</Empty> : (
