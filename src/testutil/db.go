@@ -51,7 +51,7 @@ func AllModels() []interface{} {
 		&model.PrivacyNotice{}, &model.ConsentHistory{}, &model.DataRequest{}, &model.SecurityIncident{},
 		&model.SecurityIncidentStudent{}, &model.AuditSeal{}, &model.FeeApproval{}, &model.ChildProtectionConcern{},
 		&model.Meeting{}, &model.MeetingInvite{}, &model.UserNotification{},
-		&model.Complaint{}, &model.ComplaintDigest{}, &model.ComplaintMeeting{}, &model.ComplaintMeetingPerson{}, &model.Emergency{}, &model.EmergencyPerson{}, &model.Syllabus{}, &model.LearningCourse{}, &model.LearningVideo{}, &model.LearningEnrolment{}, &model.LearningProgress{}, &model.LearningCertificate{}, &model.FeeNotice{}, &model.FamilyConcern{}, &model.FamilyConcernMessage{},
+		&model.Complaint{}, &model.ComplaintDigest{}, &model.ComplaintMeeting{}, &model.ComplaintMeetingPerson{}, &model.Emergency{}, &model.EmergencyPerson{}, &model.Syllabus{}, &model.LearningCourse{}, &model.LearningVideo{}, &model.LearningEnrolment{}, &model.LearningProgress{}, &model.LearningCertificate{}, &model.ProEnrolment{}, &model.PremiumPackage{}, &model.FeeNotice{}, &model.FamilyConcern{}, &model.FamilyConcernMessage{},
 		&model.ProfileChangeRequest{},
 	}
 }

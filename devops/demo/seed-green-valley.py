@@ -609,7 +609,7 @@ def course(kind, title, desc, lessons, tok, base, level=None, subject=None, pric
             if f:
                 with open(f, "rb") as fh:
                     call("PUT", base + f"/learning/videos/{l['id']}/file", raw=fh.read(), tok=tok, ctype="video/mp4")
-    yt = os.environ.get("DEMO_YOUTUBE_URLS", "") if kind != "PREMIUM" and title.startswith("Fire safety") else ""
+    yt = os.environ.get("DEMO_YOUTUBE_URLS", "") if kind in ("GENERAL", "SYLLABUS") and title.startswith("Fire safety") else ""
     for k, url in enumerate(u.strip() for u in yt.split(",") if u.strip()):
         if f"Watch more {k + 1}" not in got:
             call("POST", base + f"/learning/courses/{have['id']}/videos", {"title": f"Watch more {k + 1}", "youtubeUrl": url, "position": len(lessons) + k + 1}, tok)
@@ -635,31 +635,42 @@ for level, sj, title in ((5, "Mathematics", "Class 5 Mathematics: Fractions"), (
                          (10, "Science", "Class 10 Science: Chemical reactions"), (10, "English", "Class 10 English: Letter writing"),
                          (12, "Chemistry", "Class 12 Chemistry: Solutions"), (12, "Mathematics", "Class 12 Mathematics: Integrals")):
     course("SYLLABUS", title, f"Short lessons following the {sj} syllabus.", [("Introduction", "What we will learn."), ("Worked examples", "Step by step."), ("Practice", "Try these at home.")], P, S, level, sj)
-spoken = course("PREMIUM", "Spoken English club", "Speak with confidence: one short lesson a week. Rs. 10 for the term.",
-                [("Introducing yourself", "Hello, my name is…"), ("Asking questions", "Who, what, where, when, why.")], P, S, 5, "English")
-course("PREMIUM", "Robotics club", "Build and program simple robots.", [("What is a robot?", "Sensors, motors and a brain."), ("Your first program", "Move forward, turn, stop.")], P, S, 8, "Computer")
-course("PREMIUM", "Board exam practice: Mathematics", "Timed practice papers with worked answers.", [("Paper 1 walkthrough", "Section A to E."), ("Common mistakes", "And how to avoid them.")], P, S, 10, "Mathematics", price=4900)
+# Premium and Premium Pro come from the platform (the admin), not the
+# school. Premium plays free while the school has the Premium package;
+# Premium Pro is paid by the family to the company, and the admin approves.
+course("PREMIUM", "Spoken English with Vidhya", "Speak with confidence: one short lesson a week.",
+       [("Introducing yourself", "Hello, my name is…"), ("Asking questions", "Who, what, where, when, why.")], A, "/v1")
+robotics = course("PREMIUM_PRO", "AI and robotics", "Build and program simple robots, then teach them to see.",
+                  [("What is a robot?", "Sensors, motors and a brain."), ("Your first program", "Move forward, turn, stop.")], A, "/v1", price=10000)
+course("PREMIUM_PRO", "Board exam practice: Mathematics", "Timed practice papers with worked answers.",
+       [("Paper 1 walkthrough", "Section A to E."), ("Common mistakes", "And how to avoid them.")], A, "/v1", 10, price=4900)
+pkg = call("GET", S + "/premium-package", None, A) or {}
+if not pkg.get("active"):
+    until = (datetime.date.today() + datetime.timedelta(days=365)).isoformat()
+    call("PUT", S + "/premium-package", {"until": until, "note": "Demo: one year"}, A)
 
-say("Enrolments, a payment and a certificate")
+say("Premium Pro enrolments, and a certificate")
 five_a = next(c for std, level, sec, c in divs if std == "5" and sec == "A")
 kids5 = sorted(in_class.get(five_a["id"], []), key=lambda s: int(s["rollNumber"]) if str(s.get("rollNumber", "")).isdigit() else 999)
 emails = []
 for s in kids5[:3]:
     e = s.get("email") or (call("GET", S + f"/students/{s['userId']}", None, A) or {}).get("email")
     emails.append(e)
-if spoken and emails and all(emails):
-    enrols = {e["studentId"]: e for e in all_pages(S + "/learning/enrolments", P) if e["courseId"] == spoken["id"]}
-    for k, (s, e) in enumerate(zip(kids5[:3], emails)):
-        if s["userId"] in enrols:
-            continue
+if emails and all(emails):
+    # The first is approved and watches; the second has paid and waits for
+    # the admin; the third has enrolled and not paid yet. The demo gateway
+    # takes a test payment without a UPI reference.
+    for k, e in enumerate(emails):
         tok = login(e)
-        if not tok:
+        if not tok or not robotics:
             continue
-        en = call("POST", S + f"/learning/courses/{spoken['id']}/enrolments", {"note": "I would like to speak better English."}, tok)
-        if en and k < 2:
-            call("POST", S + f"/learning/enrolments/{en['id']}/approve", {}, P)
-            if k == 0 and ACC:  # the first pays at the office; the second still owes; the third waits for approval
-                call("POST", S + f"/learning/enrolments/{en['id']}/payment", {"mode": "CASH"}, ACC)
+        mine = next((x for x in call("GET", "/v1/learning/pro/my-enrolments", None, tok) or [] if x["courseId"] == robotics["id"]), None)
+        if not mine:
+            mine = call("POST", f"/v1/learning/pro/courses/{robotics['id']}/enrolments", {}, tok)
+        if mine and k < 2 and mine.get("status") == "AWAITING_PAYMENT":
+            mine = call("POST", f"/v1/learning/pro/enrolments/{mine['id']}/payment", {}, tok) or mine
+        if mine and k == 0 and mine.get("status") == "PAYMENT_SUBMITTED":
+            call("POST", f"/v1/learning/pro-enrolments/{mine['id']}/approve", {}, A)
     # The first student finishes the fire-safety course: a certificate.
     tok = login(emails[0])
     if tok and fire:

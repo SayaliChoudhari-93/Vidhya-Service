@@ -69,9 +69,12 @@ services:
       # role gives the access, never a key in this file.
       MEDIA_S3_URL: ${MEDIA_S3_URL:-}
       MEDIA_S3_REGION: ${MEDIA_S3_REGION:-ap-south-1}
-      # The demo's test payment: Pay on a premium course succeeds at once.
-      # Empty means pay at the school office. Refused outside APP_ENV=local.
+      # Premium Pro fees go to the company: set its UPI ID (and the name
+      # shown with it) in .env. "demo" adds a test payment that moves no
+      # money (the admin still approves); refused outside APP_ENV=local.
       LEARNING_PAYMENT_GATEWAY: ${LEARNING_PAYMENT_GATEWAY:-demo}
+      LEARNING_PRO_UPI_ID: ${LEARNING_PRO_UPI_ID:-}
+      LEARNING_PRO_PAYEE_NAME: ${LEARNING_PRO_PAYEE_NAME:-}
     volumes:
       - media:/opt/app/data/media
     depends_on:

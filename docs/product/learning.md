@@ -24,24 +24,35 @@ the brief left a choice. Open questions are at the end.
 
 - Nobody sees another school's syllabus.
 
-## Step 2: three kinds of course
+## Step 2: four kinds of course
 
-A course is a titled set of videos in order. Every course is one of three
-kinds:
+A course is a titled set of videos in order. Every course is one of four
+kinds. Only kinds 1 and 2 are made by schools, and schools never charge
+for a course. Kinds 3 and 4 come from the platform (Vidhya, the company).
 
-| Kind | Example | Who sees it | Enrolment |
-|------|---------|-------------|-----------|
-| **1. For everyone** (`GENERAL`) | Fire safety, first aid, road safety | All students of the school. If the platform admin made it, all students of **every** school. | None |
-| **2. Syllabus** (`SYLLABUS`) | NCERT Class 7 Science, chapter by chapter | Students of that one standard | None: they open it and watch |
-| **3. Premium** (`PREMIUM`) | A teacher's in-depth series for Class 10 board exams | Students of that one standard see the title, description and list of lessons | **Required.** The student asks; the class teacher or the principal approves; the fee is paid (₹10 unless the principal sets another price). Only then do the videos play. |
+| Kind | Example | Who sees it | How they get in |
+|------|---------|-------------|-----------------|
+| **1. For everyone** (`GENERAL`) | Fire safety, first aid, road safety | All students and staff of the school. If the platform admin made it, those of **every** school. | Free, no enrolment |
+| **2. Syllabus** (`SYLLABUS`) | NCERT Class 7 Science, chapter by chapter | Students of that one standard, and the school's staff | Free, no enrolment |
+| **3. Premium** (`PREMIUM`) | Vidhya's spoken English series | Only in schools that have the **Premium package** from the platform admin, while it lasts: all their students (of the course's standard, if it has one) and staff. Otherwise no one in the school sees it. | Free for the school's students while the package is on |
+| **4. Premium Pro** (`PREMIUM_PRO`) | "AI and robotics", ₹100 | Students (of the course's standard, if it has one) and their parents, in every school. **Never the school's staff.** | The student enrols and the family pays the fee to the company; the **platform admin** checks the payment and approves. Then the videos play. |
+
+**Premium Pro is the company's business, not the school's.** The principal,
+teachers, accountant and every other school role cannot see these courses,
+who enrolled, what was paid, the certificates or the audit entries. Only the
+student, their parents and the platform admin can.
+
+When this was introduced (changelog 047), every premium course a school had
+made became a free syllabus course, and its old enrolments and fees stay as
+history (**Former paid courses**), read-only.
 
 ## Step 3: who uploads
 
 | Who | Can create and upload |
 |-----|------------------------|
-| Platform admin | Kind 1 courses for all schools (first aid, fire safety…). Schools cannot edit them. |
-| Principal | All three kinds, for any standard of the school |
-| Class teacher | Kind 2 and 3, only for the standards of the divisions they are class teacher of, and only edits courses they made |
+| Platform admin | Kinds 1, 3 and 4 for all schools, with or without a standard, and the fee of a Premium Pro course (at least ₹1). Schools cannot edit them. |
+| Principal | Kinds 1 and 2, for any standard of the school; no price |
+| Class teacher | Kind 2, only for the standards of the divisions they are class teacher of, and only edits courses they made |
 | Subject teacher (not a class teacher) | Watches, does not upload (see open question 3) |
 
 A course starts as a **draft**. Students see it only once it is published
@@ -55,17 +66,19 @@ and has at least one video ready.
      (`LEARNING_MAX_VIDEO_MB`). The server checks it really is a video,
      stores it on the server's disk (`MEDIA_DIR`, a Docker volume on the demo
      server) and never on a public URL; or
-   - **gives a YouTube link** (kinds 1 and 2 only). A premium video cannot be
-     a link: anyone who has a YouTube link can watch it, so it must be uploaded.
+   - **gives a YouTube link** (kinds 1 and 2 only). A Premium or Premium Pro
+     video cannot be a link: anyone who has a YouTube link can watch it, so it
+     must be uploaded.
 3. Editing a lesson's text, re-ordering and replacing the file are allowed;
    deleting a lesson deletes its file.
 
 ## Step 4: how a student watches
 
-1. The student opens **Learning** and sees three shelves: *For everyone*,
-   *My syllabus (Class 7)*, *Premium*.
-2. Opening a kind 1 or 2 course shows the lessons and plays them straight
-   away. A premium course shows an **Ask to enrol** button until approved.
+1. The student opens **Learning** and sees the shelves: *For everyone*,
+   *My syllabus (Class 7)*, *Premium courses* (when the school has the
+   package) and *Premium Pro*.
+2. Opening a kind 1, 2 or 3 course shows the lessons and plays them straight
+   away. A Premium Pro course shows **Enrol for ₹X** until it is approved.
 3. To play, the app asks the server for a play link. The server checks the
    student may watch that video and returns a link that works for **that
    student and that video only, for two hours**. Each request on the link is
@@ -80,96 +93,147 @@ and has at least one video ready.
    course, the date completed (IST), the school and a serial number. It is
    issued once and listed on the student's Learning tab.
 
-## Step 5: premium enrolment
+## Step 5: the Premium package (kind 3)
 
-1. The student presses **Ask to enrol**. The request goes to the principal
-   and to the class teacher of the student's division (in-app notice).
-2. Either of them approves or refuses (with a reason the student sees).
-   The student is told.
-3. Approval fixes the fee: the course's price at that moment (₹10 by
-   default; only the principal sets a price, and general and syllabus
-   courses are always free). The student sees **Fee to pay**; the lessons
-   stay locked until it is paid.
-4. Paying. With no online gateway (`LEARNING_PAYMENT_GATEWAY` empty, the
-   default) the family pays at the office and the principal or the
-   accountant presses **Record payment** (cash, UPI, card, cheque or bank
-   transfer; a reference unless cash). A receipt number (`LC-YYYYMMDD-…`)
-   is issued and the student and parents are told. With a gateway, the
-   student or a parent presses **Pay**. (`demo` is a test gateway that
-   succeeds at once, refused outside local and test.)
-5. The principal or class teacher can later revoke access. A fee already
-   paid stays paid, so approving again does not charge twice.
-6. A student of another standard cannot ask; a student of another school
-   cannot even see the course.
+- The platform admin switches it on for a school **until a day** (the last
+  day included, at most five years ahead), with an optional note such as the
+  invoice number, or switches it off. It ends by itself after that day (IST).
+- The principal sees whether the school has it and until when.
+- While it is on, Premium courses appear for the school's students and staff
+  and play free. After it ends they disappear again; progress and
+  certificates already earned stay.
 
-## Step 6: parents and teachers
+## Step 6: Premium Pro enrolment and payment (kind 4)
 
-- **Parents** see, per child: the child's courses, which premium courses
-  they asked for and the answer, and lesson progress. They can play kind 1
-  and 2 videos of the child's standard (to help with homework), not premium.
-- **Teachers and the principal** see every course of the school and can play
-  every video, premium included, to check the content. They see, per
-  student, the progress on each course.
+Phase 1 has no payment gateway: the family pays the company by UPI and gives
+the reference; the platform admin checks it against the company's account.
+
+1. **Enrol.** The student presses **Enrol for ₹X**. The fee is fixed at that
+   moment, so a later price change does not alter it. Status: *Fee to pay*.
+2. **Pay.** The app shows the amount, the company's UPI ID and payee name
+   (`LEARNING_PRO_UPI_ID`, `LEARNING_PRO_PAYEE_NAME`) and a link that opens a
+   UPI app with the amount filled in. The student **or a parent** pays, types
+   the UPI transaction reference (UTR) and presses **I have paid**. The
+   reference is stored in capitals without spaces (6 to 40 letters, digits or
+   dashes) and can be used only once. Status: *Paid, waiting for approval*.
+   If no UPI ID is set, the app says payments are not set up yet (409
+   `PAYMENT_NOT_SET_UP`). The `demo` gateway (local and test only) also
+   offers a test payment that moves no money.
+3. **Approve.** The platform admin opens **Courses for every school > Premium
+   Pro enrolments**, checks the reference and the amount arrived, and
+   approves. The lessons open at once. Or the admin refuses, with a reason
+   (for example "Payment not received."). The student and parents are told
+   in the app (never by the school's email outbox).
+4. **Withdraw.** The admin can later withdraw an approved enrolment with a
+   reason (for example after a refund). Playback stops at once, even a video
+   already open. After a refusal or a withdrawal the student may enrol again,
+   at the course's current fee, and pays again.
+5. A parent sees their children's Premium Pro courses and enrolments and
+   pays for them, but does not play the videos. A student of another
+   standard does not see a course made for one standard.
+
+## Step 7: parents and teachers
+
+- **Parents** see, per child: the child's courses and lesson progress, and
+  on **Learning > Premium Pro** the child's Premium Pro enrolments, with the
+  fee to pay. They can play kind 1, 2 and 3 videos of the child's standard
+  (to help with homework), not Premium Pro.
+- **Teachers and the principal** see every kind 1 and 2 course of the school
+  (and kind 3 with the package) and can play every video, to check the
+  content. They see, per student, the progress on those courses. Premium Pro
+  courses, progress and certificates are left out of everything they see.
 
 ## The screens (web)
 
-- **Learning > Courses and videos.** A student sees three shelves: For
-  everyone, My syllabus (their standard) and Premium. Each card shows the
-  kind, the standard, the number of lessons, the length and a progress bar.
-  A course opens to the player and its lesson list; a locked premium lesson
-  shows a lock, and "Ask to enrol" sends the request with an optional note.
-  A parent sees the same shelves for the child chosen in the top bar,
-  without enrolling. Staff filter by kind and standard, make a course (a
-  teacher is offered only Syllabus and Premium), add lessons by upload
+- **Learning > Courses and videos.** A student sees the shelves above. Each
+  card shows the kind, the standard, the number of lessons, the length, the
+  price (Premium Pro), "With the Premium package" (Premium) or "Free", and a
+  progress bar. A course opens to the player and its lesson list; a locked
+  lesson shows a lock. On a Premium Pro course the student enrols, then pays
+  in the box shown on the course. A parent sees the same shelves for the
+  child chosen in the top bar. Staff filter by kind and standard, make a
+  course (a teacher is offered only Syllabus), add lessons by upload
   (progress bar, the length read from the file) or YouTube link, replace a
-  video, reorder, publish, unpublish and archive.
-- **Learning > Courses and videos > Enrolments.** Waiting, approved,
-  refused and withdrawn requests; Approve in one click, Refuse or Withdraw
-  with a reason the student sees.
+  video, reorder, publish, unpublish and archive. The principal sees the
+  Premium package status.
+- **Learning > Courses and videos > Premium Pro** (students and parents).
+  Their own enrolments: fee to pay (with the payment box), waiting, approved,
+  refused or withdrawn with the reason.
+- **Learning > Courses and videos > Former paid courses.** The school's old
+  paid-course enrolments and fees, read-only.
 - **Learning > Syllabus.** Grouped by standard. Read the units in place or
   open the PDF (fetched with the session, never a token in a URL). The
   principal publishes, changes, attaches a PDF and removes.
-- **People > Student profile > Learning.** Every course the student can
-  see, their access and the lessons done.
-- **Learning > Courses for every school** (admin only). General courses
-  shown to every school's students.
+- **People > Student profile > Learning.** Every course the viewer may see
+  for that student, their access and the lessons done, and certificates.
+  School staff never see Premium Pro rows here.
+- **Learning > Courses for every school** (platform admin only): *Courses*
+  (General, Premium and Premium Pro, with the fee), *Premium Pro enrolments*
+  (to check, not paid yet, approved, refused, withdrawn; Approve, Refuse and
+  Withdraw) and *Premium package* (each school: on until a day, or off).
 
 ## Security rules (all tested)
 
 - Another school's courses, videos, syllabi, enrolments and progress are
   invisible (404), including by guessing IDs.
 - A student of Class 6 gets 404 on a Class 7 syllabus or course.
-- A premium video does not play without an approved enrolment: not by
+- A Premium Pro video does not play without an approved enrolment: not by
   calling the play route, not with another student's play link, not with an
-  expired or altered link.
-- Platform-wide courses can be read by every school, edited only by the
-  admin.
+  expired or altered link. A Premium Pro video plays only through
+  `/v1/learning/pro/videos/{id}/play`; the school's play route answers 404
+  for it, and the Premium Pro route 404 for any other video.
+- **Premium Pro is hidden from the school.** Its routes live under
+  `/v1/learning/pro…` with no school in the path, and their audit entries are
+  stored without a school, so the principal's **Audit log** never lists them
+  (not even a refused attempt). Notices about it are in-app only, so the
+  school's notification outbox never holds them. The principal and teachers
+  get 404 on a Premium Pro course, and its certificates and progress are left
+  out of the student's learning, certificate list and PDF for every school
+  role. A test reads the principal's audit log and notifications and checks
+  no enrolment ID, course title or payment reference appears.
+- Only a student enrols (for themself). Only the student or their own parent
+  submits a payment, and only while it is due; anyone else gets 404. A
+  reference is accepted once across all enrolments. Only the platform admin
+  approves, refuses or withdraws, only from the right state (409 otherwise),
+  and a refusal or withdrawal needs a reason.
+- Only the platform admin sets a Premium package or a Premium Pro fee. A
+  school course cannot have a price, and a school cannot make a Premium or
+  Premium Pro course, and only Premium Pro has a price (database
+  constraints back this up).
+- Platform-wide courses can be read by every school they reach, edited only
+  by the admin.
 - Uploads are checked by content (not by file name), size-capped, and stored
   under server-chosen names.
-- Every create, edit, upload, enrolment decision, revoke and payment is in
-  the audit log.
-- Only the principal changes a price (a teacher gets 403); only the
-  principal and the accountant record a payment; only the student or their
-  own parent pays online (anyone else gets 404).
+- Every create, edit, upload, enrolment, payment and decision is in the
+  audit log (Premium Pro ones in the platform's part of it).
 - A certificate is read only by the student, their parents, their teachers
-  and the principal of their school.
+  and the principal of their school; a Premium Pro certificate only by the
+  student and their parents.
 
 ## Open questions for the owner
 
-1. **Online payment gateway.** Built: pay at the office and record it,
-   plus a test gateway. A real gateway (Razorpay, PayU…) needs a merchant
-   account and its webhook; the `PayOnline` step is where it plugs in.
-2. **Parent consent.** Should a parent also agree before a child's
-   enrolment request reaches the school? Not built.
-3. **Subject teachers uploading.** Today only the principal and class
-   teachers upload. Subject teachers could upload for the subjects they
-   teach in that standard.
-4. **Storage size.** Built: `MEDIA_S3_URL` empty keeps files on the server's
+1. **Online payment gateway (phase 2).** Built: UPI with a reference that
+   the admin checks, plus a test gateway. A real gateway (Razorpay, PayU…)
+   needs the company's merchant account and its webhook; it would mark the
+   payment itself and could approve at once.
+2. **Keeping payment records.** A Premium Pro enrolment (with its fee and
+   reference) is deleted with the student when their data is purged a year
+   after leaving. The company may need to keep payment records longer for
+   its accounts (GST): confirm with the accountant and we can keep a
+   separate, minimal payment ledger.
+3. **Parent consent.** Should a parent agree before a child enrols in a paid
+   course? Today a parent sees it and may pay; the student enrols alone.
+4. **Refunds.** The admin withdraws with a reason; the money goes back
+   outside the app. A refund record is not built.
+5. **Subject teachers uploading.** Today only the principal and class
+   teachers upload syllabus courses. Subject teachers could upload for the
+   subjects they teach in that standard.
+6. **Storage size.** Built: `MEDIA_S3_URL` empty keeps files on the server's
    disk; set, new uploads go to S3 (encrypted, 5-minute presigned links) and
    older files keep playing from disk. Still open: re-encoding to several
    qualities for slow connections.
-5. **YouTube downloads for the demo.** Downloading YouTube videos breaks
+7. **YouTube downloads for the demo.** Downloading YouTube videos breaks
    YouTube's terms and usually the creator's copyright, so the demo uses
    short videos the seed generates itself, plus the option to add YouTube
    **links** to kind 1 and 2 courses.
-6. **Quizzes and comments** on lessons are not built. Certificates are.
+8. **Quizzes and comments** on lessons are not built. Certificates are.

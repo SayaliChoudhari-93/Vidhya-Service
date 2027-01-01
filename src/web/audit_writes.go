@@ -217,18 +217,21 @@ func writeAudit(r *http.Request, a *app.App, rec *auditRecorder) {
 			row.ActorID, row.ActorRole = &signed.User.ID, string(signed.User.Role)
 		}
 	}
+	// Premium Pro is the company's business with a student: it stays in
+	// the platform's trail, never the school's (handlers_learning_pro.go).
+	pro := proRoute(strings.TrimPrefix(template, a.Config.Server.URLPrefix))
 	if claims != nil {
 		actor := claims.UserID
 		row.ActorID = &actor
 		row.ActorRole = string(claims.Role)
 		// A school user's events stay in their own school's trail, even when
 		// they tried another school (kept in details).
-		if claims.Role != model.RoleAdmin && claims.SchoolID != "" && schoolID != claims.SchoolID {
+		if !pro && claims.Role != model.RoleAdmin && claims.SchoolID != "" && schoolID != claims.SchoolID {
 			det.OtherSchool = schoolID != ""
 			schoolID = claims.SchoolID
 		}
 	}
-	if schoolID != "" {
+	if schoolID != "" && !pro {
 		row.SchoolID = &schoolID
 	}
 	if b, err := json.Marshal(det); err == nil && string(b) != "{}" {

@@ -488,19 +488,22 @@ var pmExpect = map[string][]int{
 	sp + "/learning/courses":                                      {201, 403},
 	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":    {200, 403, 404},
 	sp + "/learning/courses/{course_id}/videos":                   {201, 403, 404},
-	sp + "/learning/courses/{course_id}/enrolments":               {201, 403, 404},
 	"PUT /v1/schools/{school_id}/learning/videos/{video_id}":      {200, 403, 404},
 	"DELETE /v1/schools/{school_id}/learning/videos/{video_id}":   {204, 403, 404},
 	"PUT /v1/schools/{school_id}/learning/videos/{video_id}/file": {200, 403, 404, 415},
 	sp + "/learning/videos/{video_id}/play":                       {200, 403, 404, 409},
 	sp + "/learning/videos/{video_id}/progress":                   {200, 403, 404},
-	sp + "/learning/enrolments/{enrolment_id}/approve":            {200, 403, 404},
-	sp + "/learning/enrolments/{enrolment_id}/reject":             {200, 403, 404},
-	sp + "/learning/enrolments/{enrolment_id}/revoke":             {200, 403, 404},
-	// A course fee is due only after approval, and online payment needs a
-	// gateway; a certificate exists only after a course is completed.
-	sp + "/learning/enrolments/{enrolment_id}/payment":                       {200, 403, 404, 409},
-	sp + "/learning/enrolments/{enrolment_id}/pay":                           {200, 403, 404, 409},
+	// A certificate exists only after a course is completed.
+	// Premium Pro enrolments are made by students (the run signs in as the
+	// admin, 403 on the family's routes): the admin's decisions find none.
+	"POST /v1/learning/pro/courses/{course_id}/enrolments":                   {201, 403},
+	"POST /v1/learning/pro/enrolments/{enrolment_id}/payment":                {200, 403},
+	"POST /v1/learning/pro/videos/{video_id}/play":                           {200, 403},
+	"POST /v1/learning/pro/videos/{video_id}/progress":                       {200, 403},
+	"GET /v1/learning/pro/my-enrolments":                                     {200, 403},
+	"POST /v1/learning/pro-enrolments/{enrolment_id}/approve":                {200, 404, 409},
+	"POST /v1/learning/pro-enrolments/{enrolment_id}/reject":                 {200, 404, 409},
+	"POST /v1/learning/pro-enrolments/{enrolment_id}/revoke":                 {200, 404, 409},
 	"GET /v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf": {200, 404},
 	// A lesson plays only once its video file is uploaded (a raw MP4 body,
 	// which the collection does not carry), so the sample lesson has no

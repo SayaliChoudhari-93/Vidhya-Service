@@ -131,8 +131,10 @@ $(printf '\033[1;32m')All done.$(printf '\033[0m')
   The whole school (same password): 45 divisions (Nursery-A to 12-C),
     teachers t001@gvps.test to t061@gvps.test, 450 students and their
     parents (parent.<surname><n>@gvps.test): see People > Students.
-    Learning: Riya has a certificate; the Spoken English club (Rs. 10)
-    has one paid, one fee due and one waiting enrolment.
+    Learning: Riya has a certificate. Green Valley has the Premium
+    package. Premium Pro "AI and robotics" (Rs. 100, paid to Vidhya):
+    one student approved, one paid and waiting for the admin, one not
+    paid yet (Courses for every school > Premium Pro enrolments).
   Test cases (leave, attendance, marks, fees, complaints, meetings) and
     who is in each: $(pwd)/demo-scenarios.txt; what to try, by login:
     devops/demo/TESTING-THE-DEMO.md

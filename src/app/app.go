@@ -296,6 +296,7 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	a.LearningService = learning.NewService(repository.NewLearningRepository(gormDB), store, media.NewSigner(cfg.JWT.Secret),
 		a.FamilyNotifier, int64(cfg.Server.MaxVideoMB)<<20)
 	a.LearningService.SetPaymentGateway(cfg.Server.PaymentGateway)
+	a.LearningService.SetProPayee(cfg.Server.ProUPIID, cfg.Server.ProPayeeName)
 	a.FeesService.EnableFamilyNotices(a.FamilyNotifier)
 	a.CalendarService.EnableFamilyNotices(a.FamilyNotifier)
 	a.OperationsService.EnableFamilyNotices(a.FamilyNotifier)

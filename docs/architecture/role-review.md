@@ -44,7 +44,15 @@ until a reviewer updates it.
 - the dashboard (counts, attendance rate, fees collected, upcoming meetings);
 - alerts and the audit log, including verification of its seals;
 - legal duties: privacy notice, consents, data requests, breach incidents,
-  child-protection concerns, police verification and the admission register.
+  child-protection concerns, police verification and the admission register;
+- free learning courses (For everyone and Syllabus), and whether the school
+  has the Premium package.
+
+**Never sees Premium Pro.** Premium Pro is the company's paid business with
+the family: the principal (and every other school role: teachers, the
+accountant, custom staff) gets 404 on a Premium Pro course and never sees who
+enrolled, what was paid, the progress, the certificates or the audit entries.
+Schools no longer charge for courses.
 
 **Safe.** The principal sees only their own school (sweep 1). Aadhaar is
 masked until a reveal, and every reveal is audited.
@@ -131,7 +139,10 @@ organisation chart.
 - the holiday list and term dates (open to every signed-in person in this
   change; before it, only staff and teachers could see them);
 - co-curricular activities (and enrol in them);
-- their meetings and their notifications.
+- their meetings and their notifications;
+- learning: free courses, Premium courses while the school has the package,
+  and Premium Pro courses: enrol, pay by UPI with the reference, and watch
+  once the platform admin approves.
 
 **Safe.** Classmates' records, other divisions, results before they are
 published, parents' contact details, fees reports and the school meeting list
@@ -153,6 +164,8 @@ They can also:
 
 - apply for leave for their child;
 - enrol their child in an activity;
+- see their children's Premium Pro enrolments and pay the fee (the child
+  enrols; the parent does not play Premium Pro lessons);
 - update medical details;
 - give or withdraw consent and download all of their child's data;
 - raise a data request.

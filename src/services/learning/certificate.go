@@ -33,7 +33,7 @@ type Certificate struct {
 	KindName  string `json:"kindName"`
 }
 
-var kindNames = map[string]string{model.CourseGeneral: "For everyone", model.CourseSyllabus: "Syllabus", model.CoursePremium: "Premium"}
+var kindNames = map[string]string{model.CourseGeneral: "For everyone", model.CourseSyllabus: "Syllabus", model.CoursePremium: "Premium", model.CoursePremiumPro: "Premium Pro"}
 
 func certView(c model.LearningCertificate) Certificate {
 	v := Certificate{LearningCertificate: c, KindName: kindNames[c.CourseKind]}

@@ -12,7 +12,7 @@ export type View =
   | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints" | "emergency"
   | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends"
   | "insights" | "orgchart" | "departments" | "rolepermissions"
-  | "learning" | "learningplatform" | "enrolments" | "learningprogress" | "syllabus";
+  | "learning" | "learningplatform" | "enrolments" | "learningprogress" | "syllabus" | "promine" | "proadmin" | "premiumpackages";
 
 // pickers: which list fills a record on this tab, when not the usual one
 // (the staff tab picks from STAFF users, not every account).
@@ -93,10 +93,13 @@ export const SECTIONS: Section[] = [
         "GET ~/learning/courses", "POST ~/learning/courses", "GET ~/learning/courses/{course_id}", "PUT ~/learning/courses/{course_id}",
         "POST ~/learning/courses/{course_id}/videos", "PUT ~/learning/videos/{video_id}", "DELETE ~/learning/videos/{video_id}",
         "PUT ~/learning/videos/{video_id}/file", "POST ~/learning/videos/{video_id}/play", "POST ~/learning/videos/{video_id}/progress",
-        "POST ~/learning/courses/{course_id}/enrolments", "POST ~/learning/enrolments/{enrolment_id}/pay", "GET ~/learning/certificates/{certificate_id}/pdf"] },
-      { id: "enrolments", label: "Enrolments", view: "enrolments", ops: [
-        "GET ~/learning/enrolments", "POST ~/learning/enrolments/{enrolment_id}/approve", "POST ~/learning/enrolments/{enrolment_id}/reject", "POST ~/learning/enrolments/{enrolment_id}/revoke",
-        "POST ~/learning/enrolments/{enrolment_id}/payment"] },
+        "GET ~/learning/certificates/{certificate_id}/pdf", "GET ~/premium-package",
+        "POST /v1/learning/pro/courses/{course_id}/enrolments", "POST /v1/learning/pro/videos/{video_id}/play", "POST /v1/learning/pro/videos/{video_id}/progress"] },
+      // Premium Pro: the student and parents only (the school's staff have
+      // no route to it, so the tab never shows for them).
+      { id: "premium-pro", label: "Premium Pro", view: "promine", ops: [
+        "GET /v1/learning/pro/my-enrolments", "POST /v1/learning/pro/enrolments/{enrolment_id}/payment"] },
+      { id: "enrolments", label: "Former paid courses", view: "enrolments", ops: ["GET ~/learning/enrolments"] },
     ] },
     { id: "syllabus", label: "Syllabus", module: "LEARNING", tabs: [
       { id: "syllabus", label: "Syllabus by standard", view: "syllabus", ops: [
@@ -108,6 +111,10 @@ export const SECTIONS: Section[] = [
         "GET /v1/learning/courses", "POST /v1/learning/courses", "GET /v1/learning/courses/{course_id}", "PUT /v1/learning/courses/{course_id}",
         "POST /v1/learning/courses/{course_id}/videos", "PUT /v1/learning/videos/{video_id}", "DELETE /v1/learning/videos/{video_id}",
         "PUT /v1/learning/videos/{video_id}/file", "POST /v1/learning/videos/{video_id}/play"] },
+      { id: "premium-pro", label: "Premium Pro enrolments", view: "proadmin", ops: [
+        "GET /v1/learning/pro-enrolments", "POST /v1/learning/pro-enrolments/{enrolment_id}/approve",
+        "POST /v1/learning/pro-enrolments/{enrolment_id}/reject", "POST /v1/learning/pro-enrolments/{enrolment_id}/revoke"] },
+      { id: "packages", label: "Premium package", view: "premiumpackages", ops: ["GET /v1/learning/premium-packages", "PUT ~/premium-package"] },
     ] },
   ] },
   { id: "people", label: "People", pages: [

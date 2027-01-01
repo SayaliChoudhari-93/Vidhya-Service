@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -543,4 +544,134 @@ func (r *LearningRepository) ParentsOf(ctx context.Context, schoolID, studentID 
 		return nil, fmt.Errorf("LearningRepository.ParentsOf: %w", err)
 	}
 	return out, nil
+}
+
+// ---------------------------------------------- premium and Premium Pro ---
+
+// PremiumPackage is a school's Premium package, or nil when it never had one.
+func (r *LearningRepository) PremiumPackage(ctx context.Context, schoolID string) (*model.PremiumPackage, error) {
+	if schoolID == "" {
+		return nil, nil
+	}
+	var p model.PremiumPackage
+	err := r.db.WithContext(ctx).Where("school_id = ?", schoolID).First(&p).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("LearningRepository.PremiumPackage: %w", err)
+	}
+	return &p, nil
+}
+
+// SavePremiumPackage writes a school's package.
+func (r *LearningRepository) SavePremiumPackage(ctx context.Context, p *model.PremiumPackage) error {
+	if err := r.db.WithContext(ctx).Save(p).Error; err != nil {
+		return fmt.Errorf("LearningRepository.SavePremiumPackage: %w", err)
+	}
+	return nil
+}
+
+// PremiumPackages is every school's package, by school.
+func (r *LearningRepository) PremiumPackages(ctx context.Context) (map[string]model.PremiumPackage, error) {
+	var rows []model.PremiumPackage
+	if err := r.db.WithContext(ctx).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("LearningRepository.PremiumPackages: %w", err)
+	}
+	out := make(map[string]model.PremiumPackage, len(rows))
+	for _, p := range rows {
+		out[p.SchoolID] = p
+	}
+	return out, nil
+}
+
+// SchoolRef is a school's id and name.
+type SchoolRef struct {
+	ID   string
+	Name string
+}
+
+// SchoolNames lists every school by name.
+func (r *LearningRepository) SchoolNames(ctx context.Context) ([]SchoolRef, error) {
+	var out []SchoolRef
+	if err := r.db.WithContext(ctx).Model(&model.School{}).Select("id, name").Order("name, id").Scan(&out).Error; err != nil {
+		return nil, fmt.Errorf("LearningRepository.SchoolNames: %w", err)
+	}
+	return out, nil
+}
+
+// ProFilter selects Premium Pro enrolments.
+type ProFilter struct {
+	SchoolID   string
+	StudentIDs []string
+	CourseIDs  []string
+	Status     string
+}
+
+// ProEnrolments lists Premium Pro enrolments, newest change first.
+func (r *LearningRepository) ProEnrolments(ctx context.Context, f ProFilter) ([]model.ProEnrolment, error) {
+	q := r.db.WithContext(ctx).Model(&model.ProEnrolment{})
+	if f.SchoolID != "" {
+		q = q.Where("school_id = ?", f.SchoolID)
+	}
+	if f.StudentIDs != nil {
+		if len(f.StudentIDs) == 0 {
+			return []model.ProEnrolment{}, nil
+		}
+		q = q.Where("student_id IN ?", f.StudentIDs)
+	}
+	if f.CourseIDs != nil {
+		if len(f.CourseIDs) == 0 {
+			return []model.ProEnrolment{}, nil
+		}
+		q = q.Where("course_id IN ?", f.CourseIDs)
+	}
+	if f.Status != "" {
+		q = q.Where("status = ?", f.Status)
+	}
+	var out []model.ProEnrolment
+	if err := q.Order("updated_at DESC, id").Limit(1000).Find(&out).Error; err != nil {
+		return nil, fmt.Errorf("LearningRepository.ProEnrolments: %w", err)
+	}
+	return out, nil
+}
+
+// ProEnrolment loads one Premium Pro enrolment.
+func (r *LearningRepository) ProEnrolment(ctx context.Context, id string) (*model.ProEnrolment, error) {
+	var e model.ProEnrolment
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&e).Error; err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
+// ProEnrolmentOf is a student's enrolment in a course, or nil.
+func (r *LearningRepository) ProEnrolmentOf(ctx context.Context, courseID, studentID string) (*model.ProEnrolment, error) {
+	var e model.ProEnrolment
+	err := r.db.WithContext(ctx).Where("course_id = ? AND student_id = ?", courseID, studentID).First(&e).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("LearningRepository.ProEnrolmentOf: %w", err)
+	}
+	return &e, nil
+}
+
+// SaveProEnrolment writes a Premium Pro enrolment.
+func (r *LearningRepository) SaveProEnrolment(ctx context.Context, e *model.ProEnrolment) error {
+	if err := r.db.WithContext(ctx).Save(e).Error; err != nil {
+		return fmt.Errorf("LearningRepository.SaveProEnrolment: %w", err)
+	}
+	return nil
+}
+
+// ProRefUsed reports whether another enrolment already gave this payment
+// reference.
+func (r *LearningRepository) ProRefUsed(ctx context.Context, ref, exceptID string) (bool, error) {
+	var n int64
+	if err := r.db.WithContext(ctx).Model(&model.ProEnrolment{}).Where("payment_ref = ? AND id <> ?", ref, exceptID).Count(&n).Error; err != nil {
+		return false, fmt.Errorf("LearningRepository.ProRefUsed: %w", err)
+	}
+	return n > 0, nil
 }

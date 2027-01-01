@@ -516,6 +516,12 @@ a.btn { text-decoration: none; }
 .course-art { display: grid; place-items: center; height: 92px; background: var(--teal-50); color: var(--teal-dark); }
 .course-card.kind-general .course-art { background: var(--saffron-50); color: var(--saffron-dark); }
 .course-card.kind-premium .course-art { background: var(--violet-50); color: var(--violet); }
+.course-card.kind-premium-pro .course-art { background: linear-gradient(135deg, var(--violet-50), var(--saffron-50)); color: var(--violet); }
+.pay-box { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); }
+.pay-box .section-title { margin-top: 0; }
+.pay-box .steps { margin: 0 0 10px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.pro-enrolment { padding: 12px 0; border-top: 1px solid var(--line); }
+.pro-enrolment:first-of-type { border-top: 0; }
 .course-body { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; flex: 1; }
 .course-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .course-title { font-size: 15px; line-height: 1.3; }

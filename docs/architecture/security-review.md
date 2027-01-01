@@ -303,6 +303,38 @@ Tested by `sensitive_profile_http_test.go`, `retention_http_test.go`,
 `parent_blocks_http_test.go` and the `sensitive` and `retention` service
 tests, on SQLite and Postgres.
 
+## 16. Premium Pro: paid courses hidden from the school (January 2027)
+
+Premium Pro courses are sold by the company to families. The school must
+not learn who bought what.
+
+- **Routes without a school.** Enrolling, paying, playing, progress and the
+  admin's decisions are under `/v1/learning/pro…` and `/v1/learning/pro-enrolments…`.
+  The school ID is taken from the caller's token, never the path.
+- **Audit rows without a school.** `AuditWrites` stores these writes (and
+  refused attempts) with no `school_id`; the principal's audit log filters
+  strictly by school, so it never lists them.
+- **In-app notices only.** The family is told in the app; nothing goes to the
+  school's email outbox, which the principal can list.
+- **Left out of school views.** For every school role a Premium Pro course
+  is 404, and its progress and certificates are removed from the student's
+  learning, certificate list and certificate PDF.
+- **Payments.** The amount is fixed at enrolment. Only the student or their
+  own parent submits a reference, only while it is due; a reference can be
+  used once (unique in the database). Only the platform admin approves, from
+  the paid state only; refusing and withdrawing need a reason. The company's
+  UPI ID is validated at start-up; with none set, payment is refused rather
+  than sent anywhere.
+- **Database.** Constraints (changelog 047) stop a school course being
+  Premium or Premium Pro, and any course but Premium Pro having a price;
+  the service also requires a Premium Pro fee of at least ₹1.
+
+Tested by `learning_pro_http_test.go`, which also reads the principal's audit
+log and notifications and checks that no enrolment ID, course title,
+reference or Premium Pro action appears. Open: payment records are deleted
+with the student's data after the retention period (see
+`docs/product/learning.md`, open question 2).
+
 ## Remaining recommendations (not yet done)
 
 1. Put WAF or a Redis-backed rate limit in front of the ALB; turn on RDS

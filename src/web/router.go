@@ -633,7 +633,8 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	// --------------------------------------------------------- learning ---
 	// Syllabus of each standard (the principal writes; staff read all, a
 	// student their standard, a parent their children's) and courses of
-	// videos in three kinds (docs/product/learning.md).
+	// videos in four kinds (docs/product/learning.md). The enrolments list is
+	// the history of the school's former paid courses.
 	route("/v1/schools/{school_id}/syllabi", handleListSyllabi(a), http.MethodGet, learningReaders...)
 	route("/v1/schools/{school_id}/syllabi", handleCreateSyllabus(a), http.MethodPost, principalOnly...)
 	route("/v1/schools/{school_id}/syllabi/{syllabus_id}", handleGetSyllabus(a), http.MethodGet, learningReaders...)
@@ -646,18 +647,12 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/learning/courses/{course_id}", handleGetCourse(a), http.MethodGet, learningReaders...)
 	route("/v1/schools/{school_id}/learning/courses/{course_id}", handleUpdateCourse(a), http.MethodPut, courseMakers...)
 	route("/v1/schools/{school_id}/learning/courses/{course_id}/videos", handleAddVideo(a), http.MethodPost, courseMakers...)
-	route("/v1/schools/{school_id}/learning/courses/{course_id}/enrolments", handleEnrol(a), http.MethodPost, model.RoleStudent)
 	route("/v1/schools/{school_id}/learning/videos/{video_id}", handleUpdateVideo(a), http.MethodPut, courseMakers...)
 	route("/v1/schools/{school_id}/learning/videos/{video_id}", handleDeleteVideo(a), http.MethodDelete, courseMakers...)
 	uploadRoute("/v1/schools/{school_id}/learning/videos/{video_id}/file", handleUploadVideo(a), http.MethodPut, courseMakers...)
 	route("/v1/schools/{school_id}/learning/videos/{video_id}/play", handlePlayVideo(a), http.MethodPost, learningReaders...)
 	route("/v1/schools/{school_id}/learning/videos/{video_id}/progress", handleVideoProgress(a), http.MethodPost, model.RoleStudent)
 	route("/v1/schools/{school_id}/learning/enrolments", handleListEnrolments(a), http.MethodGet, append(learningReaders, model.RoleAccountant)...)
-	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve", handleDecideEnrolment(a, model.EnrolmentApproved), http.MethodPost, courseMakers...)
-	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject", handleDecideEnrolment(a, model.EnrolmentRejected), http.MethodPost, courseMakers...)
-	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke", handleDecideEnrolment(a, model.EnrolmentRevoked), http.MethodPost, courseMakers...)
-	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment", handleRecordCoursePayment(a), http.MethodPost, model.RolePrincipal, model.RoleAccountant)
-	route("/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay", handlePayCourse(a), http.MethodPost, model.RoleStudent, model.RoleParent)
 	route("/v1/schools/{school_id}/students/{student_id}/learning", handleStudentLearning(a), http.MethodGet, learningReaders...)
 	route("/v1/schools/{school_id}/students/{student_id}/certificates", handleStudentCertificates(a), http.MethodGet, learningReaders...)
 	route("/v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf", handleCertificatePDF(a), http.MethodGet, learningReaders...)
@@ -671,6 +666,23 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/learning/videos/{video_id}", handleDeletePlatformVideo(a), http.MethodDelete, adminOnly...)
 	uploadRoute("/v1/learning/videos/{video_id}/file", handleUploadPlatformVideo(a), http.MethodPut, adminOnly...)
 	route("/v1/learning/videos/{video_id}/play", handlePlayPlatformVideo(a), http.MethodPost, adminOnly...)
+	// The school's Premium package: the admin sets it; the principal reads it.
+	route("/v1/schools/{school_id}/premium-package", handleGetPremiumPackage(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/premium-package", handleSetPremiumPackage(a), http.MethodPut, adminOnly...)
+	route("/v1/learning/premium-packages", handlePremiumPackages(a), http.MethodGet, adminOnly...)
+	// Premium Pro: the company's paid courses. The student's and parent's
+	// routes carry no school, so their audit entries stay out of the
+	// school's trail; the school's staff have no route to any of it.
+	route("/v1/learning/pro/courses/{course_id}/enrolments", handleProEnrol(a), http.MethodPost, model.RoleStudent)
+	route("/v1/learning/pro/my-enrolments", handleMyProEnrolments(a), http.MethodGet, model.RoleStudent, model.RoleParent)
+	route("/v1/learning/pro/enrolments/{enrolment_id}/payment", handleProPayment(a), http.MethodPost, model.RoleStudent, model.RoleParent)
+	route("/v1/learning/pro/videos/{video_id}/play", handleProPlay(a), http.MethodPost, model.RoleStudent)
+	route("/v1/learning/pro/videos/{video_id}/progress", handleProProgress(a), http.MethodPost, model.RoleStudent)
+	// Premium Pro approvals: the platform admin only, never the principal.
+	route("/v1/learning/pro-enrolments", handleAdminProEnrolments(a), http.MethodGet, adminOnly...)
+	route("/v1/learning/pro-enrolments/{enrolment_id}/approve", handleDecidePro(a, model.ProApproved), http.MethodPost, adminOnly...)
+	route("/v1/learning/pro-enrolments/{enrolment_id}/reject", handleDecidePro(a, model.ProRejected), http.MethodPost, adminOnly...)
+	route("/v1/learning/pro-enrolments/{enrolment_id}/revoke", handleDecidePro(a, model.ProRevoked), http.MethodPost, adminOnly...)
 	// The video bytes behind a signed play link (a <video> element sends no
 	// bearer token). Reviewed public route: the link names one user and one
 	// video, expires in 2 hours, and the user's right to watch is checked

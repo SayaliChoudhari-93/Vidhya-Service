@@ -127,9 +127,10 @@ func (e *testEnv) course(base, tok string, body map[string]interface{}) (string,
 
 func playURL(r resp) string { return strings.TrimPrefix(r.m()["url"].(string), prefix) }
 
-// The three kinds of course, who sees and plays each, premium enrolment
-// approved by the class teacher or principal, and signed play links.
-func TestLearning_ThreeKindsOfCourse(t *testing.T) {
+// The four kinds of course: who sees and plays each, the school's Premium
+// package switching the platform's PREMIUM courses on and off, and signed
+// play links. (Premium Pro: learning_pro_http_test.go.)
+func TestLearning_FourKindsOfCourse(t *testing.T) {
 	e := newTestEnv(t, nil)
 	w := e.seedLearning("LCO")
 	other := e.seedLearning("LCO2")
@@ -141,51 +142,95 @@ func TestLearning_ThreeKindsOfCourse(t *testing.T) {
 	// Kind 2: Class 10 syllabus, by the principal; Class 7 by its class teacher.
 	syl10, svid := e.course(base, w.PrincipalTok, map[string]interface{}{"kind": "SYLLABUS", "gradeLevel": 10, "title": "Class 10 Science", "subjectId": w.Science})
 	syl7, _ := e.course(base, w.Teacher2Tok, map[string]interface{}{"kind": "SYLLABUS", "gradeLevel": 7, "title": "Class 7 Maths"})
-	// Kind 3: premium for Class 10, by Teacher1 (class teacher of 10-A).
-	prem, prvid := e.course(base, w.Teacher1Tok, map[string]interface{}{"kind": "PREMIUM", "gradeLevel": 10, "title": "Board exam masterclass"})
+	// Kind 3: the platform's premium, for Class 10 and for every standard.
+	prem, prvid := e.course("/v1", e.admin, map[string]interface{}{"kind": "PREMIUM", "gradeLevel": 10, "title": "Board exam masterclass"})
+	premAll, _ := e.course("/v1", e.admin, map[string]interface{}{"kind": "PREMIUM", "title": "Study skills"})
 	draft := e.must(201, "POST", base+"/learning/courses", w.PrincipalTok, map[string]interface{}{"kind": "SYLLABUS", "gradeLevel": 10, "title": "Not ready yet"}).m()["id"].(string)
 	otherCourse, _ := e.course("/v1/schools/"+other.SchoolID, other.PrincipalTok, map[string]interface{}{"kind": "GENERAL", "title": "Other school's course"})
 
-	// Who may make what.
+	// Who may make what. A school makes only free GENERAL and SYLLABUS
+	// courses; PREMIUM and PREMIUM_PRO come from the platform.
 	e.must(403, "POST", base+"/learning/courses", w.Teacher1Tok, map[string]interface{}{"kind": "SYLLABUS", "gradeLevel": 7, "title": "Not my standard"})
 	e.must(403, "POST", base+"/learning/courses", w.Teacher1Tok, map[string]interface{}{"kind": "GENERAL", "title": "Whole school"})
-	e.must(403, "POST", base+"/learning/courses", w.Teacher2Tok, map[string]interface{}{"kind": "PREMIUM", "gradeLevel": 10, "title": "Teacher2 teaches 10-B but is not its class teacher"})
+	for _, kind := range []string{"PREMIUM", "PREMIUM_PRO"} {
+		e.must(403, "POST", base+"/learning/courses", w.PrincipalTok, map[string]interface{}{"kind": kind, "gradeLevel": 10, "title": "A school's paid course"})
+		e.must(403, "POST", base+"/learning/courses", w.Teacher1Tok, map[string]interface{}{"kind": kind, "gradeLevel": 10, "title": "A teacher's paid course"})
+	}
+	e.must(400, "POST", base+"/learning/courses", w.PrincipalTok, map[string]interface{}{"kind": "SYLLABUS", "gradeLevel": 10, "title": "Priced", "pricePaise": 1000})
+	e.must(400, "POST", base+"/learning/courses", w.PrincipalTok, map[string]interface{}{"kind": "GENERAL", "title": "Free for all", "pricePaise": 500})
+	e.must(400, "PUT", base+"/learning/courses/"+syl10, w.PrincipalTok, map[string]interface{}{"pricePaise": 500})
 	for _, tok := range []string{w.Student1Tok, w.Parent1Tok, w.AccountantTok, e.admin} {
 		require.True(t, forbiddenByRole(e.req("POST", base+"/learning/courses", tok, map[string]interface{}{"kind": "GENERAL", "title": "Nope"})))
 	}
-	e.must(400, "POST", "/v1/learning/courses", e.admin, map[string]interface{}{"kind": "PREMIUM", "gradeLevel": 10, "title": "Platform premium"})
+	// The platform: no syllabus course; a price only on PREMIUM_PRO.
+	e.must(400, "POST", "/v1/learning/courses", e.admin, map[string]interface{}{"kind": "SYLLABUS", "gradeLevel": 10, "title": "Platform syllabus"})
+	e.must(400, "POST", "/v1/learning/courses", e.admin, map[string]interface{}{"kind": "PREMIUM", "title": "Priced premium", "pricePaise": 1000})
+	e.must(400, "POST", "/v1/learning/courses", e.admin, map[string]interface{}{"kind": "PREMIUM_PRO", "title": "No price"})
+	e.must(400, "POST", "/v1/learning/courses", e.admin, map[string]interface{}{"kind": "PREMIUM_PRO", "title": "Too cheap", "pricePaise": 50})
+	e.must(400, "POST", "/v1/learning/courses", e.admin, map[string]interface{}{"kind": "PREMIUM", "gradeLevel": 42, "title": "No such standard"})
 	require.True(t, forbiddenByRole(e.req("POST", "/v1/learning/courses", w.PrincipalTok, map[string]interface{}{"title": "Not the admin"})))
 	e.must(409, "PUT", base+"/learning/courses/"+draft, w.PrincipalTok, map[string]interface{}{"status": "PUBLISHED"})
 	e.must(403, "PUT", base+"/learning/courses/"+syl7, w.Teacher1Tok, map[string]interface{}{"title": "Someone else's course"})
 	e.must(403, "PUT", base+"/learning/courses/"+platform, w.PrincipalTok, map[string]interface{}{"title": "A school cannot edit a platform course"})
 
-	// The catalogue each one sees.
+	// The catalogue each one sees, first without the Premium package.
 	list := func(tok string) []string { return ids(e.must(200, "GET", base+"/learning/courses", tok, nil).list()) }
-	require.ElementsMatch(t, []string{platform, general, syl10, prem}, list(w.Student1Tok), "Class 10 student")
-	require.ElementsMatch(t, []string{platform, general, syl10, prem}, list(w.Student2Tok), "Class 10 student, other division")
+	require.ElementsMatch(t, []string{platform, general, syl10}, list(w.Student1Tok), "Class 10 student, no package")
 	require.ElementsMatch(t, []string{platform, general, syl7}, list(w.Student7Tok), "Class 7 student")
-	require.ElementsMatch(t, []string{platform, general, syl10, prem}, list(w.Parent1Tok))
-	require.ElementsMatch(t, []string{platform, general, syl10, syl7, prem}, list(w.Teacher2Tok), "teachers: every published course")
-	require.ElementsMatch(t, []string{platform, general, syl10, syl7, prem, draft}, list(w.PrincipalTok))
+	require.ElementsMatch(t, []string{platform, general, syl10}, list(w.Parent1Tok))
+	require.ElementsMatch(t, []string{platform, general, syl10, syl7}, list(w.Teacher2Tok), "teachers: every published course")
+	require.ElementsMatch(t, []string{platform, general, syl10, syl7, draft}, list(w.PrincipalTok))
+	e.must(404, "GET", base+"/learning/courses/"+prem, w.Student1Tok, nil)
+	require.Equal(t, 404, e.req("POST", base+"/learning/videos/"+prvid+"/play", w.Student1Tok, map[string]string{}).Code)
+
+	// The admin switches the package on for this school only.
+	pkgURL := base + "/premium-package"
+	require.Equal(t, false, e.must(200, "GET", pkgURL, w.PrincipalTok, nil).m()["active"])
+	require.True(t, forbiddenByRole(e.req("PUT", pkgURL, w.PrincipalTok, map[string]string{"until": "2030-01-01"})))
+	for _, tok := range []string{w.Teacher1Tok, w.Student1Tok, w.Parent1Tok, w.AccountantTok} {
+		require.True(t, forbiddenByRole(e.req("GET", pkgURL, tok, nil)))
+	}
+	require.Contains(t, []int{403, 404}, e.req("GET", pkgURL, other.PrincipalTok, nil).Code)
+	e.must(400, "PUT", pkgURL, e.admin, map[string]string{"until": "yesterday"})
+	e.must(400, "PUT", pkgURL, e.admin, map[string]string{"until": "2020-01-01"})
+	e.must(400, "PUT", pkgURL, e.admin, map[string]string{"until": "2099-01-01"})
+	until := time.Now().In(time.FixedZone("IST", 5*3600+1800)).AddDate(0, 1, 0).Format("2006-01-02")
+	pk := e.must(200, "PUT", pkgURL, e.admin, map[string]string{"until": until, "note": "Paid for the year"}).m()
+	require.Equal(t, true, pk["active"])
+	require.Equal(t, until, pk["until"])
+	require.Equal(t, true, e.must(200, "GET", pkgURL, w.PrincipalTok, nil).m()["active"])
+	require.EqualValues(t, 1, e.count(&model.AuditLog{}, "action = ? AND school_id = ?", ActionPremiumPackageSet, w.SchoolID))
+	all := e.must(200, "GET", "/v1/learning/premium-packages", e.admin, nil).list()
+	require.GreaterOrEqual(t, len(all), 2)
+	require.True(t, forbiddenByRole(e.req("GET", "/v1/learning/premium-packages", w.PrincipalTok, nil)))
+
+	require.ElementsMatch(t, []string{platform, general, syl10, prem, premAll}, list(w.Student1Tok), "Class 10 student, with the package")
+	require.ElementsMatch(t, []string{platform, general, syl10, prem, premAll}, list(w.Student2Tok), "Class 10 student, other division")
+	require.ElementsMatch(t, []string{platform, general, syl7, premAll}, list(w.Student7Tok), "Class 7: premium of every standard only")
+	require.ElementsMatch(t, []string{platform, general, syl10, prem, premAll}, list(w.Parent1Tok))
+	require.ElementsMatch(t, []string{platform, general, syl10, syl7, prem, premAll}, list(w.Teacher2Tok))
+	require.ElementsMatch(t, []string{platform, general, syl10, syl7, prem, premAll, draft}, list(w.PrincipalTok))
 	otherList := ids(e.must(200, "GET", "/v1/schools/"+other.SchoolID+"/learning/courses", other.Student1Tok, nil).list())
 	require.NotContains(t, otherList, general)
+	require.NotContains(t, otherList, prem, "the other school has no package")
 	require.Contains(t, otherList, platform, "a platform course reaches every school")
 	require.NotContains(t, list(w.Student1Tok), otherCourse)
 	require.True(t, forbiddenByRole(e.req("GET", base+"/learning/courses", w.AccountantTok, nil)))
 
 	// Detail: another standard's course, a draft, another school's: 404.
 	e.must(404, "GET", base+"/learning/courses/"+syl7, w.Student1Tok, nil)
+	e.must(404, "GET", base+"/learning/courses/"+prem, w.Student7Tok, nil)
 	e.must(404, "GET", base+"/learning/courses/"+draft, w.Student1Tok, nil)
 	e.must(404, "GET", base+"/learning/courses/"+draft, w.Teacher1Tok, nil)
 	e.must(404, "GET", base+"/learning/courses/"+otherCourse, w.PrincipalTok, nil)
 	e.must(404, "GET", "/v1/schools/"+other.SchoolID+"/learning/courses/"+general, other.PrincipalTok, nil)
 	e.must(200, "GET", base+"/learning/courses/"+platform, w.Student7Tok, nil)
 
-	// Playing kinds 1 and 2: straight away, through a signed link.
+	// Playing: straight away, through a signed link.
 	play := func(vid, tok string) resp {
 		return e.req("POST", base+"/learning/videos/"+vid+"/play", tok, map[string]string{})
 	}
-	for _, vid := range []string{pvid, gvid, svid} {
+	for _, vid := range []string{pvid, gvid, svid, prvid} {
 		p := play(vid, w.Student1Tok)
 		require.Equal(t, 200, p.Code, p.Body.String())
 		s := e.req("GET", playURL(p), "", nil)
@@ -193,80 +238,22 @@ func TestLearning_ThreeKindsOfCourse(t *testing.T) {
 		require.Equal(t, "video/mp4", s.Header().Get("Content-Type"))
 		require.Equal(t, 4096, s.Body.Len())
 	}
+	require.Equal(t, "OPEN", e.must(200, "GET", base+"/learning/courses/"+prem, w.Student1Tok, nil).m()["access"])
+	require.Equal(t, 200, play(prvid, w.Teacher2Tok).Code, "staff check the content")
 	require.Equal(t, 404, play(svid, w.Student7Tok).Code, "another standard's video")
+	require.Equal(t, 404, play(prvid, w.Student7Tok).Code, "another standard's premium video")
 	require.Contains(t, []int{403, 404}, play(gvid, other.Student1Tok).Code, "another school's token on this school")
 	require.Equal(t, 404, e.req("POST", "/v1/schools/"+other.SchoolID+"/learning/videos/"+gvid+"/play", other.Student1Tok, map[string]string{}).Code, "another school's video")
+	require.Equal(t, 404, e.req("POST", "/v1/schools/"+other.SchoolID+"/learning/videos/"+prvid+"/play", other.Student1Tok, map[string]string{}).Code, "no package there")
 	// Seeking: a range request gets 206.
 	p := play(svid, w.Student1Tok)
 	rg := e.req("GET", playURL(p), "", nil, "Range", "bytes=100-199")
 	require.Equal(t, http.StatusPartialContent, rg.Code)
 	require.Equal(t, 100, rg.Body.Len())
 
-	// Premium: listed, not playable until approved.
-	d := e.must(200, "GET", base+"/learning/courses/"+prem, w.Student1Tok, nil).m()
-	require.Equal(t, "ENROL", d["access"])
-	require.Equal(t, false, d["lessons"].([]interface{})[0].(map[string]interface{})["canPlay"])
-	require.Equal(t, 403, play(prvid, w.Student1Tok).Code)
-	require.Equal(t, 403, play(prvid, w.Parent1Tok).Code, "parents do not play premium videos")
-	require.Equal(t, 200, play(prvid, w.Teacher2Tok).Code, "staff check the content")
-	e.must(409, "POST", base+"/learning/courses/"+syl10+"/enrolments", w.Student1Tok, map[string]string{})
-	e.must(404, "POST", base+"/learning/courses/"+prem+"/enrolments", w.Student7Tok, map[string]string{})
-	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/courses/"+prem+"/enrolments", w.Parent1Tok, map[string]string{})))
-
-	en1 := e.must(201, "POST", base+"/learning/courses/"+prem+"/enrolments", w.Student1Tok, map[string]string{"note": "For my board exams"}).m()["id"].(string)
-	en2 := e.must(201, "POST", base+"/learning/courses/"+prem+"/enrolments", w.Student2Tok, map[string]string{}).m()["id"].(string)
-	e.must(409, "POST", base+"/learning/courses/"+prem+"/enrolments", w.Student1Tok, map[string]string{})
-	require.Contains(t, e.inboxKinds(base, w.PrincipalTok), model.NotifyEnrolmentRequested)
-	require.Contains(t, e.inboxKinds(base, w.Teacher1Tok), model.NotifyEnrolmentRequested, "class teacher of 10-A")
-	require.Equal(t, "REQUESTED", e.must(200, "GET", base+"/learning/courses/"+prem, w.Student1Tok, nil).m()["access"])
-
-	// Who decides: the principal, or the student's own class teacher.
-	require.ElementsMatch(t, []string{en1}, ids(e.must(200, "GET", base+"/learning/enrolments", w.Teacher1Tok, nil).list()))
-	require.ElementsMatch(t, []string{en1, en2}, ids(e.must(200, "GET", base+"/learning/enrolments", w.PrincipalTok, nil).list()))
-	require.ElementsMatch(t, []string{en1}, ids(e.must(200, "GET", base+"/learning/enrolments", w.Parent1Tok, nil).list()))
-	require.ElementsMatch(t, []string{en2}, ids(e.must(200, "GET", base+"/learning/enrolments", w.Student2Tok, nil).list()))
-	e.must(404, "POST", base+"/learning/enrolments/"+en2+"/approve", w.Teacher1Tok, map[string]string{})
-	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/enrolments/"+en1+"/approve", w.Student1Tok, map[string]string{})))
-	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/enrolments/"+en1+"/approve", e.admin, map[string]string{})))
-	require.Contains(t, []int{403, 404}, e.req("POST", base+"/learning/enrolments/"+en1+"/approve", other.PrincipalTok, map[string]string{}).Code)
-	require.Contains(t, []int{403, 404}, e.req("POST", "/v1/schools/"+other.SchoolID+"/learning/enrolments/"+en1+"/approve", other.PrincipalTok, map[string]string{}).Code)
-	e.must(200, "POST", base+"/learning/enrolments/"+en1+"/approve", w.Teacher1Tok, map[string]string{})
-	e.must(409, "POST", base+"/learning/enrolments/"+en1+"/approve", w.Teacher1Tok, map[string]string{})
-	e.must(200, "POST", base+"/learning/enrolments/"+en2+"/reject", w.PrincipalTok, map[string]string{"reason": "Seats are full this term."})
-	require.Contains(t, e.inboxKinds(base, w.Student1Tok), model.NotifyEnrolmentDecided)
-	require.Equal(t, "REJECTED", e.must(200, "GET", base+"/learning/courses/"+prem, w.Student2Tok, nil).m()["access"])
-
-	// Approved, but the fee (₹10 by default) is not paid: no play yet.
-	cv := e.must(200, "GET", base+"/learning/courses/"+prem, w.Student1Tok, nil).m()
-	require.Equal(t, "PAYMENT_DUE", cv["access"])
-	require.EqualValues(t, 1000, cv["pricePaise"])
-	require.EqualValues(t, 1000, cv["enrolment"].(map[string]interface{})["amountPaise"])
-	require.Nil(t, cv["payOnline"], "no gateway: pay at the office")
-	require.Equal(t, 403, play(prvid, w.Student1Tok).Code)
-	require.ElementsMatch(t, []string{en1}, ids(e.must(200, "GET", base+"/learning/enrolments?status=PAYMENT_DUE", w.AccountantTok, nil).list()))
-	// Online payment is off: the family is told to pay at the office.
-	require.Equal(t, 409, e.req("POST", base+"/learning/enrolments/"+en1+"/pay", w.Student1Tok, nil).Code)
-	// The office records it: principal or accountant only, own school.
-	cash := map[string]string{"mode": "CASH"}
-	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/enrolments/"+en1+"/payment", w.Teacher1Tok, cash)))
-	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/enrolments/"+en1+"/payment", w.Student1Tok, cash)))
-	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/enrolments/"+en1+"/payment", e.admin, cash)))
-	require.Contains(t, []int{403, 404}, e.req("POST", "/v1/schools/"+other.SchoolID+"/learning/enrolments/"+en1+"/payment", other.AccountantTok, cash).Code)
-	e.must(400, "POST", base+"/learning/enrolments/"+en1+"/payment", w.AccountantTok, map[string]string{"mode": "UPI"})
-	e.must(400, "POST", base+"/learning/enrolments/"+en1+"/payment", w.AccountantTok, map[string]string{"mode": "BITCOIN", "reference": "x"})
-	e.must(409, "POST", base+"/learning/enrolments/"+en2+"/payment", w.AccountantTok, cash) // rejected: nothing due
-	paid := e.must(200, "POST", base+"/learning/enrolments/"+en1+"/payment", w.AccountantTok, map[string]string{"mode": "UPI", "reference": "UPI-4471"}).m()
-	require.NotEmpty(t, paid["receiptNo"])
-	require.NotEmpty(t, paid["paidAt"])
-	e.must(409, "POST", base+"/learning/enrolments/"+en1+"/payment", w.AccountantTok, cash)
-	require.Equal(t, "APPROVED", e.must(200, "GET", base+"/learning/courses/"+prem, w.Student1Tok, nil).m()["access"])
-
-	// Approved and paid: plays. A link is for its own user only, and expires.
+	// A link is for its own user only, and expires.
 	ok := play(prvid, w.Student1Tok)
-	require.Equal(t, 200, ok.Code)
 	link := playURL(ok)
-	require.Equal(t, 200, e.req("GET", link, "", nil).Code)
-	require.Equal(t, 403, play(prvid, w.Student2Tok).Code)
 	tok := strings.TrimPrefix(link, "/v1/media/videos/")
 	body, sig, _ := strings.Cut(tok, ".")
 	require.Equal(t, 404, e.req("GET", "/v1/media/videos/"+body+"x."+sig, "", nil).Code, "altered link")
@@ -275,21 +262,26 @@ func TestLearning_ThreeKindsOfCourse(t *testing.T) {
 	require.Equal(t, 404, e.req("GET", link, "", nil).Code, "expired")
 	e.a.LearningService.SetClock(time.Now)
 
-	// Revoked: the same link stops working at once.
-	e.must(200, "POST", base+"/learning/enrolments/"+en1+"/revoke", w.PrincipalTok, map[string]string{"reason": "Term over"})
+	// The package switched off: the same link stops at once.
+	require.Equal(t, 200, e.req("GET", link, "", nil).Code)
+	require.Equal(t, false, e.must(200, "PUT", pkgURL, e.admin, map[string]interface{}{"until": nil}).m()["active"])
 	require.Equal(t, 404, e.req("GET", link, "", nil).Code)
-	require.Equal(t, 403, play(prvid, w.Student1Tok).Code)
-	// Asking again reopens the request.
-	e.must(201, "POST", base+"/learning/courses/"+prem+"/enrolments", w.Student1Tok, map[string]string{})
+	require.Equal(t, 404, play(prvid, w.Student1Tok).Code)
+	// It ends by itself after its last day.
+	e.must(200, "PUT", pkgURL, e.admin, map[string]string{"until": until})
+	require.Equal(t, 200, play(prvid, w.Student1Tok).Code)
+	e.a.LearningService.SetClock(func() time.Time { return time.Now().AddDate(0, 1, 2) })
+	require.Equal(t, 404, play(prvid, w.Student1Tok).Code, "the package has ended")
+	require.NotContains(t, ids(e.must(200, "GET", base+"/learning/courses", w.Student1Tok, nil).list()), prem)
+	e.a.LearningService.SetClock(time.Now)
 
-	// Progress: students only, on videos they may play; 90% completes.
+	// Progress: students only, on videos they may play; 95% completes.
 	pr := e.must(200, "POST", base+"/learning/videos/"+svid+"/progress", w.Student1Tok, map[string]int{"positionSeconds": 40}).m()
 	require.Nil(t, pr["completedAt"])
 	pr = e.must(200, "POST", base+"/learning/videos/"+svid+"/progress", w.Student1Tok, map[string]int{"positionSeconds": 95}).m()
 	require.NotNil(t, pr["completedAt"])
 	pr = e.must(200, "POST", base+"/learning/videos/"+svid+"/progress", w.Student1Tok, map[string]int{"positionSeconds": 10}).m()
 	require.NotNil(t, pr["completedAt"], "completion stays when rewatching")
-	e.must(403, "POST", base+"/learning/videos/"+prvid+"/progress", w.Student1Tok, map[string]int{"positionSeconds": 10})
 	e.must(404, "POST", base+"/learning/videos/"+svid+"/progress", w.Student7Tok, map[string]int{"positionSeconds": 10})
 	require.True(t, forbiddenByRole(e.req("POST", base+"/learning/videos/"+svid+"/progress", w.Teacher1Tok, map[string]int{"positionSeconds": 10})))
 	sc := e.must(200, "GET", base+"/learning/courses/"+syl10, w.Student1Tok, nil).m()
@@ -306,7 +298,7 @@ func TestLearning_ThreeKindsOfCourse(t *testing.T) {
 	// Uploads: checked by content; premium cannot be a YouTube link.
 	v2 := e.must(201, "POST", base+"/learning/courses/"+syl10+"/videos", w.PrincipalTok, map[string]interface{}{"title": "Lesson two"}).m()["id"].(string)
 	require.Equal(t, http.StatusUnsupportedMediaType, e.req("PUT", base+"/learning/videos/"+v2+"/file", w.PrincipalTok, "<script>alert(1)</script>").Code)
-	e.must(400, "POST", base+"/learning/courses/"+prem+"/videos", w.Teacher1Tok, map[string]interface{}{"title": "Link", "youtubeUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"})
+	e.must(400, "POST", "/v1/learning/courses/"+prem+"/videos", e.admin, map[string]interface{}{"title": "Link", "youtubeUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"})
 	e.must(400, "POST", base+"/learning/courses/"+syl10+"/videos", w.PrincipalTok, map[string]interface{}{"title": "Bad link", "youtubeUrl": "https://evil.example/watch?v=dQw4w9WgXcQ"})
 	yt := e.must(201, "POST", base+"/learning/courses/"+syl10+"/videos", w.PrincipalTok, map[string]interface{}{"title": "On YouTube", "youtubeUrl": "https://youtu.be/dQw4w9WgXcQ"}).m()["id"].(string)
 	ytp := play(yt, w.Student1Tok).m()
@@ -316,10 +308,9 @@ func TestLearning_ThreeKindsOfCourse(t *testing.T) {
 	require.Contains(t, []int{403, 404}, e.req("PUT", base+"/learning/videos/"+v2+"/file", other.PrincipalTok, fakeMP4(100)).Code)
 	e.must(403, "DELETE", base+"/learning/videos/"+pvid, w.PrincipalTok, nil)
 
-	// The admin reads a school's courses but does not act in one.
-	e.must(200, "GET", base+"/learning/courses/"+prem, e.admin, nil)
-	require.EqualValues(t, 1, e.count(&model.AuditLog{}, "action = ? AND entity_id = ?", ActionEnrolmentApproved, en1))
-	require.GreaterOrEqual(t, e.count(&model.AuditLog{}, "action = ? AND entity_id = ?", ActionVideoUploaded, prem), int64(1))
+	// The admin reads a school's courses.
+	e.must(200, "GET", base+"/learning/courses/"+syl10, e.admin, nil)
+	require.GreaterOrEqual(t, e.count(&model.AuditLog{}, "action = ? AND entity_id = ?", ActionVideoUploaded, syl10), int64(1))
 	_ = fmt.Sprint
 }
 

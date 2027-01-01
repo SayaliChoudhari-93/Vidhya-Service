@@ -152,3 +152,33 @@ func TestSessionLimits(t *testing.T) {
 		})
 	}
 }
+
+// The company's UPI ID for Premium Pro fees must look like one, in every
+// environment; a production deployment may leave it empty (not set up).
+func TestProUPIID(t *testing.T) {
+	prodEnv(t)
+	for _, bad := range []string{"not-a-upi", "a@", "@okhdfc", "x y@okhdfc", "https://pay.example/x"} {
+		t.Setenv("LEARNING_PRO_UPI_ID", bad)
+		if _, err := Read(); err == nil || !strings.Contains(err.Error(), "LEARNING_PRO_UPI_ID") {
+			t.Fatalf("%q: want a LEARNING_PRO_UPI_ID error, got %v", bad, err)
+		}
+	}
+	t.Setenv("LEARNING_PRO_UPI_ID", " vidhyalearning@okhdfc ")
+	t.Setenv("LEARNING_PRO_PAYEE_NAME", "Vidhya Learning")
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.ProUPIID != "vidhyalearning@okhdfc" || cfg.Server.ProPayeeName != "Vidhya Learning" {
+		t.Fatalf("got %q %q", cfg.Server.ProUPIID, cfg.Server.ProPayeeName)
+	}
+	t.Setenv("LEARNING_PRO_PAYEE_NAME", strings.Repeat("x", 61))
+	if _, err := Read(); err == nil {
+		t.Fatal("a payee name over 60 characters must be rejected")
+	}
+	t.Setenv("LEARNING_PRO_UPI_ID", "")
+	t.Setenv("LEARNING_PRO_PAYEE_NAME", "")
+	if _, err := Read(); err != nil {
+		t.Fatalf("empty (not set up) must be allowed: %v", err)
+	}
+}

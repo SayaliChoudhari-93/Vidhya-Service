@@ -14,13 +14,21 @@ const (
 	// CourseSyllabus follows one standard's syllabus; its students watch
 	// without enrolling.
 	CourseSyllabus = "SYLLABUS"
-	// CoursePremium belongs to one standard and plays only after the class
-	// teacher or the principal approves the student's enrolment.
+	// CoursePremium is the platform's (SchoolID nil): every student of a
+	// school whose Premium package is active watches it free; the school
+	// pays the company for the package.
 	CoursePremium = "PREMIUM"
+	// CoursePremiumPro is the platform's: a student enrols, pays the
+	// company and the platform admin approves. The school's staff never
+	// see these courses or who took them.
+	CoursePremiumPro = "PREMIUM_PRO"
 )
 
 // CourseKinds lists every kind.
-var CourseKinds = []string{CourseGeneral, CourseSyllabus, CoursePremium}
+var CourseKinds = []string{CourseGeneral, CourseSyllabus, CoursePremium, CoursePremiumPro}
+
+// SchoolCourseKinds are the kinds a school makes for itself (free).
+var SchoolCourseKinds = []string{CourseGeneral, CourseSyllabus}
 
 // Course statuses: students see only PUBLISHED.
 const (
@@ -94,8 +102,60 @@ type LearningCourse struct {
 // TableName pins the table.
 func (LearningCourse) TableName() string { return "learning_courses" }
 
-// DefaultPremiumPricePaise is a new premium course's fee: ₹10.
-const DefaultPremiumPricePaise = 1000
+// Premium Pro enrolment statuses: the student enrols (AWAITING_PAYMENT),
+// pays the company and gives the reference (PAYMENT_SUBMITTED), and the
+// platform admin approves (APPROVED) or refuses (REJECTED); an approval
+// can be withdrawn (REVOKED).
+const (
+	ProAwaitingPayment  = "AWAITING_PAYMENT"
+	ProPaymentSubmitted = "PAYMENT_SUBMITTED"
+	ProApproved         = "APPROVED"
+	ProRejected         = "REJECTED"
+	ProRevoked          = "REVOKED"
+)
+
+// ProEnrolment is a student's Premium Pro enrolment. No school route
+// reads this table.
+type ProEnrolment struct {
+	ID                 string     `json:"id" gorm:"column:id;primaryKey"`
+	CourseID           string     `json:"courseId" gorm:"column:course_id;uniqueIndex:uq_pro_enrolment"`
+	StudentID          string     `json:"studentId" gorm:"column:student_id;uniqueIndex:uq_pro_enrolment"`
+	SchoolID           string     `json:"schoolId" gorm:"column:school_id"`
+	Status             string     `json:"status" gorm:"column:status"`
+	Note               string     `json:"note" gorm:"column:note"`
+	AmountPaise        int        `json:"amountPaise" gorm:"column:amount_paise"`
+	PaymentMode        *string    `json:"paymentMode,omitempty" gorm:"column:payment_mode"`
+	PaymentRef         *string    `json:"paymentRef,omitempty" gorm:"column:payment_ref;uniqueIndex:uq_pro_payment_ref"`
+	PaymentSubmittedAt *time.Time `json:"paymentSubmittedAt,omitempty" gorm:"column:payment_submitted_at"`
+	PaymentSubmittedBy *string    `json:"paymentSubmittedBy,omitempty" gorm:"column:payment_submitted_by"`
+	DecidedBy          *string    `json:"decidedBy,omitempty" gorm:"column:decided_by"`
+	DecidedAt          *time.Time `json:"decidedAt,omitempty" gorm:"column:decided_at"`
+	Reason             string     `json:"reason" gorm:"column:reason"`
+	CreatedAt          time.Time  `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt          time.Time  `json:"updatedAt" gorm:"column:updated_at"`
+}
+
+// TableName pins the table.
+func (ProEnrolment) TableName() string { return "learning_pro_enrolments" }
+
+// PremiumPackage is a school's Premium package: its students watch PREMIUM
+// courses up to and including Until (a day in India).
+type PremiumPackage struct {
+	SchoolID  string     `json:"schoolId" gorm:"column:school_id;primaryKey"`
+	Until     *time.Time `json:"until,omitempty" gorm:"column:premium_until"`
+	Note      string     `json:"note" gorm:"column:note"`
+	UpdatedBy *string    `json:"updatedBy,omitempty" gorm:"column:updated_by"`
+	UpdatedAt time.Time  `json:"updatedAt" gorm:"column:updated_at"`
+}
+
+// TableName pins the table.
+func (PremiumPackage) TableName() string { return "school_premium_packages" }
+
+// ActiveOn reports whether the package covers the day today (YYYY-MM-DD
+// at midnight UTC, as daily.Today gives it).
+func (p *PremiumPackage) ActiveOn(today time.Time) bool {
+	return p != nil && p.Until != nil && !p.Until.Before(today)
+}
 
 // Payment modes of a premium course fee.
 var LearningPaymentModes = []string{"CASH", "UPI", "CARD", "CHEQUE", "BANK_TRANSFER", "ONLINE", "DEMO"}
