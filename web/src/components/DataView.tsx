@@ -16,6 +16,7 @@ const NONE = new Map<string, string>();
 const HIDE = new Set(["schoolId", "createdBy", "updatedBy", "passwordHash", "createdAt", "updatedAt", "deletedAt", "prevHash", "hash"]);
 const MONEY = /amount|total|outstanding|fee$|fees$|collected|due$|paid$|balance/i;
 const STATUS = /status$|^kind$|^role$|severity|^mode$|category|^type$|requestType|userType|priority/i;
+const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const isUuid = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(v);
 
 export function cell(k: string, v: unknown, names: Map<string, string> = NONE): ReactNode {
@@ -28,12 +29,15 @@ export function cell(k: string, v: unknown, names: Map<string, string> = NONE): 
     if (STATUS.test(k) && /^[A-Z_]+$/.test(v)) return <Chip value={v} />;
     if (/^\d{4}-\d{2}-\d{2}(T00:00:00Z?)?$/.test(v)) return new Date(v.slice(0, 10) + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
     if (/^\d{4}-\d{2}-\d{2}T/.test(v)) return new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-    if (isUuid(v)) return names.get(v) ?? <code title={v}>{v.slice(0, 8)}</code>;
+    // An ID is never shown: its name, or a dash (the ID only on hover).
+    if (isUuid(v)) return names.get(v) ?? <span className="muted" title={v}>—</span>;
     if (/^[A-Z][A-Z_]{2,}$/.test(v) && !/^(LKG|UKG)$/.test(v)) return humanize(v.toLowerCase());
+    // Details text (an audit entry's record of what happened) names people, not IDs.
+    if (/details|metadata|changes/i.test(k)) return v.replace(UUIDS, (id) => names.get(id) ?? "—");
     return v;
   }
   if (Array.isArray(v)) {
-    if (v.every((x) => typeof x !== "object")) return v.map((x) => <span key={String(x)} className="tag" title={names.has(String(x)) ? String(x) : undefined}>{names.get(String(x)) ?? (isUuid(x) ? String(x).slice(0, 8) : String(x))}</span>);
+    if (v.every((x) => typeof x !== "object")) return v.map((x) => <span key={String(x)} className="tag" title={names.has(String(x)) ? String(x) : undefined}>{names.get(String(x)) ?? (isUuid(x) ? "—" : String(x))}</span>);
     const named = v.filter((x) => x && typeof x === "object" && ("name" in x || "firstName" in x)) as Row[];
     // A division reads as its class and section ("6-A"), not just "6".
     const tag = (x: Row) => (x.section ? [x.name, x.section].filter(Boolean).join("-") : String(x.name ?? `${x.firstName} ${x.lastName ?? ""}`));
@@ -75,7 +79,8 @@ export function columns(rows: Row[], names: Map<string, string> = NONE): string[
 const colLabel = (c: string) => {
   if (c === PERSON) return "Name";
   if (/.Ids$/.test(c)) { const b = c.slice(0, -3); return humanize(b) + (/(s|x|ch|sh)$/.test(b) ? "es" : "s"); }
-  return humanize(c.replace(/(.)Id$/, "$1"));
+  // "classTeacherName" (the name the API sends for classTeacherId) reads "Class teacher".
+  return humanize(c.replace(/(.)Id$/, "$1").replace(/^(?!first|last|file|display)(.+)Name$/, "$1"));
 };
 const plain = (r: Row, c: string, names: Map<string, string>): string => {
   if (c === PERSON) return `${r.firstName ?? ""} ${r.lastName ?? ""}`;
@@ -149,7 +154,8 @@ export function DataView({ data, actions, selected }: { data: unknown; actions?:
   }
   if (typeof data !== "object") return <p>{String(data)}</p>;
   const obj = data as Row;
-  const keep = ([k, v]: [string, unknown]) => !HIDE.has(k) && !(k === "id" || (isUuid(v) && !names.has(String(v))));
+  // An ID is shown only by its name; an ID whose name the API sent beside it is left out.
+  const keep = ([k, v]: [string, unknown]) => !HIDE.has(k) && !(k === "id" || (isUuid(v) && !names.has(String(v))) || (/Id$/.test(k) && obj[k.replace(/Id$/, "Name")] !== undefined));
   const simple = (v: unknown) => v === null || typeof v !== "object" || (Array.isArray(v) && v.every((x) => typeof x !== "object"));
   const flat = orderEntries(Object.entries(obj).filter(keep).filter(([, v]) => simple(v)));
   const nested = Object.entries(obj).filter(keep).filter(([, v]) => !simple(v));

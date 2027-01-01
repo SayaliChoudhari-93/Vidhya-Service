@@ -276,3 +276,13 @@ The repository also has the full production setup as CloudFormation
 Fargate behind a load balancer, Aurora PostgreSQL, secrets in Secrets
 Manager. That is the right next step for a real school; it takes a few
 hours and a domain name, not a demo afternoon.
+
+## Demo names
+
+The demo school's people have Marathi names. A server seeded before that is
+renamed in place by the Green Valley seed (emails and passwords stay the same):
+
+```
+cd ~/Vidhya-Service/devops/demo && sudo rm -f .seeded-green-valley && sudo bash setup.sh
+```
+

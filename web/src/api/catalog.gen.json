@@ -15054,6 +15054,9 @@
     "classTeacherId": {
      "type": "string"
     },
+    "classTeacherName": {
+     "type": "string"
+    },
     "createdAt": {
      "type": "string",
      "format": "date-time"

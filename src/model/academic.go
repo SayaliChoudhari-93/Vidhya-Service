@@ -5,15 +5,18 @@ import "time"
 // Class represents a grade/section within a school, e.g. "10-A" for the
 // 2026-27 academic year.
 type Class struct {
-	ID             string    `json:"id" gorm:"column:id;primaryKey"`
-	SchoolID       string    `json:"schoolId" gorm:"column:school_id"`
-	Name           string    `json:"name" gorm:"column:name"`       // e.g. "10"
-	Section        string    `json:"section" gorm:"column:section"` // e.g. "A"
-	GradeLevel     *int      `json:"gradeLevel,omitempty" gorm:"column:grade_level"`
-	AcademicYear   string    `json:"academicYear" gorm:"column:academic_year"`
-	ClassTeacherID *string   `json:"classTeacherId,omitempty" gorm:"column:class_teacher_id"`
-	CreatedAt      time.Time `json:"createdAt" gorm:"column:created_at"`
-	UpdatedAt      time.Time `json:"updatedAt" gorm:"column:updated_at"`
+	ID             string  `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID       string  `json:"schoolId" gorm:"column:school_id"`
+	Name           string  `json:"name" gorm:"column:name"`       // e.g. "10"
+	Section        string  `json:"section" gorm:"column:section"` // e.g. "A"
+	GradeLevel     *int    `json:"gradeLevel,omitempty" gorm:"column:grade_level"`
+	AcademicYear   string  `json:"academicYear" gorm:"column:academic_year"`
+	ClassTeacherID *string `json:"classTeacherId,omitempty" gorm:"column:class_teacher_id"`
+	// ClassTeacherName is the class teacher's full name, filled by the API
+	// so a screen never has to show the ID.
+	ClassTeacherName string    `json:"classTeacherName,omitempty" gorm:"-"`
+	CreatedAt        time.Time `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt        time.Time `json:"updatedAt" gorm:"column:updated_at"`
 }
 
 // TableName pins the GORM table name explicitly.
