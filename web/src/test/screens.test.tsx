@@ -293,6 +293,22 @@ describe("UI v2 interactions", () => {
     expect(fake.calls.find((c) => c.method === "PUT")).toMatchObject({ path: `${S}/fee-items/fi1`, body: { name: "Tuition fee" } });
   });
 
+  it("the school charts count students on leave beside present and absent", async () => {
+    setToken("t");
+    fakeApi(base("PRINCIPAL", { [`GET ${S}/analytics/insights`]: {
+      students: { total: 100, boys: 50, girls: 50, other: 0 }, staff: { teachers: 5, divisions: 3 },
+      attendanceToday: { present: 80, late: 2, halfDay: 0, absent: 8, leave: 6, notMarked: 4 },
+      teacherAttendanceToday: { present: 5 }, byStandard: [], byDivision: [], attendanceTrend: [], attendanceByStandard: [], attendanceByDivision: [],
+    } }));
+    renderAt("/overview/school/insights");
+    const chart = await screen.findByRole("img", { name: /^Student attendance today/ });
+    expect(chart.getAttribute("aria-label")).toMatch(/On leave: 6/);
+    expect(chart.getAttribute("aria-label")).toMatch(/Absent: 8/);
+    expect(chart.getAttribute("aria-label")).toMatch(/Present: 80/);
+    // Leave is a mark: 82 of 96 marked (present + late), with the absent and leave counts named.
+    expect(screen.getByText(/82 of 96 marked · 8 absent · 6 on leave · 4 not marked/)).toBeInTheDocument();
+  });
+
   it("the accounts Role filter lists the built-in roles, not custom roles", async () => {
     setToken("t");
     const asked: string[] = [];

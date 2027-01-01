@@ -844,7 +844,7 @@ var requiredFields = map[reflect.Type][]string{
 var enumValues = map[reflect.Type][]string{
 	reflect.TypeOf(model.Role("")):                    {"ADMIN", "PRINCIPAL", "TEACHER", "STUDENT", "PARENT", "ACCOUNTANT"},
 	reflect.TypeOf(model.ExamType("")):                {"UNIT_TEST", "MID_TERM", "FINAL", "QUIZ"},
-	reflect.TypeOf(model.AttendanceStatus("")):        {"PRESENT", "ABSENT", "LATE", "HALF_DAY"},
+	reflect.TypeOf(model.AttendanceStatus("")):        {"PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"},
 	reflect.TypeOf(model.LeaveStatus("")):             {"PENDING", "APPROVED", "REJECTED"},
 	reflect.TypeOf(model.TeacherAttendanceStatus("")): {"PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"},
 }
@@ -1217,4 +1217,17 @@ func TestOpenAPIIsWellFormed(t *testing.T) {
 		}
 	}
 	require.Equal(t, len(apiDocs), ops)
+}
+
+// The spec's attendance statuses are the ones the server accepts, so every
+// form built from the spec offers each of them (LEAVE was once missing from
+// the one-student form).
+func TestAttendanceStatusEnumMatchesModel(t *testing.T) {
+	spec := enumValues[reflect.TypeOf(model.AttendanceStatus(""))]
+	for _, s := range spec {
+		require.True(t, model.AttendanceStatus(s).IsValid(), s)
+	}
+	for _, s := range []model.AttendanceStatus{model.AttendancePresent, model.AttendanceAbsent, model.AttendanceLate, model.AttendanceHalfDay, model.AttendanceLeave} {
+		require.Contains(t, spec, string(s))
+	}
 }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { SECTIONS } from "../nav";
 import { ENUMS } from "../enums";
+import catalog from "../api/catalog.gen.json";
 import { AttendanceByStandardCard, AttendanceTrendCard, dayLabel } from "../pages/Organisation";
 
 afterEach(cleanup);
@@ -75,5 +76,15 @@ describe("student leave in the web app", () => {
     const tab = leave?.tabs.find((t) => t.id === "class");
     expect(tab?.ops).toEqual(["GET ~/me/class-leave-requests", "POST ~/me/class-leave-requests/{leave_id}/review"]);
     expect(ENUMS["AttendanceBulkEntry.status"]).toContain("LEAVE");
+  });
+});
+
+describe("every attendance form offers the same statuses", () => {
+  it("one-student mark, whole-class register and teacher attendance all include LEAVE", () => {
+    const all = ["PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"];
+    const mark = (catalog as { schemas: Record<string, { properties?: Record<string, { enum?: string[] }> }> }).schemas.AttendanceMarkRequest.properties?.status?.enum;
+    expect(mark).toEqual(all);
+    expect(ENUMS["AttendanceBulkEntry.status"]).toEqual(all);
+    expect(ENUMS["OperationsTeacherAttendanceRequest.status"]).toEqual(all);
   });
 });

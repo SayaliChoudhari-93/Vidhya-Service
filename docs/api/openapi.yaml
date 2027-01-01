@@ -399,6 +399,7 @@ components:
             - ABSENT
             - LATE
             - HALF_DAY
+            - LEAVE
           type: string
         studentId:
           type: string
@@ -432,6 +433,7 @@ components:
             - ABSENT
             - LATE
             - HALF_DAY
+            - LEAVE
           type: string
         studentId:
           type: string
@@ -2546,6 +2548,7 @@ components:
             - ABSENT
             - LATE
             - HALF_DAY
+            - LEAVE
           type: string
         studentId:
           type: string
@@ -5449,6 +5452,7 @@ components:
               - ABSENT
               - LATE
               - HALF_DAY
+              - LEAVE
             type: string
           type: object
         halfDay:

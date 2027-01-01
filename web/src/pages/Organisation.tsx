@@ -229,14 +229,14 @@ export function InsightsView() {
   const groups = (by === "standard" ? data.byStandard : data.byDivision) ?? [];
   const at = data.attendanceToday ?? {}, tat = data.teacherAttendanceToday ?? {};
   const statusSlices = (c: Record<string, number>, keys: readonly string[]) => STATUS.filter((s) => keys.includes(s.key)).map((s) => ({ label: s.label, value: c[s.key] ?? 0, color: s.color }));
-  const markedToday = (at.present ?? 0) + (at.late ?? 0) + (at.halfDay ?? 0) + (at.absent ?? 0);
+  const markedToday = (at.present ?? 0) + (at.late ?? 0) + (at.halfDay ?? 0) + (at.absent ?? 0) + (at.leave ?? 0);
   const presentToday = (at.present ?? 0) + (at.late ?? 0);
   const staffTotal = (staff.teachers ?? 0) + (staff.principals ?? 0) + (staff.accountants ?? 0) + (staff.staff ?? 0);
   return (
     <div>
       <div className="stats">
         <Stat label="Students" value={st.total.toLocaleString("en-IN")} icon={GraduationCap}>{st.boys} boys · {st.girls} girls{st.other ? ` · ${st.other} other` : ""}</Stat>
-        <Stat label="Present today" value={markedToday ? `${pct(presentToday, markedToday)}%` : "—"} icon={CalendarCheck} tone={markedToday && pct(presentToday, markedToday) < 75 ? "bad" : "good"}>{presentToday} of {markedToday} marked{at.notMarked ? ` · ${at.notMarked} not marked` : ""}</Stat>
+        <Stat label="Present today" value={markedToday ? `${pct(presentToday, markedToday)}%` : "—"} icon={CalendarCheck} tone={markedToday && pct(presentToday, markedToday) < 75 ? "bad" : "good"}>{presentToday} of {markedToday} marked · {at.absent ?? 0} absent · {at.leave ?? 0} on leave{at.notMarked ? ` · ${at.notMarked} not marked` : ""}</Stat>
         <Stat label="Teachers" value={String(staff.teachers ?? 0)} icon={BookOpen} tone="info">{staff.vicePrincipals ?? 0} vice principal{staff.vicePrincipals === 1 ? "" : "s"} · {staff.hods ?? 0} HOD{staff.hods === 1 ? "" : "s"}</Stat>
         <Stat label="All staff" value={String(staffTotal)} icon={Users} tone="violet">{staff.divisions ?? 0} divisions</Stat>
       </div>
@@ -246,7 +246,7 @@ export function InsightsView() {
           <Donut title="Boys and girls" center={st.total.toLocaleString("en-IN")} sub="students" slices={GENDER.map((g) => ({ label: g.label, value: st[g.key], color: g.color }))} />
         </Card>
         <Card title="Student attendance today" icon={CalendarCheck}>
-          <Donut title="Student attendance today" center={markedToday ? `${pct(presentToday, markedToday)}%` : "—"} sub="present" slices={statusSlices(at, ["present", "late", "halfDay", "absent", "notMarked"])} />
+          <Donut title="Student attendance today" center={markedToday ? `${pct(presentToday, markedToday)}%` : "—"} sub="present" slices={statusSlices(at, ["present", "late", "halfDay", "leave", "absent", "notMarked"])} />
         </Card>
         <Card title="Teachers today" icon={UserCog}>
           <Donut title="Teacher attendance today" center={String((tat.present ?? 0) + (tat.late ?? 0))} sub="in school" slices={statusSlices(tat, ["present", "late", "halfDay", "leave", "absent", "notMarked"])} />
