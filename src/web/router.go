@@ -252,6 +252,9 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/me/children", handleMyChildren(a), http.MethodGet, model.RoleAdmin, model.RoleParent)
 	route("/v1/schools/{school_id}/me/class", handleMyClass(a), http.MethodGet, model.RoleAdmin, model.RoleStudent)
 	route("/v1/schools/{school_id}/me/leave-requests", handleMyLeave(a), http.MethodGet, allRoles...)
+	// The class teacher approves the leave of the students in their divisions.
+	route("/v1/schools/{school_id}/me/class-leave-requests", handleClassLeave(a), http.MethodGet, model.RoleAdmin, model.RoleTeacher)
+	route("/v1/schools/{school_id}/me/class-leave-requests/{leave_id}/review", handleReviewClassLeave(a), http.MethodPost, model.RoleAdmin, model.RoleTeacher)
 
 	// ------------------------------------------------------- onboarding ---
 	bulkRoute("/v1/onboarding/schools", handleOnboardSchool(a), http.MethodPost, adminOnly...)

@@ -2565,6 +2565,8 @@ components:
           type: integer
         lateDays:
           type: integer
+        leaveDays:
+          type: integer
         presentDays:
           type: integer
         studentId:
@@ -4282,6 +4284,8 @@ components:
           type: string
         marked:
           type: integer
+        note:
+          type: string
         present:
           type: integer
         rate:
@@ -4325,12 +4329,18 @@ components:
       properties:
         classId:
           type: string
+        gradeLevel:
+          type: integer
         label:
           type: string
         marked:
           type: integer
+        present:
+          type: integer
         rate:
           type: number
+        standard:
+          type: string
       type: object
     OrgchartGroup:
       properties:
@@ -4357,6 +4367,10 @@ components:
           items:
             $ref: '#/components/schemas/OrgchartDivisionRate'
           type: array
+        attendanceByStandard:
+          items:
+            $ref: '#/components/schemas/OrgchartStandardRate'
+          type: array
         attendanceToday:
           $ref: '#/components/schemas/OrgchartStatusCounts'
         attendanceTrend:
@@ -4373,6 +4387,8 @@ components:
           type: array
         date:
           type: string
+        schoolDays:
+          type: integer
         staff:
           $ref: '#/components/schemas/OrgchartTotals'
         students:
@@ -4424,6 +4440,21 @@ components:
           type: array
         userId:
           type: string
+      type: object
+    OrgchartStandardRate:
+      properties:
+        divisions:
+          type: integer
+        gradeLevel:
+          type: integer
+        label:
+          type: string
+        marked:
+          type: integer
+        present:
+          type: integer
+        rate:
+          type: number
       type: object
     OrgchartStatusCounts:
       properties:
@@ -5423,6 +5454,8 @@ components:
         halfDay:
           type: integer
         late:
+          type: integer
+        leave:
           type: integer
         name:
           type: string
@@ -17497,7 +17530,10 @@ paths:
         - TEACHER
   /v1/schools/{school_id}/leave-requests/{leave_id}/review:
     post:
-      description: '**Roles:** ADMIN, PRINCIPAL.'
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Approving a student's leave marks their school days in it (not Sundays or holidays) as LEAVE in the attendance register; a day they were marked present keeps that mark. Rejecting a leave that was approved turns those days back into absences.
       operationId: postSchoolsSchoolIdLeaveRequestsLeaveIdReview
       parameters:
         - in: path
@@ -17714,6 +17750,146 @@ paths:
       x-roles:
         - ADMIN
         - STUDENT
+  /v1/schools/{school_id}/me/class-leave-requests:
+    get:
+      description: |-
+        **Roles:** ADMIN, TEACHER.
+
+        For a class teacher: the leave requests of the students now in the divisions they are class teacher of; newest first.
+      operationId: getSchoolsSchoolIdMeClassLeaveRequests
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - description: Page size (default 25, max 200)
+          in: query
+          name: limit
+          schema:
+            type: integer
+        - description: Rows to skip
+          in: query
+          name: offset
+          schema:
+            type: integer
+        - description: PENDING, APPROVED or REJECTED
+          in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModelLeaveRequest'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Leave requests of my class's students
+      tags:
+        - Leave
+      x-roles:
+        - ADMIN
+        - TEACHER
+  /v1/schools/{school_id}/me/class-leave-requests/{leave_id}/review:
+    post:
+      description: |-
+        **Roles:** ADMIN, TEACHER.
+
+        Only for a student now in one of the teacher's divisions (anything else reads as not found). Approved days read LEAVE in the attendance register, and marking the roll later records LEAVE instead of ABSENT for them.
+      operationId: postSchoolsSchoolIdMeClassLeaveRequestsLeaveIdReview
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: leave_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationsReviewLeaveRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelLeaveRequest'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Approve or reject a student's leave (class teacher)
+      tags:
+        - Leave
+      x-roles:
+        - ADMIN
+        - TEACHER
   /v1/schools/{school_id}/me/classes:
     get:
       description: |-
@@ -26107,7 +26283,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PRINCIPAL.
 
-        For parents, accountants and STAFF members; a principal only by the platform administrator. Teachers and students have their own edit endpoints. Not for your own account.
+        Corrects a misspelt name or a wrong phone of anyone in the school: parents, accountants, STAFF members, teachers and students; a principal only by the platform administrator. Not for your own account.
       operationId: putSchoolsSchoolIdUsersUserId
       parameters:
         - in: path

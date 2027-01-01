@@ -239,6 +239,7 @@ type RegisterRow struct {
 	Absent  int                               `json:"absent"`
 	Late    int                               `json:"late"`
 	HalfDay int                               `json:"halfDay"`
+	Leave   int                               `json:"leave"`
 }
 
 // Register is a division's attendance for one month.
@@ -298,6 +299,8 @@ func (s *Service) MonthlyRegister(ctx context.Context, schoolID, classID, month 
 			row.Late++
 		case model.AttendanceHalfDay:
 			row.HalfDay++
+		case model.AttendanceLeave:
+			row.Leave++
 		}
 	}
 	days := end.AddDate(0, 0, -1).Day()
@@ -338,7 +341,7 @@ func (s *Service) Trends(ctx context.Context, schoolID string, months int) ([]Mo
 		t := MonthTrend{Month: start.Format("2006-01")}
 		var att struct{ Total, Attended int64 }
 		if err := s.db.WithContext(ctx).Model(&model.Attendance{}).
-			Select("COUNT(*) AS total, COALESCE(SUM(CASE WHEN status <> ? THEN 1 ELSE 0 END), 0) AS attended", model.AttendanceAbsent).
+			Select("COUNT(*) AS total, COALESCE(SUM(CASE WHEN status NOT IN (?, ?) THEN 1 ELSE 0 END), 0) AS attended", model.AttendanceAbsent, model.AttendanceLeave).
 			Where("school_id = ? AND subject_id IS NULL AND date >= ? AND date < ?", schoolID, start, end).
 			Scan(&att).Error; err != nil {
 			return nil, fmt.Errorf("schoolview.Trends: %w", err)

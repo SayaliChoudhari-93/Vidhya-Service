@@ -262,9 +262,9 @@ func TestParentsDirectory(t *testing.T) {
 	require.Contains(t, []int{403, 404}, e.req("PUT", base+"/parents/"+other.Parent1, w.PrincipalTok, map[string]string{"lastName": "X"}).Code)
 }
 
-// TestUpdateUserContact: the office corrects parents, accountants and STAFF;
-// only the platform admin edits a principal; teachers and students use
-// their own endpoints.
+// TestUpdateUserContact: the office corrects the name or phone of anyone in
+// the school (a misspelt surname of a teacher or student included); only
+// the platform admin edits a principal.
 func TestUpdateUserContact(t *testing.T) {
 	e := newTestEnv(t, nil)
 	w := e.seedSchool("UUC")
@@ -277,8 +277,15 @@ func TestUpdateUserContact(t *testing.T) {
 	e.must(200, "PUT", base+"/users/"+e.staffUser(w, "Bus"), w.PrincipalTok, body)
 	require.Equal(t, 403, e.req("PUT", base+"/users/"+w.Principal, w.PrincipalTok, body).Code)
 	e.must(200, "PUT", base+"/users/"+w.Principal, e.admin, body)
-	require.Equal(t, 400, e.req("PUT", base+"/users/"+w.Teacher1, w.PrincipalTok, body).Code)
-	require.Equal(t, 400, e.req("PUT", base+"/users/"+w.Student1, w.PrincipalTok, body).Code)
+	fix := map[string]string{"lastName": "Kulkarni"}
+	require.Equal(t, "Kulkarni", e.must(200, "PUT", base+"/users/"+w.Teacher1, w.PrincipalTok, fix).m()["lastName"])
+	require.Equal(t, "Kulkarni", e.must(200, "PUT", base+"/users/"+w.Student1, w.PrincipalTok, fix).m()["lastName"])
+	require.Equal(t, 400, e.req("PUT", base+"/users/"+w.Teacher1, w.PrincipalTok, map[string]string{"lastName": "  "}).Code)
+	require.Equal(t, 403, e.req("PUT", base+"/users/"+w.Teacher2, w.Teacher1Tok, fix).Code)
+	require.Equal(t, 403, e.req("PUT", base+"/users/"+w.Student1, w.Student1Tok, fix).Code)
+	require.Equal(t, 403, e.req("PUT", base+"/users/"+w.Student2, w.Parent1Tok, fix).Code)
+	require.Contains(t, []int{403, 404}, e.req("PUT", base+"/users/"+other.Teacher1, w.PrincipalTok, fix).Code)
+	require.Contains(t, []int{403, 404}, e.req("PUT", "/v1/schools/"+other.SchoolID+"/users/"+w.Teacher1, other.PrincipalTok, fix).Code)
 
 	require.Equal(t, 403, e.req("PUT", base+"/users/"+w.Parent1, w.Teacher1Tok, body).Code)
 	require.Equal(t, 403, e.req("PUT", base+"/users/"+w.Parent1, w.AccountantTok, body).Code)

@@ -11,12 +11,16 @@ const (
 	AttendanceAbsent  AttendanceStatus = "ABSENT"
 	AttendanceLate    AttendanceStatus = "LATE"
 	AttendanceHalfDay AttendanceStatus = "HALF_DAY"
+	// AttendanceLeave: away on leave the class teacher (or principal)
+	// approved. Not present, but not an unexplained absence: no absence
+	// alert goes to the family.
+	AttendanceLeave AttendanceStatus = "LEAVE"
 )
 
 // IsValid reports whether s is one of the known statuses.
 func (s AttendanceStatus) IsValid() bool {
 	switch s {
-	case AttendancePresent, AttendanceAbsent, AttendanceLate, AttendanceHalfDay:
+	case AttendancePresent, AttendanceAbsent, AttendanceLate, AttendanceHalfDay, AttendanceLeave:
 		return true
 	default:
 		return false
@@ -51,5 +55,6 @@ type AttendanceSummary struct {
 	AbsentDays    int     `json:"absentDays"`
 	LateDays      int     `json:"lateDays"`
 	HalfDays      int     `json:"halfDays"`
+	LeaveDays     int     `json:"leaveDays"`
 	AttendancePct float64 `json:"attendancePercentage"`
 }

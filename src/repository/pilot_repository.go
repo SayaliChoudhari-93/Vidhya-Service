@@ -2,9 +2,11 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -172,6 +174,101 @@ func (r *PilotRepository) UpdateLeaveStatus(ctx context.Context, id string, stat
 		return fmt.Errorf("PilotRepository.UpdateLeaveStatus: %w", err)
 	}
 	return nil
+}
+
+// ListClassLeave lists the leave requests of students now in divisions
+// whose class teacher is teacherID: the class teacher's approvals.
+func (r *PilotRepository) ListClassLeave(ctx context.Context, schoolID, teacherID string, status *model.LeaveStatus, limit, offset int) ([]model.LeaveRequest, error) {
+	var rows []model.LeaveRequest
+	q := r.db.WithContext(ctx).Table("leave_requests lr").Select("lr.*").
+		Joins("JOIN students s ON s.user_id = lr.user_id AND s.school_id = lr.school_id").
+		Joins("JOIN classes c ON c.id = s.class_id AND c.school_id = s.school_id").
+		Where("lr.school_id = ? AND lr.user_type = ? AND c.class_teacher_id = ?", schoolID, string(model.RoleStudent), teacherID)
+	if status != nil {
+		q = q.Where("lr.status = ?", *status)
+	}
+	if err := q.Order("lr.created_at DESC").Limit(limit).Offset(offset).Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("PilotRepository.ListClassLeave: %w", err)
+	}
+	return rows, nil
+}
+
+// IsClassTeacherOfStudent reports whether teacherID is the class teacher of
+// the student's current division in the school.
+func (r *PilotRepository) IsClassTeacherOfStudent(ctx context.Context, schoolID, teacherID, studentID string) (bool, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Table("students s").
+		Joins("JOIN classes c ON c.id = s.class_id AND c.school_id = s.school_id").
+		Where("s.school_id = ? AND s.user_id = ? AND c.class_teacher_id = ?", schoolID, studentID, teacherID).Count(&n).Error
+	if err != nil {
+		return false, fmt.Errorf("PilotRepository.IsClassTeacherOfStudent: %w", err)
+	}
+	return n > 0, nil
+}
+
+// ApplyStudentLeave writes a reviewed student leave into the attendance
+// register, one whole-day row per school day (not Sundays or holidays).
+// Approved: a day with no mark, or marked ABSENT, becomes LEAVE; a day the
+// student was marked present, late or half day keeps that mark (they came).
+// Taken back (approved, then rejected): LEAVE rows up to today go back to
+// ABSENT, later ones are removed so the day can be marked as usual.
+func (r *PilotRepository) ApplyStudentLeave(ctx context.Context, lr *model.LeaveRequest, approved bool, reviewerID string, today time.Time) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var st model.Student
+		if err := tx.Where("user_id = ? AND school_id = ?", lr.UserID, lr.SchoolID).First(&st).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return fmt.Errorf("PilotRepository.ApplyStudentLeave: %w", err)
+		}
+		var hols []model.Holiday
+		if err := tx.Where("school_id = ? AND date >= ? AND date <= ?", lr.SchoolID, lr.FromDate, lr.ToDate).Find(&hols).Error; err != nil {
+			return fmt.Errorf("PilotRepository.ApplyStudentLeave: %w", err)
+		}
+		off := map[string]bool{}
+		for _, h := range hols {
+			off[h.Date.Format("2006-01-02")] = true
+		}
+		from := time.Date(lr.FromDate.Year(), lr.FromDate.Month(), lr.FromDate.Day(), 0, 0, 0, 0, time.UTC)
+		to := time.Date(lr.ToDate.Year(), lr.ToDate.Month(), lr.ToDate.Day(), 0, 0, 0, 0, time.UTC)
+		for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+			if d.Weekday() == time.Sunday || off[d.Format("2006-01-02")] {
+				continue
+			}
+			var row model.Attendance
+			err := tx.Where("student_id = ? AND date = ? AND subject_id IS NULL", lr.UserID, d).First(&row).Error
+			found := err == nil
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return fmt.Errorf("PilotRepository.ApplyStudentLeave: %w", err)
+			}
+			switch {
+			case approved && !found:
+				if st.ClassID == nil {
+					continue
+				}
+				row = model.Attendance{ID: uuid.NewString(), SchoolID: lr.SchoolID, StudentID: lr.UserID, ClassID: *st.ClassID,
+					Date: d, Status: model.AttendanceLeave, MarkedBy: reviewerID, Remarks: "Approved leave"}
+				if err := tx.Create(&row).Error; err != nil {
+					return fmt.Errorf("PilotRepository.ApplyStudentLeave: %w", err)
+				}
+			case approved && row.Status == model.AttendanceAbsent:
+				if err := tx.Model(&row).Updates(map[string]interface{}{"status": model.AttendanceLeave, "marked_by": reviewerID, "remarks": "Approved leave"}).Error; err != nil {
+					return fmt.Errorf("PilotRepository.ApplyStudentLeave: %w", err)
+				}
+			case !approved && found && row.Status == model.AttendanceLeave:
+				var err error
+				if d.After(today) {
+					err = tx.Delete(&row).Error
+				} else {
+					err = tx.Model(&row).Updates(map[string]interface{}{"status": model.AttendanceAbsent, "marked_by": reviewerID, "remarks": "Leave not approved"}).Error
+				}
+				if err != nil {
+					return fmt.Errorf("PilotRepository.ApplyStudentLeave: %w", err)
+				}
+			}
+		}
+		return nil
+	})
 }
 
 func (r *PilotRepository) GetLeaveRequest(ctx context.Context, id string) (*model.LeaveRequest, error) {

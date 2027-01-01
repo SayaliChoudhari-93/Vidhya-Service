@@ -186,14 +186,17 @@ func (s *Service) UpdateContact(ctx context.Context, schoolID string, actor mode
 	if onlyRole != "" && u.Role != onlyRole {
 		return nil, apperrors.WithMessage(apperrors.ErrNotFound, strings.ToLower(string(onlyRole))+" not found")
 	}
+	// The office corrects a misspelt name or a wrong phone for anyone in the
+	// school (teachers and students included); a principal's own details
+	// only the platform administrator changes.
 	switch u.Role {
-	case model.RoleParent, model.RoleAccountant, model.RoleStaff:
+	case model.RoleParent, model.RoleAccountant, model.RoleStaff, model.RoleTeacher, model.RoleStudent:
 	case model.RolePrincipal:
 		if actor != model.RoleAdmin {
 			return nil, apperrors.WithMessage(apperrors.ErrForbidden, "only the platform administrator edits a principal")
 		}
 	default:
-		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "edit teachers and students through their own endpoints")
+		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "this account is not edited here")
 	}
 	cols := map[string]interface{}{}
 	for col, v := range map[string]*string{"first_name": req.FirstName, "last_name": req.LastName} {

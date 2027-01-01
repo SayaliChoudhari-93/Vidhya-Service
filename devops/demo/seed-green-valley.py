@@ -80,18 +80,52 @@ def login(email):
 
 # --------------------------------------------------------------- names ---
 # Marathi first names and surnames, so every screen reads like a school in
-# Maharashtra's families: a person is always a proper name, never an ID.
+# Maharashtra: a person is always a proper name, never an ID.
+# MUST is the school owner's list: every one of these surnames appears in the
+# demo (the teachers get them first). Teachers have Maharashtrian surnames
+# only; most families do too, and one in five is from another community
+# (COMMUNITIES below).
 BOYS = "Aarav Aditya Advait Aniket Arnav Atharva Chinmay Harshad Hrishikesh Ishaan Kaustubh Ketan Mandar Mihir Neeraj Nikhil Ninad Omkar Parth Pranav Prathamesh Rohit Rudra Ruturaj Sahil Sanket Sarthak Shlok Shreyas Shubham Siddhesh Soham Swapnil Tejas Varad Vedant Vihaan Yash Aaryan Kabir".split()
 GIRLS = "Aarya Aditi Anaya Anushka Anvi Devyani Diya Gauri Isha Janhavi Ketaki Kimaya Madhura Manasi Mitali Mrunal Mrunmayi Mugdha Ovi Prajakta Pranali Radhika Riya Rucha Rujuta Rutuja Saanvi Sai Sakshi Sanika Shravani Shreya Shruti Snehal Swara Tanvi Tejaswini Urmila Vaishnavi Vedika".split()
-LAST = "Kulkarni Chaudhari Tavule Todkar Limbekar Borade Borkar Mudavikar Dalvi Ambekar Kakade Sarode Kale Deshmukh Deshpande Patil Jadhav Pawar Shinde Gaikwad Joshi Gokhale Apte Bhosale Kadam Salunkhe Mane More Chavan Nikam Sawant Phadke Karve Ranade Sathe Khandekar Wagh Thorat Mhatre Naik Dhole Gadgil Bapat Lele Paranjape Inamdar Shirke Datar Kolhe Bhide".split()
+MUST = "Kakade Choudhary Limbaker Sarode Kale Gore Gurav Kambale Patil Gaikwad Deshmukh Kulkarni Pawar Shinde Sardeshmukh Ghorpade Mulavekar Borkar Joshi Nimbalkar".split()
+MORE_MARATHI = "Jadhav Bhosale Kadam Salunkhe Mane More Chavan Sawant Deshpande Gokhale Apte Phadke Karve Ranade Thorat Wagh Naik Mhatre Shirke Kolhe Dalvi Todkar Tavule Ambekar Bhide Sathe Khandekar Inamdar Datar Lele Paranjape Nikam Dhole Gadgil Bapat Shelar Jagtap Dhumal Kshirsagar Mohite Ghadge Kamble Waghmare Chougule Lokhande Bhonsle Rane Sawarkar".split()
+LAST = MUST + MORE_MARATHI
+# Families of every faith and region study here too. Each community has its
+# own surnames and first names, so a Sikh family is Gurpreet Sandhu, not
+# Ketaki Sandhu. (Many Maharashtrian Muslim, Christian, Jain and Buddhist
+# families are counted here or in the Marathi lists above.)
+COMMUNITIES = {
+    "Muslim": ("Shaikh Pathan Sayyed Khan Ansari Qureshi Mulla Tamboli Bagwan Momin",
+               "Ayaan Faizan Zaid Arham Rehan Aariz Imran Saif", "Aisha Zoya Sana Alina Inaya Mehreen Alisha Rida",
+               "Irfan Salim Javed Rafiq Nasreen Shabana Rukhsar Farah"),
+    "Christian": ("D'Souza Fernandes Pereira Rodrigues Gonsalves Lobo Dias Almeida Correia Mascarenhas",
+                  "Joel Ryan Aaron Nathan Ethan Joshua Neil Kevin", "Alisha Sarah Riya Joanna Tanya Michelle Ruth Grace",
+                  "Francis Anthony Joseph Peter Maria Lydia Agnes Sylvia"),
+    "Sikh": ("Sandhu Gill Bedi Sodhi Grewal Bajwa Dhillon Chadha Sethi Arora",
+             "Gurpreet Harjot Jaskaran Arjan Manveer Sukhman Tegbir Ekam", "Simran Harleen Jasleen Manreet Navneet Gurleen Ekamjot Prabhleen",
+             "Harpreet Kulwinder Baljeet Amrik Manjeet Rupinder Paramjit Jaswinder"),
+    "Jain": ("Shah Jain Lodha Bafna Kothari Chordia Bhandari Oswal Gandhi Munot",
+             "Vardhman Parshva Rishabh Nemi Aagam Jinay Shlok Moksh", "Siddhi Riddhi Kashvi Jinal Mahi Diksha Palak Vidhi",
+             "Rajendra Mahavir Ashok Prakash Sunanda Kusum Lata Chandana"),
+    "Parsi": ("Irani Wadia Mistry Contractor Bharucha Daruwalla",
+              "Cyrus Zubin Rustom Kaizad Jehan Farhad", "Zenobia Shirin Delnaz Anahita Tanaz Mahrukh",
+              "Homi Jamshed Kersi Dinshaw Roshan Perin Khorshed Freny"),
+    "South Indian": ("Iyer Nair Menon Reddy Rao Pillai Shetty Naidu",
+                     "Karthik Arjun Vignesh Harish Pranav Sreeram Aditya Rohan", "Ananya Meenakshi Lakshmi Divya Nandini Kavya Sneha Keerthi",
+                     "Venkat Suresh Ramesh Murali Padma Radha Usha Revathi"),
+    "North Indian": ("Sharma Verma Gupta Mishra Tiwari Srivastava Agarwal Saxena",
+                     "Aman Vivek Kunal Rahul Siddharth Dev Krish Ayush", "Priya Pooja Shreya Tanya Ira Tara Ritika Muskan",
+                     "Rajesh Alok Deepak Manoj Geeta Rekha Shalini Neelam"),
+}
+COMMUNITIES = {k: tuple(x.split() for x in v) for k, v in COMMUNITIES.items()}
 ADULT_M = "Sunil Prakash Sachin Rahul Mahesh Ganesh Santosh Vinayak Milind Sanjay Nitin Sandeep Ajit Dattatray Shrikant Ravindra Anil Vijay Umesh Prashant Mangesh Dilip Yogesh Avinash Rakesh Vikram".split()
 ADULT_F = "Sunita Vaishali Pallavi Smita Madhuri Supriya Ashwini Manisha Sangeeta Rohini Anjali Varsha Swati Shubhangi Jyoti Archana Savita Vandana Meghana Kavita Rupali Deepali Sheetal Meera Anita Neha".split()
 # The demo accounts people sign in with keep their emails; these are their names.
 FIXED = {
-    "principal@gvps.test": ("Meera", "Deshpande"), "accounts@gvps.test": ("Rakesh", "Patil"),
-    "anita@gvps.test": ("Anita", "Kulkarni"), "vikram@gvps.test": ("Vikram", "Jadhav"), "parent@gvps.test": ("Sunil", "Kale"),
+    "principal@gvps.test": ("Meera", "Sardeshmukh"), "accounts@gvps.test": ("Rakesh", "Patil"),
+    "anita@gvps.test": ("Anita", "Kulkarni"), "vikram@gvps.test": ("Vikram", "Ghorpade"), "parent@gvps.test": ("Sunil", "Kale"),
     "riya@gvps.test": ("Riya", "Kale"), "aarav@gvps.test": ("Aarav", "Deshmukh"), "ishaan@gvps.test": ("Ishaan", "Pawar"),
-    "diya@gvps.test": ("Diya", "Sarode"), "kabir@gvps.test": ("Kabir", "Todkar"), "saanvi@gvps.test": ("Saanvi", "Joshi"),
+    "diya@gvps.test": ("Diya", "Sarode"), "kabir@gvps.test": ("Kabir", "Gaikwad"), "saanvi@gvps.test": ("Saanvi", "Joshi"),
     "vihaan@gvps.test": ("Vihaan", "Kakade"), "anaya@gvps.test": ("Anaya", "Borkar"),
 }
 PLACES = ["Rohini Sector 9", "Pitampura", "Shalimar Bagh", "Model Town", "Ashok Vihar", "Prashant Vihar", "Paschim Vihar", "Janakpuri", "Dwarka Sector 12", "Mayur Vihar Phase 1", "Laxmi Nagar", "Preet Vihar", "Saket", "Malviya Nagar", "Vasant Kunj", "Karol Bagh", "Rajouri Garden", "Punjabi Bagh"]
@@ -145,7 +179,7 @@ S = "/v1/schools/" + sch["id"]
 
 years = call("GET", S + "/academic-years", None, A) or []
 yr = next((y for y in years if y["name"] == YEAR), None) or call("POST", S + "/academic-years", {"name": YEAR, "startDate": Y_START, "endDate": Y_END, "isCurrent": True}, A)
-call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Deshpande", "phone": "+919810000001", "password": PW}, A, quiet=(409,))
+call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Sardeshmukh", "phone": "+919810000001", "password": PW}, A, quiet=(409,))
 call("POST", S + "/accountants", {"email": "accounts@gvps.test", "firstName": "Rakesh", "lastName": "Patil", "phone": "+919810000002", "password": PW}, A, quiet=(409,))
 
 subjects = {s["code"]: s for s in all_pages(S + "/subjects", A)}
@@ -170,7 +204,7 @@ for std, level in STANDARDS:
 say("Planning a clash-free timetable")
 existing_teachers = {t.get("email", "").lower(): t for t in all_pages(S + "/teachers", A)}
 pool = []  # {email, first, last, subjects:set, busy:set, load}
-for email, f, l, subs in (("anita@gvps.test", "Anita", "Kulkarni", {"Mathematics", "EVS"}), ("vikram@gvps.test", "Vikram", "Jadhav", {"English", "Hindi"})):
+for email, f, l, subs in (("anita@gvps.test", "Anita", "Kulkarni", {"Mathematics", "EVS"}), ("vikram@gvps.test", "Vikram", "Ghorpade", {"English", "Hindi"})):
     pool.append({"email": email, "first": f, "last": l, "subjects": set(subs), "busy": set(), "load": 0})
 used_names = set(FIXED.values())
 
@@ -358,19 +392,40 @@ for role in ("PRINCIPAL", "ACCOUNTANT"):
         if u.get("email", "").lower() in FIXED:
             rename(S + f"/users/{u['id']}", u, *FIXED[u["email"].lower()])
 taken = set(FIXED.values())
-for t in all_pages(S + "/teachers", A):
+# Teachers: Maharashtrian surnames only. The owner's surnames no fixed
+# account has go first, one each, to the teachers in email order (t001,
+# t002, ...), so each of them is in the demo and a rerun gives the same names.
+need = [x for x in MUST if x not in {l for _, l in FIXED.values()}]
+teachers = sorted(all_pages(S + "/teachers", A), key=lambda t: t.get("email", "").lower())
+i = 0
+for t in teachers:
     e = t.get("email", "").lower()
     if e in FIXED:
         rename(S + f"/teachers/{t['userId']}", t, *FIXED[e])
         continue
-    f, l = t.get("firstName"), t.get("lastName")
+    f = t.get("firstName") if t.get("firstName") in ADULT_M + ADULT_F else None
+    l = need[i] if i < len(need) else random.Random(t["userId"]).choice(LAST)
+    i += 1
     k = 0
-    while f not in ADULT_M + ADULT_F or l not in LAST or (f, l) in taken:
+    while f is None or (f, l) in taken:
         r = random.Random(f"{t['userId']}/{k}")
-        f, l = r.choice(ADULT_F if r.random() < 0.65 else ADULT_M), r.choice(LAST)
+        f = r.choice(ADULT_F if r.random() < 0.65 else ADULT_M)
         k += 1
     taken.add((f, l))
     rename(S + f"/teachers/{t['userId']}", t, f, l)
+
+
+def family_surname(key):
+    r = random.Random(f"family/{key}")
+    x = r.random()
+    if x < 0.5:
+        return r.choice(MUST), None
+    if x < 0.8:
+        return r.choice(MORE_MARATHI), None
+    c = COMMUNITIES[r.choice(sorted(COMMUNITIES))]
+    return r.choice(c[0]), c
+
+
 all_students = all_pages(S + "/students", A)
 fam_of = {}
 for st in all_students:
@@ -378,16 +433,19 @@ for st in all_students:
 for key, kids in fam_of.items():
     par = next((p for p in parents.values() if p.get("id") == key), None)
     fixed = [FIXED[x.get("email", "").lower()] for x in kids + ([par] if par else []) if x.get("email", "").lower() in FIXED]
-    surnames = {x.get("lastName") for x in kids + ([par] if par else [])}
-    last = fixed[0][1] if fixed else (surnames.pop() if len(surnames) == 1 and None not in surnames and surnames <= set(LAST) else random.Random(key).choice(LAST))
+    last, com = (fixed[0][1], None) if fixed else family_surname(key)
+    boys, girls, adults = com[1:] if com else (BOYS, GIRLS, ADULT_M + ADULT_F)
     for st in kids:
         e = st.get("email", "").lower()
-        first = FIXED[e][0] if e in FIXED else pick(GIRLS if st.get("gender") == "FEMALE" else BOYS, st["userId"], st.get("firstName"))
+        first = FIXED[e][0] if e in FIXED else pick(girls if st.get("gender") == "FEMALE" else boys, st["userId"], st.get("firstName"))
         rename(S + f"/students/{st['userId']}", st, first, last)
     if par:
         e = par.get("email", "").lower()
-        first = FIXED[e][0] if e in FIXED else pick(ADULT_M + ADULT_F, key, par.get("firstName"))
+        first = FIXED[e][0] if e in FIXED else pick(adults, key, par.get("firstName"))
         rename(S + f"/parents/{key}", par, first, last)
+missing = set(MUST) - {t.get("lastName") for t in teachers} - {l for _, l in FIXED.values()}
+if missing:
+    say(f"  note: not enough teachers for surnames {sorted(missing)}")
 say(f"  {renamed} names changed")
 
 # ------------------------------------------- attendance, exam and fees ---

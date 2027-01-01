@@ -19,6 +19,7 @@ import (
 	"gorm.io/gorm"
 
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/daily"
 )
 
 // Service builds charts and insights.
@@ -425,12 +426,15 @@ type Group struct {
 	Counts
 }
 
-// DayRate is one day of the attendance trend.
+// DayRate is one day of the attendance trend. Every day of the 30 is
+// listed; a day with no marks says why (Note: "Sunday", a holiday's name,
+// or "Not marked"), so the chart's 30 days match its table.
 type DayRate struct {
 	Date    string  `json:"date"`
 	Marked  int     `json:"marked"`
 	Present int     `json:"present"` // present or late
 	Rate    float64 `json:"rate"`    // % present
+	Note    string  `json:"note,omitempty"`
 }
 
 // StatusCounts counts attendance marks by status.
@@ -446,25 +450,42 @@ type StatusCounts struct {
 
 // DivisionRate is a division's attendance over the last 30 days.
 type DivisionRate struct {
-	Label   string  `json:"label"`
-	ClassID string  `json:"classId"`
-	Marked  int     `json:"marked"`
-	Rate    float64 `json:"rate"`
+	Label      string  `json:"label"`
+	ClassID    string  `json:"classId"`
+	Standard   string  `json:"standard"`             // the standard's label: "Nursery", "5"
+	GradeLevel *int    `json:"gradeLevel,omitempty"` // for ordering
+	Marked     int     `json:"marked"`
+	Present    int     `json:"present"`
+	Rate       float64 `json:"rate"`
+}
+
+// StandardRate is one standard's attendance over the last 30 days, all its
+// divisions together.
+type StandardRate struct {
+	Label      string  `json:"label"`
+	GradeLevel *int    `json:"gradeLevel,omitempty"`
+	Divisions  int     `json:"divisions"`
+	Marked     int     `json:"marked"`
+	Present    int     `json:"present"`
+	Rate       float64 `json:"rate"`
 }
 
 // Insights is everything behind the school charts screen. Numbers only:
 // no field names or identifies a child.
 type Insights struct {
-	AcademicYear           string         `json:"academicYear,omitempty"`
-	Students               Counts         `json:"students"`
-	ByStandard             []Group        `json:"byStandard"`
-	ByDivision             []Group        `json:"byDivision"`
-	Staff                  Totals         `json:"staff"`
-	AttendanceToday        StatusCounts   `json:"attendanceToday"`
-	AttendanceTrend        []DayRate      `json:"attendanceTrend"`
-	AttendanceByDivision   []DivisionRate `json:"attendanceByDivision"`
-	TeacherAttendanceToday StatusCounts   `json:"teacherAttendanceToday"`
-	Date                   string         `json:"date"`
+	AcademicYear         string         `json:"academicYear,omitempty"`
+	Students             Counts         `json:"students"`
+	ByStandard           []Group        `json:"byStandard"`
+	ByDivision           []Group        `json:"byDivision"`
+	Staff                Totals         `json:"staff"`
+	AttendanceToday      StatusCounts   `json:"attendanceToday"`
+	AttendanceTrend      []DayRate      `json:"attendanceTrend"`
+	AttendanceByDivision []DivisionRate `json:"attendanceByDivision"`
+	AttendanceByStandard []StandardRate `json:"attendanceByStandard"`
+	// SchoolDays is how many of the 30 days have attendance marked.
+	SchoolDays             int          `json:"schoolDays"`
+	TeacherAttendanceToday StatusCounts `json:"teacherAttendanceToday"`
+	Date                   string       `json:"date"`
 }
 
 func rate(present, marked int) float64 {
@@ -481,9 +502,11 @@ func (s *Service) SchoolInsights(ctx context.Context, schoolID string) (*Insight
 		return nil, err
 	}
 	now := s.now()
-	today := now.Format("2006-01-02")
+	// India's date: between midnight and 5:30 IST the UTC date is yesterday.
+	todayDate := daily.Today(now)
+	today := todayDate.Format("2006-01-02")
 	in := &Insights{AcademicYear: ch.AcademicYear, Staff: ch.Totals, Date: today,
-		ByStandard: []Group{}, ByDivision: []Group{}, AttendanceTrend: []DayRate{}, AttendanceByDivision: []DivisionRate{}}
+		ByStandard: []Group{}, ByDivision: []Group{}, AttendanceTrend: []DayRate{}, AttendanceByDivision: []DivisionRate{}, AttendanceByStandard: []StandardRate{}}
 
 	studs, err := s.students(ctx, schoolID)
 	if err != nil {
@@ -495,8 +518,10 @@ func (s *Service) SchoolInsights(ctx context.Context, schoolID string) (*Insight
 	std := map[string]*Group{}
 	order := []string{}
 	labelOf := map[string]string{}
+	divOf := map[string]Division{}
 	for _, d := range ch.Divisions {
 		labelOf[d.ClassID] = d.Name
+		divOf[d.ClassID] = d
 		in.ByDivision = append(in.ByDivision, Group{Label: d.Name, ClassID: d.ClassID, GradeLevel: d.GradeLevel, Counts: d.Counts})
 		g := std[d.Standard]
 		if g == nil {
@@ -514,7 +539,7 @@ func (s *Service) SchoolInsights(ctx context.Context, schoolID string) (*Insight
 	}
 
 	// Student attendance, last 30 days (the current divisions).
-	since := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -29)
+	since := todayDate.AddDate(0, 0, -29)
 	var marks []struct {
 		ClassID string
 		Date    time.Time
@@ -537,13 +562,13 @@ func (s *Service) SchoolInsights(ctx context.Context, schoolID string) (*Insight
 		if present {
 			days[d].Present++
 		}
-		if lbl, ok := labelOf[m.ClassID]; ok {
+		if dv, ok := divOf[m.ClassID]; ok {
 			if divs[m.ClassID] == nil {
-				divs[m.ClassID] = &DivisionRate{Label: lbl, ClassID: m.ClassID}
+				divs[m.ClassID] = &DivisionRate{Label: dv.Name, ClassID: m.ClassID, Standard: standardLabel(dv.Standard, dv.GradeLevel), GradeLevel: dv.GradeLevel}
 			}
 			divs[m.ClassID].Marked++
 			if present {
-				divs[m.ClassID].Rate++ // present count for now
+				divs[m.ClassID].Present++
 			}
 		}
 		if d == today {
@@ -557,29 +582,71 @@ func (s *Service) SchoolInsights(ctx context.Context, schoolID string) (*Insight
 				in.AttendanceToday.HalfDay++
 			case model.AttendanceAbsent:
 				in.AttendanceToday.Absent++
+			case model.AttendanceLeave:
+				in.AttendanceToday.Leave++
 			}
 		}
 	}
 	if n := in.Students.Total - markedToday; n > 0 {
 		in.AttendanceToday.NotMarked = n
 	}
-	for i := 0; i < 30; i++ {
-		d := since.AddDate(0, 0, i).Format("2006-01-02")
-		if r := days[d]; r != nil {
-			r.Rate = rate(r.Present, r.Marked)
-			in.AttendanceTrend = append(in.AttendanceTrend, *r)
-		}
+	var hols []model.Holiday
+	if err := s.db.WithContext(ctx).Where("school_id = ? AND date >= ? AND date <= ?", schoolID, since, todayDate).
+		Find(&hols).Error; err != nil {
+		return nil, fmt.Errorf("orgchart.SchoolInsights: %w", err)
 	}
-	for _, d := range ch.Divisions {
-		if r := divs[d.ClassID]; r != nil {
-			r.Rate = rate(int(r.Rate), r.Marked)
-			in.AttendanceByDivision = append(in.AttendanceByDivision, *r)
+	holiday := map[string]string{}
+	for _, h := range hols {
+		holiday[h.Date.Format("2006-01-02")] = h.Name
+	}
+	for i := 0; i < 30; i++ {
+		day := since.AddDate(0, 0, i)
+		d := day.Format("2006-01-02")
+		r := days[d]
+		if r == nil {
+			r = &DayRate{Date: d}
+			switch {
+			case holiday[d] != "":
+				r.Note = "Holiday: " + holiday[d]
+			case day.Weekday() == time.Sunday:
+				r.Note = "Sunday"
+			default:
+				r.Note = "Not marked"
+			}
+		} else {
+			r.Rate = rate(r.Present, r.Marked)
+			in.SchoolDays++
 		}
+		in.AttendanceTrend = append(in.AttendanceTrend, *r)
+	}
+	stdRate := map[string]*StandardRate{}
+	var stdOrder []string
+	for _, d := range ch.Divisions {
+		r := divs[d.ClassID]
+		if r == nil {
+			continue
+		}
+		r.Rate = rate(r.Present, r.Marked)
+		in.AttendanceByDivision = append(in.AttendanceByDivision, *r)
+		g := stdRate[r.Standard]
+		if g == nil {
+			g = &StandardRate{Label: r.Standard, GradeLevel: r.GradeLevel}
+			stdRate[r.Standard] = g
+			stdOrder = append(stdOrder, r.Standard)
+		}
+		g.Divisions++
+		g.Marked += r.Marked
+		g.Present += r.Present
+	}
+	for _, k := range stdOrder {
+		g := stdRate[k]
+		g.Rate = rate(g.Present, g.Marked)
+		in.AttendanceByStandard = append(in.AttendanceByStandard, *g)
 	}
 
 	// Teachers today.
 	var tmarks []model.TeacherAttendance
-	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	start := todayDate
 	if err := s.db.WithContext(ctx).Where("school_id = ? AND date >= ? AND date < ?", schoolID, start, start.AddDate(0, 0, 1)).
 		Find(&tmarks).Error; err != nil {
 		return nil, fmt.Errorf("orgchart.SchoolInsights: %w", err)

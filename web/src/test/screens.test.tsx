@@ -293,6 +293,20 @@ describe("UI v2 interactions", () => {
     expect(fake.calls.find((c) => c.method === "PUT")).toMatchObject({ path: `${S}/fee-items/fi1`, body: { name: "Tuition fee" } });
   });
 
+  it("a row's menu floats over the page, outside the table's scroll box, so every option shows", async () => {
+    setToken("t");
+    fakeApi(base("PRINCIPAL", { [`GET ${S}/fee-items`]: [{ id: "fi1", name: "Tuition", amount: 1500 }] }));
+    renderAt("/fees/fee-setup/items");
+    expect(await screen.findByText("Tuition")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Tuition" }));
+    const menu = screen.getByRole("menu");
+    expect(menu.parentElement).toBe(document.body);
+    expect(menu.closest(".table-wrap")).toBeNull();
+    expect(menu.style.position).toBe("fixed");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("a list that needs the academic year gets it from the top bar", async () => {
     setToken("t");
     const fake = fakeApi(base("PRINCIPAL", { [`GET ${S}/fee-plans`]: [], [`GET ${S}/fee-plans/unbilled-divisions`]: [], [`GET ${S}/classes`]: [] }));

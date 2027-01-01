@@ -365,6 +365,7 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/student-fees/{student_fee_id}/waive":                       {"amount": nil},
 	sp + "/leave-requests/{leave_id}/review":                          {"status": "APPROVED"},
 	sp + "/departments/{subject_id}/leave-requests/{leave_id}/review": {"status": "APPROVED"},
+	sp + "/me/class-leave-requests/{leave_id}/review":                 {"status": "APPROVED"},
 	"PUT /v1/schools/{school_id}/teachers/{teacher_id}/expertise":     {"subjectIds": []string{"{{subject_id}}"}},
 	"PUT /v1/schools/{school_id}/subjects/{subject_id}/hod":           {"teacherId": "{{teacher_id}}"},
 	sp + "/me/profile-changes":                                        {"field": model.ProfileFieldPhone, "newValue": "+91 98100 00999", "studentUserId": nil, "note": "My new mobile number"},
@@ -453,6 +454,9 @@ var pmExpect = map[string][]int{
 	// A head decides only pending leave; the sample leave may already be
 	// decided by the principal earlier in the run.
 	sp + "/departments/{subject_id}/leave-requests/{leave_id}/review": {200, 409},
+	// The collection runs as the admin, who is no class teacher: the leave
+	// of a student in their class reads as not found.
+	sp + "/me/class-leave-requests/{leave_id}/review": {200, 404},
 	// The marks lock: the sample exam may not be published yet (finalise
 	// needs published results), or already published (the exam itself no
 	// longer changes).

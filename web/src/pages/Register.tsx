@@ -9,8 +9,10 @@ import { usePage } from "../pageContext";
 import { todayIST, useLoad } from "./hooks";
 
 type Row = Record<string, unknown>;
-const STATUSES = ["PRESENT", "ABSENT", "LATE", "HALF_DAY"] as const;
-const WORD: Record<string, string> = { PRESENT: "Present", ABSENT: "Absent", LATE: "Late", HALF_DAY: "Half day" };
+// LEAVE: leave the class teacher approved. Approving it fills those days in
+// already; an Absent saved for a child on approved leave is kept as Leave.
+const STATUSES = ["PRESENT", "ABSENT", "LATE", "HALF_DAY", "LEAVE"] as const;
+const WORD: Record<string, string> = { PRESENT: "Present", ABSENT: "Absent", LATE: "Late", HALF_DAY: "Half day", LEAVE: "Leave" };
 
 export function Register() {
   const page = usePage();
@@ -46,7 +48,7 @@ export function Register() {
         body: { classId, date, entries: list.map((s) => ({ studentId: s.userId, status: marks[String(s.userId)], remarks: remarks[String(s.userId)] || undefined })) },
         idempotencyKey: newIdempotencyKey(),
       });
-      setSaved(`Saved for ${list.length} students. Parents of absent children are told today.`);
+      setSaved(`Saved for ${list.length} students. Parents of absent children are told today (not for children on approved leave).`);
       page.bump();
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };

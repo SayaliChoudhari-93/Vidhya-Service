@@ -18,6 +18,7 @@ import (
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/daily"
 	"vidhya-service/src/platform/notify"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/student"
@@ -271,13 +272,55 @@ func (s *Service) ReviewLeave(ctx context.Context, schoolID, leaveID, reviewerID
 	if status != model.LeaveApproved && status != model.LeaveRejected {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "status must be APPROVED or REJECTED")
 	}
+	before := lr.Status
 	if err := s.repo.UpdateLeaveStatus(ctx, leaveID, status, reviewerID); err != nil {
 		return nil, fmt.Errorf("operations.ReviewLeave: %w", err)
+	}
+	// A student's approved leave shows as LEAVE in the attendance register;
+	// if it is taken back, those days are absences again.
+	if lr.UserType == string(model.RoleStudent) && (status == model.LeaveApproved || before == model.LeaveApproved) {
+		if err := s.repo.ApplyStudentLeave(ctx, lr, status == model.LeaveApproved, reviewerID, daily.Today(time.Now())); err != nil {
+			return nil, fmt.Errorf("operations.ReviewLeave: %w", err)
+		}
 	}
 	lr.Status = status
 	reviewer := reviewerID
 	lr.ReviewedBy = &reviewer
 	return lr, nil
+}
+
+// ListClassLeave lists the leave requests of the students in the divisions
+// the teacher is class teacher of.
+func (s *Service) ListClassLeave(ctx context.Context, schoolID, teacherID string, status *model.LeaveStatus, limit, offset int) ([]model.LeaveRequest, error) {
+	rows, err := s.repo.ListClassLeave(ctx, schoolID, teacherID, status, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("operations.ListClassLeave: %w", err)
+	}
+	return rows, nil
+}
+
+// ReviewClassLeave is the class teacher's review of a student's leave: only
+// a leave of a student now in one of their divisions (anything else reads
+// as not found, so no one can probe other students' leave).
+func (s *Service) ReviewClassLeave(ctx context.Context, schoolID, leaveID, teacherID string, req ReviewLeaveRequest) (*model.LeaveRequest, error) {
+	lr, err := s.repo.GetLeaveRequest(ctx, leaveID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrNotFound
+		}
+		return nil, fmt.Errorf("operations.ReviewClassLeave: %w", err)
+	}
+	if lr.SchoolID != schoolID || lr.UserType != string(model.RoleStudent) {
+		return nil, apperrors.WithMessage(apperrors.ErrNotFound, "leave request not found")
+	}
+	ok, err := s.repo.IsClassTeacherOfStudent(ctx, schoolID, teacherID, lr.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("operations.ReviewClassLeave: %w", err)
+	}
+	if !ok {
+		return nil, apperrors.WithMessage(apperrors.ErrNotFound, "leave request not found")
+	}
+	return s.ReviewLeave(ctx, schoolID, leaveID, teacherID, req)
 }
 
 // PublishAnnouncement creates a school or class announcement.

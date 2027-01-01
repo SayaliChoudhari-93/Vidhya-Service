@@ -33,6 +33,9 @@ until a reviewer updates it.
 **Happy.** Runs the school:
 
 - divisions, teachers, students and parents;
+- correct anyone's name, surname and phone in the school (teachers, students,
+  parents, accountants, staff); only a principal's own details stay with the
+  platform admin;
 - timetable, exams (publishing results), report-card remarks and promotions;
 - fees (setting, approving, waiving, reversing), concessions and dues;
 - leave, announcements and holidays;
@@ -61,6 +64,9 @@ By the owner's decision, the platform ADMIN keeps these three:
 - see "my classes" and "my timetable", and the students of the divisions they
   teach;
 - mark attendance;
+- as class teacher, approve or reject leave for students of their own division
+  only (another division's request reads as not found); approved days show as
+  LEAVE in the register;
 - set homework;
 - create exams and enter marks;
 - write report-card remarks for their students;
