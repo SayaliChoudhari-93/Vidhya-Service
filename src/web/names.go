@@ -25,6 +25,25 @@ func nameExamResults(ctx context.Context, a *app.App, schoolID string, rows []mo
 	}
 }
 
+// nameClasses fills each class's classTeacherName (same school only).
+func nameClasses(ctx context.Context, a *app.App, schoolID string, rows []model.Class) {
+	ids := make([]string, 0, len(rows))
+	for _, c := range rows {
+		if c.ClassTeacherID != nil {
+			ids = append(ids, *c.ClassTeacherID)
+		}
+	}
+	names, err := a.Tenant.UserNames(ctx, schoolID, ids)
+	if err != nil {
+		return
+	}
+	for i := range rows {
+		if rows[i].ClassTeacherID != nil {
+			rows[i].ClassTeacherName = names[*rows[i].ClassTeacherID]
+		}
+	}
+}
+
 func nameLeaveRequests(ctx context.Context, a *app.App, schoolID string, rows []model.LeaveRequest) {
 	ids := make([]string, 0, 2*len(rows))
 	for _, r := range rows {

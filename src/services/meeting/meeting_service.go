@@ -342,7 +342,7 @@ func fitSlots(m *model.Meeting, n int) error {
 	need := time.Duration(n*m.SlotMinutes) * time.Minute
 	if need > m.EndsAt.Sub(m.StartsAt) {
 		return invalid(fmt.Sprintf("%d slots of %d minutes need %s; lengthen the meeting or shorten the slots",
-			n, m.SlotMinutes, need))
+			n, m.SlotMinutes, hoursMinutes(need)))
 	}
 	return nil
 }
@@ -869,3 +869,15 @@ func notFound(err error, msg string) error {
 }
 
 func translate(err error) error { return apperrors.TranslateDBError(err) }
+
+// hoursMinutes reads a duration the way people say it: "3 h 20 min".
+func hoursMinutes(d time.Duration) string {
+	m := int(d.Round(time.Minute) / time.Minute)
+	switch {
+	case m < 60:
+		return fmt.Sprintf("%d min", m)
+	case m%60 == 0:
+		return fmt.Sprintf("%d h", m/60)
+	}
+	return fmt.Sprintf("%d h %d min", m/60, m%60)
+}

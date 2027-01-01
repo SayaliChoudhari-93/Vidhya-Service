@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -42,8 +44,8 @@ func NewService(repo *repository.PilotRepository) *Service {
 
 // CreateBand inserts a new grading band for a school.
 func (s *Service) CreateBand(ctx context.Context, schoolID string, req CreateBandRequest) (*model.GradingBand, error) {
-	if req.Grade == "" {
-		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "grade is required")
+	if err := checkGrade(req.Grade); err != nil {
+		return nil, err
 	}
 	if req.MinPercentage < 0 || req.MaxPercentage > 100 || req.MinPercentage > req.MaxPercentage {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "invalid percentage range")
@@ -90,6 +92,9 @@ func (s *Service) UpdateBand(ctx context.Context, schoolID, id string, req Updat
 		band.MaxPercentage = *req.MaxPercentage
 	}
 	if req.Grade != nil {
+		if err := checkGrade(*req.Grade); err != nil {
+			return nil, err
+		}
 		band.Grade = *req.Grade
 	}
 	if req.SortOrder != nil {
@@ -132,4 +137,17 @@ func (s *Service) GradeFor(ctx context.Context, schoolID string, pct float64) (s
 		}
 	}
 	return "", nil
+}
+
+// checkGrade: a band's grade is copied onto every exam result, which keeps
+// at most 5 characters ("A1", "B+"). A longer grade would save here and
+// then fail every mark entered under it.
+func checkGrade(g string) error {
+	switch n := utf8.RuneCountInString(g); {
+	case strings.TrimSpace(g) == "":
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "grade is required")
+	case n > 5:
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "grade must be at most 5 characters (for example A1 or B+)")
+	}
+	return nil
 }

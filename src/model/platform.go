@@ -10,6 +10,12 @@ type RefreshToken struct {
 	DeviceLabel string    `json:"deviceLabel,omitempty" gorm:"column:device_label"`
 	ExpiresAt   time.Time `json:"expiresAt" gorm:"column:expires_at"`
 	CreatedAt   time.Time `json:"createdAt" gorm:"column:created_at"`
+	// SessionStartedAt is when the user signed in; a session ends for good
+	// AUTH_SESSION_MAX_LIFETIME later. Nil on rows from before 045 (use
+	// CreatedAt).
+	SessionStartedAt *time.Time `json:"sessionStartedAt,omitempty" gorm:"column:session_started_at"`
+	// Remember is the user's "keep me signed in on this device" choice.
+	Remember bool `json:"remember" gorm:"column:remember"`
 }
 
 func (RefreshToken) TableName() string { return "refresh_tokens" }

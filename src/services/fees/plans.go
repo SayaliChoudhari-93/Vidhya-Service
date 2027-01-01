@@ -36,6 +36,28 @@ type AddPlanClassesRequest struct {
 
 // planDivisions merges explicit class ids with every division of the given
 // standards in the year. Each standard must have at least one division.
+// divisionNames reads divisions as people say them ("5-A, 5-B"), never as
+// IDs: the message is shown on screen.
+func (s *Service) divisionNames(ctx context.Context, schoolID string, ids []string) string {
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		var c model.Class
+		if err := s.fees.GetInSchool(ctx, &c, id, schoolID); err != nil {
+			names = append(names, "another division")
+			continue
+		}
+		n := c.Name
+		if c.Section != "" {
+			n += "-" + c.Section
+		}
+		names = append(names, n)
+	}
+	if len(names) > 8 {
+		return strings.Join(names[:8], ", ") + fmt.Sprintf(" and %d more divisions", len(names)-8)
+	}
+	return strings.Join(names, ", ")
+}
+
 func (s *Service) planDivisions(ctx context.Context, schoolID, yearID string, classIDs []string, levels []int) ([]string, error) {
 	var classes []string
 	for _, c := range classIDs {
@@ -106,7 +128,7 @@ func (s *Service) CreatePlan(ctx context.Context, schoolID, actorID string, req 
 	}
 	if len(taken) > 0 {
 		return nil, apperrors.WithMessage(apperrors.ErrConflict,
-			"another plan already charges this fee item to class(es) "+strings.Join(taken, ", ")+" this year")
+			"another plan already charges this fee item to "+s.divisionNames(ctx, schoolID, taken)+" this year")
 	}
 	p := &model.FeePlan{
 		ID: uuid.NewString(), SchoolID: schoolID, AcademicYearID: req.AcademicYearID, FeeItemID: req.FeeItemID,
@@ -148,7 +170,7 @@ func (s *Service) AddPlanClasses(ctx context.Context, schoolID, planID string, r
 	}
 	if len(taken) > 0 {
 		return nil, apperrors.WithMessage(apperrors.ErrConflict,
-			"another plan already charges this fee item to class(es) "+strings.Join(taken, ", ")+" this year")
+			"another plan already charges this fee item to "+s.divisionNames(ctx, schoolID, taken)+" this year")
 	}
 	if err := s.fees.InTx(ctx, func(tx *feeRepo) error { return tx.AddPlanClasses(ctx, p.ID, add) }); err != nil {
 		return nil, fmt.Errorf("fees.AddPlanClasses: %w", err)

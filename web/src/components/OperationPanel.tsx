@@ -10,7 +10,7 @@
 //           DELETE asks for confirmation. A save shows a toast and lists
 //           reload; a result worth reading (codes, links) stays on screen.
 import { RescheduleButton } from "./Reschedule";
-import { choiceLabel, queryChoices } from "../enums";
+import { choiceLabel, OP_CHOICES, queryChoices } from "../enums";
 import { orderKeys } from "../fieldOrder";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Download, Info, MoreHorizontal, Pencil, Plus, Trash2, Zap } from "lucide-react";
@@ -201,9 +201,11 @@ export function GetPanel({ o, compact, rowOps = [] }: { o: Operation; compact?: 
 }
 
 const VERB: Record<string, string> = { POST: "Save", PUT: "Save changes", PATCH: "Save changes", DELETE: "Delete" };
-// A result worth reading after a save: one-time codes, links, temporary passwords.
-const KEEP = /code|token|password|link|url|secret|recovery|invite|otp|summary|created|skipped|errors|count/i;
-const worthShowing = (r: unknown) => Array.isArray(r) ? r.length > 0 : !!r && typeof r === "object" && Object.keys(r as object).some((k) => KEEP.test(k));
+// A result is shown (not just "Saved.") only when it holds something the
+// person must see or copy: a code, a link, a one-time password, or a bulk
+// summary. An ordinary saved record (with its createdAt) just closes.
+const KEEP = /^(token|password|link|url|secret|otp|summary|created|skipped|errors|count)$|(Token|Password|Link|Url|Secret|Code|Codes)$|^recovery|^invite/;
+const worthShowing = (r: unknown) => Array.isArray(r) ? r.length > 0 && typeof r[0] !== "object" : !!r && typeof r === "object" && Object.keys(r as object).some((k) => KEEP.test(k));
 
 /** The drawer that runs one write. `values` sets path IDs (a row's ID). */
 export function ActionDialog({ o, label, initial, values, subtitle, onClose, onDone }: {
@@ -217,13 +219,26 @@ export function ActionDialog({ o, label, initial, values, subtitle, onClose, onD
   const [result, setResult] = useState<unknown>(undefined);
   const [query, setQuery] = useState<Record<string, string>>(() => defaultQuery(o, page.values));
   const missing = useMissing(o, values);
+  // Some requests are always about the person asking: leave is their own,
+  // and a data-rights request is about their own data (only a parent may
+  // name a child). Those fields are filled in, never asked.
+  // A parent's leave request is for the selected child (set below).
+  const selfField = o.key.endsWith("/leave-requests") && o.method === "POST" ? (s.user?.role === "STUDENT" || s.user?.role === "TEACHER" ? "userId" : null)
+    : o.key.endsWith("/data-requests") && o.method === "POST" && s.user?.role !== "PARENT" ? "subjectUserId" : null;
   const hide = fixedFor(s.user?.role).map((p) => p.replace(/_id$/, "") + "Id")
-    .concat(s.user?.role === "PARENT" || s.user?.role === "STUDENT" ? ["studentUserId", "subjectUserId"] : []);
+    .concat(s.user?.role === "PARENT" || s.user?.role === "STUDENT" ? ["studentUserId", "subjectUserId"] : [])
+    .concat(selfField ? [selfField] : [])
+    .concat(s.user?.role === "PARENT" && o.key.endsWith("/leave-requests") ? ["userId"] : [])
+    // Aadhaar, category and RTE quota are recorded by the school office only.
+    .concat(s.user?.role === "PARENT" && o.key.endsWith("/sensitive-profile") ? ["aadhaar", "category", "rteQuota"] : [])
+    // A transfer certificate is a student's: staff leave without one.
+    .concat(o.key.endsWith("/users/{user_id}/exit") ? ["tcNumber"] : []);
   const title = label ?? o.summary;
 
   // A parent or student never picks the child: it is the selected child
   // or themself. The server checks it again.
   const withFixedIds = (b: Values): Values => {
+    if (selfField && s.user) b = { ...b, [selfField]: s.user.id };
     const sid = page.values.student_id;
     if ((s.user?.role === "PARENT" || s.user?.role === "STUDENT") && sid) {
       const fields = schemas[(o.body ?? "").replace("[]", "")]?.properties ?? {};
@@ -275,7 +290,7 @@ export function ActionDialog({ o, label, initial, values, subtitle, onClose, onD
             </div>
           )}
           {missing.length > 0 ? null : o.body ? (
-            <SchemaForm schema={o.body} initial={initial} submitLabel={VERB[o.method] ?? "Save"} busy={busy} onSubmit={run} hidden={hide} onCancel={onClose} />
+            <SchemaForm schema={o.body} initial={initial} submitLabel={VERB[o.method] ?? "Save"} busy={busy} onSubmit={run} hidden={hide} onCancel={onClose} choices={OP_CHOICES[shortKey(o)]} />
           ) : (
             <div className="form-actions" style={{ justifyContent: "space-between" }}>
               <p style={{ margin: 0 }}>{o.method === "DELETE" ? "This cannot be undone. Continue?" : "Ready when you are."}</p>

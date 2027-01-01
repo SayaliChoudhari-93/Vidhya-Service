@@ -447,6 +447,11 @@ func authorizeLeaveFor(r *http.Request, a *app.App, schoolID string, req *operat
 	if err != nil || target.SchoolID == nil || *target.SchoolID != schoolID {
 		return apperrors.WithMessage(apperrors.ErrNotFound, "user not found")
 	}
+	// The leave register is kept for students and teachers (the table
+	// allows only those): say so, rather than fail on the constraint.
+	if target.Role != model.RoleStudent && target.Role != model.RoleTeacher {
+		return apperrors.WithMessage(apperrors.ErrInvalidPayload, "leave is recorded for students and teachers only")
+	}
 	req.UserType = string(target.Role)
 	return nil
 }

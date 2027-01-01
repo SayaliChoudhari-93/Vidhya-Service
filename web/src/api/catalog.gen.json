@@ -549,7 +549,7 @@
    "method": "POST",
    "path": "/v1/auth/logout",
    "tag": "Auth",
-   "summary": "Sign out everywhere",
+   "summary": "Sign out everywhere, or on this device only",
    "description": "",
    "roles": [
     "ACCOUNTANT",
@@ -562,7 +562,15 @@
    ],
    "staffPermission": null,
    "public": false,
-   "params": [],
+   "params": [
+    {
+     "name": "device",
+     "in": "query",
+     "required": false,
+     "description": "true to end only this device's session (the refresh token in the cookie or the body)",
+     "type": "string"
+    }
+   ],
    "bodyRequired": false,
    "status": 204
   },
@@ -12033,6 +12041,14 @@
     "refreshToken": {
      "type": "string"
     },
+    "sessionEndsAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "sessionExpiresAt": {
+     "type": "string",
+     "format": "date-time"
+    },
     "user": {
      "type": "object",
      "ref": "AuthUserView"
@@ -12165,6 +12181,9 @@
     "refreshToken"
    ],
    "properties": {
+    "extend": {
+     "type": "boolean"
+    },
     "refreshToken": {
      "type": "string"
     }
@@ -15033,6 +15052,9 @@
      "type": "string"
     },
     "classTeacherId": {
+     "type": "string"
+    },
+    "classTeacherName": {
      "type": "string"
     },
     "createdAt": {

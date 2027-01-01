@@ -208,3 +208,38 @@ func TestDivisionAllocationChangesAreAudited(t *testing.T) {
 	e.must(204, "DELETE", base+"/classes/"+c["A"], w.PrincipalTok, nil)
 	audited("DELETE_CLASS", c["A"])
 }
+
+// TestClassesCarryTheClassTeachersName: a class comes with its class
+// teacher's name (list, one class, after an update), so no screen has to
+// show the ID; the name is looked up in the same school only.
+func TestClassesCarryTheClassTeachersName(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedSchool("CTN")
+	base := "/v1/schools/" + w.SchoolID
+	c := e.createDivisions(w, "6", []map[string]interface{}{{"section": "A"}, {"section": "B"}})
+	var teacher model.User
+	require.NoError(t, e.a.DB.First(&teacher, "id = ?", w.Teacher2).Error)
+	want := teacher.FirstName + " " + teacher.LastName
+
+	got := e.must(200, "PUT", base+"/classes/"+c["A"], w.PrincipalTok, map[string]string{"classTeacherId": w.Teacher2}).m()
+	require.Equal(t, want, got["classTeacherName"], "the updated class")
+	require.Equal(t, want, e.must(200, "GET", base+"/classes/"+c["A"], w.PrincipalTok, nil).m()["classTeacherName"], "one class")
+	found := 0
+	for _, row := range e.must(200, "GET", base+"/classes?limit=200", w.PrincipalTok, nil).list() {
+		switch row["id"] {
+		case c["A"]:
+			require.Equal(t, want, row["classTeacherName"])
+			found++
+		case c["B"]:
+			require.Nil(t, row["classTeacherName"], "no class teacher, no name")
+			found++
+		}
+	}
+	require.Equal(t, 2, found)
+
+	// Another school's admin-visible list never names this school's teacher.
+	other := e.seedSchool("CTX")
+	for _, row := range e.must(200, "GET", "/v1/schools/"+other.SchoolID+"/classes?limit=200", other.PrincipalTok, nil).list() {
+		require.NotEqual(t, want, row["classTeacherName"])
+	}
+}

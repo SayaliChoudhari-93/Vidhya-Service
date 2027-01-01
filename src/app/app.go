@@ -176,6 +176,16 @@ func InitApp(ctx context.Context) (*App, error) {
 		a.shutdowns = append(a.shutdowns, kafkaProducer.Close)
 	}
 
+	// A restart or a new deploy signs everyone out. This must work: an API
+	// that cannot end old sessions does not start.
+	if cfg.Security.EndSessionsOnStart {
+		n, err := a.AuthService.EndAllSessions(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("app.InitApp: end sessions: %w", err)
+		}
+		logger.Log.Info("", "SESSIONS_ENDED_ON_START: every user must sign in again (%d saved sessions ended)", n)
+	}
+
 	if cfg.Seed.Enabled {
 		if err := a.seedAdmin(ctx); err != nil {
 			logger.Log.Warn("", "Failed to seed default admin user: %s", err)
@@ -214,7 +224,8 @@ func New(_ context.Context, cfg *config.Configuration, gormDB *gorm.DB) (*App, e
 	// Services
 	a.JWTIssuer = util.NewJWTIssuer(cfg.JWT.Secret, cfg.JWT.Issuer, cfg.JWT.AccessTokenDuration)
 	authSvc, err := auth.NewService(userRepo, tokenRepo, a.JWTIssuer, a.NotifyOutbox, auth.Options{
-		RefreshDuration:  cfg.JWT.RefreshTokenDuration,
+		SessionIdle:      cfg.Security.SessionIdleTimeout,
+		SessionMax:       cfg.Security.SessionMaxLifetime,
 		MFAKey:           cfg.Security.MFAEncryptionKey,
 		MFARequiredRoles: cfg.Security.MFARequiredRoles,
 		MaxFailedLogins:  cfg.Security.MaxFailedLogins,

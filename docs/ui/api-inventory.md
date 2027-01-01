@@ -71,7 +71,7 @@ STAFF rows name the custom-role permission the staff member needs.
 | Method | Path | What it does | Roles | UI screen |
 |---|---|---|---|---|
 | POST | `/v1/auth/login` | Sign in with email and password | public | Sign-in pages |
-| POST | `/v1/auth/logout` | Sign out everywhere | ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER | Profile menu › Profile and password |
+| POST | `/v1/auth/logout` | Sign out everywhere, or on this device only | ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER | Profile menu › Profile and password |
 | GET | `/v1/auth/me` | The signed-in user | ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER | Profile menu › Profile and password |
 | POST | `/v1/auth/mfa/verify` | Second step of sign-in | public | Sign-in pages |
 | POST | `/v1/auth/password-reset/confirm` | Set a new password from a reset or invitation link | public | Sign-in pages |

@@ -57,6 +57,15 @@ type SecurityConfig struct {
 	MetricsToken string
 	// InviteTokenTTL is how long a "set your password" link stays valid.
 	InviteTokenTTL time.Duration
+	// SessionIdleTimeout is how long a session lasts without the user
+	// choosing to continue it (at most 1h). Background calls do not extend it.
+	SessionIdleTimeout time.Duration
+	// SessionMaxLifetime ends every session this long after sign-in, even
+	// if the user keeps continuing it.
+	SessionMaxLifetime time.Duration
+	// EndSessionsOnStart signs everyone out when the API starts (a restart
+	// or a new deploy). Required outside local and test.
+	EndSessionsOnStart bool
 	// PublicAppURL is the frontend base URL used in email links.
 	PublicAppURL string
 }
@@ -136,10 +145,9 @@ type DatabaseConfig struct {
 
 // JWTConfig configures locally issued access/refresh tokens.
 type JWTConfig struct {
-	Secret               string
-	AccessTokenDuration  time.Duration
-	RefreshTokenDuration time.Duration
-	Issuer               string
+	Secret              string
+	AccessTokenDuration time.Duration
+	Issuer              string
 }
 
 // RedisConfig configures the optional cache connection. Not required for the
@@ -209,10 +217,9 @@ func Read() (*Configuration, error) {
 			MaxIdleConnections: getEnvInt("DB_MAX_IDLE_CONNECTIONS", 10),
 		},
 		JWT: JWTConfig{
-			Secret:               getEnv("JWT_SECRET", "please-change-this-secret-in-every-environment"),
-			AccessTokenDuration:  getEnvDuration("JWT_ACCESS_TOKEN_DURATION", 2*time.Hour),
-			RefreshTokenDuration: getEnvDuration("JWT_REFRESH_TOKEN_DURATION", 7*24*time.Hour),
-			Issuer:               getEnv("JWT_ISSUER", "vidhya-service"),
+			Secret:              getEnv("JWT_SECRET", "please-change-this-secret-in-every-environment"),
+			AccessTokenDuration: getEnvDuration("JWT_ACCESS_TOKEN_DURATION", 15*time.Minute),
+			Issuer:              getEnv("JWT_ISSUER", "vidhya-service"),
 		},
 		Redis: RedisConfig{
 			Enabled:  getEnvBool("REDIS_ENABLED", false),
@@ -243,6 +250,9 @@ func Read() (*Configuration, error) {
 			AuthRateLimitPerMinute: getEnvInt("AUTH_RATE_LIMIT_PER_MINUTE", 20),
 			MetricsToken:           getEnv("METRICS_TOKEN", ""),
 			InviteTokenTTL:         getEnvDuration("AUTH_INVITE_TOKEN_TTL", 72*time.Hour),
+			SessionIdleTimeout:     getEnvDuration("AUTH_SESSION_IDLE_TIMEOUT", time.Hour),
+			SessionMaxLifetime:     getEnvDuration("AUTH_SESSION_MAX_LIFETIME", 12*time.Hour),
+			EndSessionsOnStart:     getEnvBool("AUTH_END_SESSIONS_ON_START", true),
 			PublicAppURL:           strings.TrimRight(getEnv("APP_PUBLIC_URL", "http://localhost:3000"), "/"),
 		},
 		Mail: MailConfig{
@@ -361,6 +371,17 @@ func (c *Configuration) validate() error {
 	if c.Security.MaxFailedLogins <= 0 {
 		return fmt.Errorf("AUTH_MAX_FAILED_LOGINS must be positive")
 	}
+	// Session limits hold in every environment: at most an hour without the
+	// user choosing to continue, and a hard end to any session.
+	if c.Security.SessionIdleTimeout < 5*time.Minute || c.Security.SessionIdleTimeout > time.Hour {
+		return fmt.Errorf("AUTH_SESSION_IDLE_TIMEOUT must be between 5m and 1h")
+	}
+	if c.Security.SessionMaxLifetime < c.Security.SessionIdleTimeout || c.Security.SessionMaxLifetime > 24*time.Hour {
+		return fmt.Errorf("AUTH_SESSION_MAX_LIFETIME must be between AUTH_SESSION_IDLE_TIMEOUT and 24h")
+	}
+	if c.JWT.AccessTokenDuration <= 0 || c.JWT.AccessTokenDuration > time.Hour {
+		return fmt.Errorf("JWT_ACCESS_TOKEN_DURATION must be more than 0 and at most 1h")
+	}
 	if c.Mail.Driver != "log" && c.Mail.Driver != "smtp" {
 		return fmt.Errorf("MAIL_DRIVER must be 'log' or 'smtp'")
 	}
@@ -430,8 +451,8 @@ func (c *Configuration) validate() error {
 			problems = append(problems, fmt.Sprintf("APP_MFA_REQUIRED_ROLES must include %s (two-factor sign-in is mandatory for %s)", r, strings.Join(MandatoryMFARoles, ", ")))
 		}
 	}
-	if c.JWT.AccessTokenDuration > 2*time.Hour {
-		problems = append(problems, "JWT_ACCESS_TOKEN_DURATION must be 2h or less")
+	if !c.Security.EndSessionsOnStart {
+		problems = append(problems, "AUTH_END_SESSIONS_ON_START must be true (a restart signs everyone out)")
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("insecure configuration for APP_ENV=%s: %s", c.Env, strings.Join(problems, "; "))

@@ -222,6 +222,7 @@ echo "New address: https://$NEW"
 | Browser says the certificate is not valid, for more than 5 minutes | sslip.io sometimes hits the free certificate limit. Use plain HTTP for today: run the commands below, then open `http://<your IP>`. |
 | `setup.sh` stopped with "Killed" or "out of memory" | The instance is too small: make sure it is **t3.medium** (Instance state → Stop, Actions → Instance settings → Change instance type, Start), then run `sudo bash setup.sh` again. |
 | "The API did not start" | `sudo docker compose logs --tail 100 api migrate` shows why; send me the output. |
+| A page says "an unexpected error occurred" after an update | The database may be behind the code. Bring it up to date and restart the API: `sudo docker compose run --rm migrate && sudo docker compose restart api`. `setup.sh` now does this on every run. |
 | Anything else | Run `sudo docker compose ps` and `sudo docker compose logs --tail 100` in `~/Vidhya-Service/devops/demo` and send me the output. Running `sudo bash setup.sh` again is always safe. |
 
 Plain HTTP fallback (only if HTTPS can't be issued):
@@ -275,3 +276,13 @@ The repository also has the full production setup as CloudFormation
 Fargate behind a load balancer, Aurora PostgreSQL, secrets in Secrets
 Manager. That is the right next step for a real school; it takes a few
 hours and a domain name, not a demo afternoon.
+
+## Demo names
+
+The demo school's people have Marathi names. A server seeded before that is
+renamed in place by the Green Valley seed (emails and passwords stay the same):
+
+```
+cd ~/Vidhya-Service/devops/demo && sudo rm -f .seeded-green-valley && sudo bash setup.sh
+```
+

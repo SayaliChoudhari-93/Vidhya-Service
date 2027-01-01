@@ -275,3 +275,16 @@ func TestInbox(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, k)
 }
+
+func TestHoursMinutesReadsLikePeopleSayIt(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		20 * time.Minute:             "20 min",
+		2 * time.Hour:                "2 h",
+		3*time.Hour + 20*time.Minute: "3 h 20 min",
+		3*time.Hour + 20*time.Minute + 29*time.Second: "3 h 20 min",
+	} {
+		if got := hoursMinutes(d); got != want {
+			t.Errorf("hoursMinutes(%v) = %q, want %q", d, got, want)
+		}
+	}
+}

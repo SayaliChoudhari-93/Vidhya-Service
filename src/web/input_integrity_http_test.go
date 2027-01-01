@@ -105,3 +105,46 @@ func TestLeaveDatesMustBeInOrder(t *testing.T) {
 	e.must(201, "POST", base+"/leave-requests", w.Parent1Tok, map[string]string{
 		"userId": w.Student1, "fromDate": "2026-12-21", "toDate": "2026-12-21", "reason": "fever"})
 }
+
+// The leave register holds students and teachers. Leave asked for anyone
+// else (a principal for themself, an accountant, a parent) is a clear 400,
+// not a database error; a principal filing for a teacher or student works.
+func TestLeaveIsForStudentsAndTeachersOnly(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedSchool("LVR")
+	base := "/v1/schools/" + w.SchoolID
+	day := map[string]string{"fromDate": "2026-12-21", "toDate": "2026-12-21", "reason": "family function"}
+	with := func(user string) map[string]string {
+		m := map[string]string{"userId": user}
+		for k, v := range day {
+			m[k] = v
+		}
+		return m
+	}
+	for name, who := range map[string]string{"principal": w.Principal, "accountant": w.Accountant, "parent": w.Parent1} {
+		r := e.req("POST", base+"/leave-requests", w.PrincipalTok, with(who))
+		require.Equal(t, 400, r.Code, "%s: %s", name, r.Body.String())
+		require.Contains(t, r.Body.String(), "students and teachers only", name)
+	}
+	// The principal asking with no userId means themself: the same answer.
+	r := e.req("POST", base+"/leave-requests", w.PrincipalTok, day)
+	require.Equal(t, 400, r.Code, r.Body.String())
+	e.must(201, "POST", base+"/leave-requests", w.PrincipalTok, with(w.Teacher1))
+	e.must(201, "POST", base+"/leave-requests", w.PrincipalTok, with(w.Student1))
+}
+
+// A grading band's grade is copied onto each exam result (at most 5
+// characters), so a longer one is refused when the band is made or renamed.
+func TestGradingBandGradeFitsTheResult(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedSchool("GRB")
+	base := "/v1/schools/" + w.SchoolID
+	r := e.req("POST", base+"/grading-bands", w.PrincipalTok, map[string]interface{}{"grade": "EXCELLENT", "minPercentage": 90, "maxPercentage": 100})
+	require.Equal(t, 400, r.Code, r.Body.String())
+	require.Contains(t, r.Body.String(), "at most 5 characters")
+	var band struct{ ID string }
+	e.must(201, "POST", base+"/grading-bands", w.PrincipalTok, map[string]interface{}{"grade": "A1", "minPercentage": 90, "maxPercentage": 100}).json(&band)
+	r = e.req("PUT", base+"/grading-bands/"+band.ID, w.PrincipalTok, map[string]interface{}{"grade": "TOPPER"})
+	require.Equal(t, 400, r.Code, r.Body.String())
+	e.must(200, "PUT", base+"/grading-bands/"+band.ID, w.PrincipalTok, map[string]interface{}{"grade": "A+"})
+}

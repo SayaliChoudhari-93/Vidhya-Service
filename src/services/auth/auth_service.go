@@ -44,8 +44,18 @@ type LoginResponse struct {
 	RefreshToken string `json:"refreshToken,omitempty"`
 	// RefreshInCookie is true when the refresh token was set as an
 	// httpOnly cookie instead (request header X-Refresh-Transport: cookie).
-	RefreshInCookie  bool      `json:"refreshInCookie,omitempty"`
-	ExpiresAt        time.Time `json:"expiresAt"`
+	RefreshInCookie bool      `json:"refreshInCookie,omitempty"`
+	ExpiresAt       time.Time `json:"expiresAt"`
+	// SessionExpiresAt is when the session ends unless the user chooses to
+	// continue it (POST /v1/auth/refresh with "extend": true). No access
+	// token outlives it. Absent when no session was opened (two-factor set-up
+	// still required).
+	SessionExpiresAt *time.Time `json:"sessionExpiresAt,omitempty"`
+	// SessionEndsAt is the hard end of the session: continuing never goes
+	// past it, and the user must then sign in again.
+	SessionEndsAt *time.Time `json:"sessionEndsAt,omitempty"`
+	// Remember echoes the "keep me signed in on this device" choice.
+	Remember         bool      `json:"-"`
 	MFARequired      bool      `json:"mfaRequired,omitempty"`
 	MFAToken         string    `json:"mfaToken,omitempty"`
 	MFASetupRequired bool      `json:"mfaSetupRequired,omitempty"`
@@ -60,6 +70,10 @@ type LoginResponse struct {
 // RefreshRequest is the refresh token payload.
 type RefreshRequest struct {
 	RefreshToken string `json:"refreshToken"`
+	// Extend continues the session for another AUTH_SESSION_IDLE_TIMEOUT
+	// (up to its hard end). Send it only when the user chose to continue;
+	// a plain refresh renews the access token but keeps the session's end.
+	Extend bool `json:"extend"`
 }
 
 // PasswordResetRequestRequest requests a password reset email.
@@ -140,7 +154,10 @@ type UserView struct {
 
 // Options configures security policy for the auth Service.
 type Options struct {
-	RefreshDuration  time.Duration
+	// SessionIdle is how long a session lasts without the user choosing to
+	// continue it; SessionMax is the hard end after sign-in.
+	SessionIdle      time.Duration
+	SessionMax       time.Duration
 	MFAKey           string   // AES key for TOTP secrets at rest
 	MFARequiredRoles []string // roles that must enrol in two-factor sign-in
 	MaxFailedLogins  int
@@ -181,8 +198,11 @@ func NewService(
 	if opts.InviteTTL <= 0 {
 		opts.InviteTTL = 72 * time.Hour
 	}
-	if opts.RefreshDuration <= 0 {
-		opts.RefreshDuration = 7 * 24 * time.Hour
+	if opts.SessionIdle <= 0 {
+		opts.SessionIdle = time.Hour
+	}
+	if opts.SessionMax < opts.SessionIdle {
+		opts.SessionMax = 12 * time.Hour
 	}
 	if opts.TOTPIssuer == "" {
 		opts.TOTPIssuer = "Vidhya"
@@ -386,14 +406,32 @@ func (s *Service) schoolOpen(ctx context.Context, user *model.User) error {
 }
 
 func (s *Service) issueSession(ctx context.Context, user *model.User, remember bool, deviceLabel string) (*LoginResponse, error) {
-	// Every way to obtain tokens (password, two-factor, refresh) ends here.
+	// Every sign-in (password, two-factor) opens a new session here; a
+	// refresh continues one through openSession.
+	now := s.now()
+	return s.openSession(ctx, user, session{started: now, expires: now.Add(s.opts.SessionIdle), remember: remember, label: deviceLabel})
+}
+
+// session is a sign-in session: when it began, when it ends unless
+// continued, and the device choice. It is carried from one refresh token to
+// the next.
+type session struct {
+	started, expires time.Time
+	remember         bool
+	label            string
+}
+
+// openSession issues an access token that ends no later than the session,
+// and a refresh token for the session (none until mandatory two-factor
+// sign-in is set up: that user only gets a short access token).
+func (s *Service) openSession(ctx context.Context, user *model.User, ss session) (*LoginResponse, error) {
 	if err := s.schoolOpen(ctx, user); err != nil {
 		return nil, err
 	}
 	setupRequired := s.mfaRoles[user.Role] && !user.MFAEnabled
-	token, expiresAt, err := s.issuer.GenerateAccessToken(subjectOf(user, setupRequired))
+	token, expiresAt, err := s.issuer.GenerateAccessTokenUntil(subjectOf(user, setupRequired), ss.expires)
 	if err != nil {
-		return nil, fmt.Errorf("auth.issueSession: generate token: %w", err)
+		return nil, fmt.Errorf("auth.openSession: generate token: %w", err)
 	}
 	view := toView(user)
 	resp := &LoginResponse{
@@ -402,13 +440,13 @@ func (s *Service) issueSession(ctx context.Context, user *model.User, remember b
 		MFASetupRequired: setupRequired,
 		User:             &view,
 	}
-	// No long-lived refresh tokens until mandatory MFA is set up.
-	if remember && !setupRequired {
-		refreshToken, err := s.issueRefreshToken(ctx, user.ID, deviceLabel)
+	if !setupRequired {
+		refreshToken, err := s.issueRefreshToken(ctx, user.ID, ss)
 		if err != nil {
 			return nil, err
 		}
-		resp.RefreshToken = refreshToken
+		end := ss.started.Add(s.opts.SessionMax)
+		resp.RefreshToken, resp.SessionExpiresAt, resp.SessionEndsAt, resp.Remember = refreshToken, &ss.expires, &end, ss.remember
 	}
 	return resp, nil
 }
@@ -438,7 +476,8 @@ func (s *Service) clearFailures(ctx context.Context, u *model.User) {
 	})
 }
 
-func (s *Service) issueRefreshToken(ctx context.Context, userID, deviceLabel string) (string, error) {
+func (s *Service) issueRefreshToken(ctx context.Context, userID string, ss session) (string, error) {
+	deviceLabel := ss.label
 	raw, err := util.RandomToken(32)
 	if err != nil {
 		return "", fmt.Errorf("auth.issueRefreshToken: %w", err)
@@ -451,7 +490,10 @@ func (s *Service) issueRefreshToken(ctx context.Context, userID, deviceLabel str
 		UserID:      userID,
 		TokenHash:   util.HashToken(raw),
 		DeviceLabel: deviceLabel,
-		ExpiresAt:   s.now().Add(s.opts.RefreshDuration),
+		ExpiresAt:   ss.expires,
+		// The hard end is enforced from this, carried across rotations.
+		SessionStartedAt: &ss.started,
+		Remember:         ss.remember,
 	}
 	if err := s.tokenRepo.CreateRefreshToken(ctx, row); err != nil {
 		return "", fmt.Errorf("auth.issueRefreshToken: store: %w", err)
@@ -462,7 +504,11 @@ func (s *Service) issueRefreshToken(ctx context.Context, userID, deviceLabel str
 // Refresh exchanges a valid refresh token for a new access token AND a new
 // refresh token (rotation). The presented token is consumed atomically, so
 // a stolen token can be used at most once and concurrent replays fail.
-func (s *Service) Refresh(ctx context.Context, refreshToken string) (*LoginResponse, error) {
+//
+// A plain refresh keeps the session's end: background calls never keep an
+// unattended session alive. With extend (the user chose to continue) the
+// session runs for another SessionIdle, never past SessionMax after sign-in.
+func (s *Service) Refresh(ctx context.Context, refreshToken string, extend bool) (*LoginResponse, error) {
 	invalid := apperrors.WithMessage(apperrors.ErrUnauthorized, "invalid refresh token")
 	if util.IsStrEmpty(refreshToken) {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "refreshToken is required")
@@ -481,8 +527,25 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*LoginRespo
 	if !consumed {
 		return nil, invalid
 	}
-	if s.now().After(row.ExpiresAt) {
-		return nil, apperrors.WithMessage(apperrors.ErrUnauthorized, "refresh token expired")
+	now := s.now()
+	expired := apperrors.WithMessage(apperrors.ErrUnauthorized, "your session has ended; sign in again")
+	if !now.Before(row.ExpiresAt) {
+		return nil, expired
+	}
+	started := row.CreatedAt
+	if row.SessionStartedAt != nil {
+		started = *row.SessionStartedAt
+	}
+	end := started.Add(s.opts.SessionMax)
+	if !now.Before(end) {
+		return nil, expired
+	}
+	ss := session{started: started, expires: row.ExpiresAt, remember: row.Remember, label: row.DeviceLabel}
+	if extend {
+		ss.expires = now.Add(s.opts.SessionIdle)
+	}
+	if ss.expires.After(end) {
+		ss.expires = end
 	}
 
 	user, err := s.userRepo.GetByID(ctx, row.UserID)
@@ -492,12 +555,46 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*LoginRespo
 	if !user.IsActive {
 		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "this account has been deactivated")
 	}
-	return s.issueSession(ctx, user, true, row.DeviceLabel)
+	return s.openSession(ctx, user, ss)
+}
+
+// EndAllSessions signs every user out: every access token stops working at
+// once (token versions move on) and every refresh token is deleted. The API
+// calls it when it starts, so a restart or a deploy never leaves anyone
+// signed in. It returns how many saved sessions were ended.
+func (s *Service) EndAllSessions(ctx context.Context) (int64, error) {
+	n, err := s.userRepo.RevokeAllSessions(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("auth.EndAllSessions: %w", err)
+	}
+	return n, nil
 }
 
 // Logout revokes every session of the user (all devices).
 func (s *Service) Logout(ctx context.Context, userID string) error {
 	return s.userRepo.RevokeSessions(ctx, userID)
+}
+
+// LogoutDevice ends one session of the user: the one the refresh token
+// belongs to. A token of another user, or none, changes nothing.
+func (s *Service) LogoutDevice(ctx context.Context, userID, refreshToken string) error {
+	if util.IsStrEmpty(refreshToken) {
+		return nil
+	}
+	row, err := s.tokenRepo.GetRefreshTokenByHash(ctx, util.HashToken(refreshToken))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return fmt.Errorf("auth.LogoutDevice: %w", err)
+	}
+	if row.UserID != userID {
+		return nil
+	}
+	if err := s.tokenRepo.DeleteRefreshToken(ctx, row.ID); err != nil {
+		return fmt.Errorf("auth.LogoutDevice: %w", err)
+	}
+	return nil
 }
 
 // RequestPasswordReset emails a one-time reset link. It always succeeds

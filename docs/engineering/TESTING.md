@@ -90,6 +90,7 @@ test (rule TEST-01).
 | Marks lock and attendance window | `marks_lock_http_test.go`: reason needed in the 10-day window, old and new mark audited, family told, finalise by principal or admin only, final for everyone including the admin; `attendance_alerts_http_test.go`: teachers refused outside today and the 3 days before, the principal allowed. The complaint test also proves the principal's audit and email logs say nothing about a complaint about them. | `services/exam/report_card_test.go` (window fixed at first publication, day 10 locks by itself, early finalise) |
 | Learning | `learning_http_test.go`: a student sees GENERAL courses, their own standard's SYLLABUS courses and PREMIUM courses, never another standard's; a premium lesson plays only after the class teacher or the principal approves, and stops at once when withdrawn; a play link is signed for one user and lesson, expires, and is checked again on every request (a forged or other-user token is refused); uploads are checked by content (text sent as a video or a PDF is refused with 415); a teacher makes courses only for their own divisions' standards; a teacher reads only the learning of students they teach; another school's courses and syllabi are refused; the admin's courses reach every school; the syllabus: the principal writes, every teacher reads all standards, a student their own, a parent their children's. Web: `web/src/test/learning.test.tsx` (shelves, locked lessons ask for no play link, enrolment request, a teacher's course form, approval, syllabus without edit buttons for a student, the Reschedule dialog) | `services/learning` |
 | Course fees and certificates | `learning_fees_http_test.go`: a premium course costs ₹10 unless the principal sets a price; a teacher cannot set or change it (403); general and syllabus courses cannot be priced; approval leaves the fee due and playback refused until paid; the principal or the accountant records an office payment (a reference unless cash; other roles 403, another school 404); a student or their own parent pays online only when a gateway is on (409 `PAY_AT_OFFICE` otherwise, 404 for anyone else); a paid fee survives withdraw and re-approve; finishing every lesson issues one certificate, readable as a PDF by the student, parents, teachers and principal but not by another family or school. `platform/media/s3_test.go`: S3 on and off against a fake S3. Web: price tags, the principal-only price field, Pay, Record payment, certificate download in `web/src/test/learning.test.tsx` | `services/learning` |
+| Session limits | `services/auth/auth_service_test.go`: a session lasts the idle time and a background refresh does not extend it; Continue (`extend`) gives another idle period, never past the hard end; no access token outlives its session; `EndAllSessions` (run at start-up) makes every old access token and refresh token fail. `config_test.go`: an idle time over 1h, an access token over 1h or keeping sessions across a restart in production is refused. `backend_gaps_http_test.go`: the kept cookie lasts to the hard end, otherwise it is a browser-session cookie; Continue through the cookie; "sign out here" ends only this device (another user's token is ignored). Web: `session-timeout.test.tsx` (asked 5 minutes before, Continue extends, no answer signs out with a note, no Continue at the hard end) and `client.test.ts` | `services/auth`, `web/src/components/SessionTimeout.tsx` |
 | Record formats and same-standard moves | `formats_http_test.go`: divisions must be a standard (Nursery to 12) and a letter, and are stored as 4-A; admission numbers, roll numbers, gender, blood group and names are checked and normalised; an admission number is unique whatever its case; academic years are `2026-27`. `standard_wide_http_test.go`: a move to another standard (or a mixed batch) is refused, and so is a student edit or a division edit that would change the standard. Web: `forms.test.tsx` (standard and division are drop-downs, no grade level box, roll and admission number patterns) | `util/formats.go`, `services/operations`, `services/student` |
 | Activities | `activity_http_test.go` | `services/activity` |
 | Auth, MFA, lockout | `auth_http_test.go` | `services/auth` |
@@ -161,3 +162,42 @@ gives a 400 asking the user to set up again.
   dispatcher logs a failure under it;
 - SQL errors are logged without values, including for raw `Scan` queries;
 - health checks are not logged.
+
+## 5b. The UI robot
+
+`tools/robot/robot.js` signs in as one role and clicks through the web
+UI like a person: every menu page and tab, every picker, then every action
+form, which it fills with sensible values and saves. It reports each form
+that did not save (with the message shown), anything the browser would not
+accept, HTTP and browser errors, and any ID on screen. It writes data, so it
+runs only against a local copy (it refuses another address unless
+`ROBOT_WRITES_OK=1`), and it skips actions that delete, lock people out or
+alert families.
+
+```sh
+cd web && npx vite --port 3000          # UI proxied to a local API with the Green Valley seed
+ROLE=TEACHER DEMO_PASSWORD=... node tools/robot/robot.js
+ROLE=ADMIN ADMIN_EMAIL=... ADMIN_PASSWORD=... node tools/robot/robot.js
+```
+
+Run it for ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT, PARENT and STUDENT. A
+refusal for a duplicate or a date the robot made up is the server doing its
+job; look for forms that stay open with no message, free-text boxes where a
+choice belongs, IDs on screen and messages nobody can act on. Its first
+run found, and `web/src/test/robot-fixes.test.tsx` now pins:
+
+- a saved record (homework, exam, subject, holiday …) left the form open,
+  because a result with `createdAt` was taken for one worth showing;
+- leave asked the teacher or student to pick who it was for; a principal's
+  own leave failed on a database constraint (now a clear 400: leave is kept
+  for students and teachers);
+- a parent saw Aadhaar and category boxes they may not fill, and typed a
+  meeting's ID to answer an invitation;
+- exit reasons, data-request and child-protection statuses, consent
+  checks and custom-role permissions were free text, not choices;
+- activity in-charges, the child-protection officer and staff leavers
+  were picked from everyone, students and parents included;
+- a grading band could take a grade longer than an exam result can hold;
+- a fee-plan clash named divisions by ID; a slot message read "3h20m0s";
+- errors the person can fix said "Something went wrong" with a support
+  reference, and spoke in field names ("endsAt").

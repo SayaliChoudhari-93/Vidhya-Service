@@ -21,10 +21,10 @@ sch = call("POST", "/v1/schools", {"name": "Green Valley Public School", "code":
 if not sch: sys.exit("Could not create the school")
 S = "/v1/schools/" + sch["id"]
 PW = os.environ["DEMO_PASSWORD"]
-pr = call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Kapoor", "phone": "+919810000001", "password": PW}, A)
-call("POST", S + "/accountants", {"email": "accounts@gvps.test", "firstName": "Rakesh", "lastName": "Gupta", "phone": "+919810000002", "password": PW}, A)
-t1 = call("POST", S + "/teachers", {"email": "anita@gvps.test", "firstName": "Anita", "lastName": "Sharma", "phone": "+919810000003", "employeeNumber": "T-001", "password": PW}, A)
-t2 = call("POST", S + "/teachers", {"email": "vikram@gvps.test", "firstName": "Vikram", "lastName": "Singh", "phone": "+919810000004", "employeeNumber": "T-002", "password": PW}, A)
+pr = call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Deshpande", "phone": "+919810000001", "password": PW}, A)
+call("POST", S + "/accountants", {"email": "accounts@gvps.test", "firstName": "Rakesh", "lastName": "Patil", "phone": "+919810000002", "password": PW}, A)
+t1 = call("POST", S + "/teachers", {"email": "anita@gvps.test", "firstName": "Anita", "lastName": "Kulkarni", "phone": "+919810000003", "employeeNumber": "T-001", "password": PW}, A)
+t2 = call("POST", S + "/teachers", {"email": "vikram@gvps.test", "firstName": "Vikram", "lastName": "Jadhav", "phone": "+919810000004", "employeeNumber": "T-002", "password": PW}, A)
 yr = call("POST", S + "/academic-years", {"name": "2026-27", "startDate": "2026-04-01", "endDate": "2027-03-31", "isCurrent": True}, A)
 c5a = call("POST", S + "/classes", {"name": "5", "section": "A", "academicYear": "2026-27", "gradeLevel": 5, "classTeacherId": t1["userId"]}, A)
 c5b = call("POST", S + "/classes", {"name": "5", "section": "B", "academicYear": "2026-27", "gradeLevel": 5, "classTeacherId": t2["userId"]}, A)
@@ -37,8 +37,8 @@ for t in (t1, t2):
 for c, t in ((c5a, t1), (c5b, t2)):
     for sj in (maths, eng, evs):
         call("POST", S + f"/classes/{c['id']}/subjects", {"subjectId": sj["id"], "teacherId": t["userId"]}, A)
-parent = call("POST", S + "/parents", {"email": "parent@gvps.test", "firstName": "Sunil", "lastName": "Verma", "phone": "+919810000010", "password": PW}, A)
-names = [("Riya", "Verma"), ("Aarav", "Mehta"), ("Ishaan", "Khanna"), ("Diya", "Bansal"), ("Kabir", "Arora"), ("Saanvi", "Joshi"), ("Vihaan", "Malhotra"), ("Anaya", "Chopra")]
+parent = call("POST", S + "/parents", {"email": "parent@gvps.test", "firstName": "Sunil", "lastName": "Kale", "phone": "+919810000010", "password": PW}, A)
+names = [("Riya", "Kale"), ("Aarav", "Deshmukh"), ("Ishaan", "Pawar"), ("Diya", "Sarode"), ("Kabir", "Todkar"), ("Saanvi", "Joshi"), ("Vihaan", "Kakade"), ("Anaya", "Borkar")]
 studs = []
 for i, (f, l) in enumerate(names):
     c = c5a if i < 6 else c5b

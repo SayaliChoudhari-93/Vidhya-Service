@@ -39,8 +39,8 @@ export function fieldsOf(schema?: string): [string, Prop][] {
   return orderEntries(Object.entries(s.properties).filter(([k]) => !SERVER_SET.has(`${name}.${k}`) && !(name.startsWith("Model") && MODEL_READONLY.has(k))));
 }
 
-const choicesFor = (schema: string | undefined, k: string, p: Prop) =>
-  p.enum ?? (["string", "integer"].includes(p.type) ? enumFor(schema, k) : undefined);
+const choicesFor = (schema: string | undefined, k: string, p: Prop, over?: Record<string, string[]>) =>
+  over?.[k] ?? p.enum ?? (["string", "integer"].includes(p.type) ? enumFor(schema, k) : undefined);
 const listChoices = (schema: string | undefined, k: string, p: Prop) =>
   p.type === "array" && !p.ref ? enumFor(schema, k) : undefined;
 // A nested object or list of objects whose fields are all simple: shown as
@@ -88,9 +88,9 @@ function Ticks({ k, choices, value, onChange }: { k: string; choices: string[]; 
 }
 
 /** One field of a form: the right control for its name and type. */
-function Field({ schema, k, p, value, onChange, required, form }: { schema?: string; k: string; p: Prop; value: string; onChange: (v: string) => void; required?: boolean; form?: Record<string, string> }) {
+function Field({ schema, k, p, value, onChange, required, form, over }: { schema?: string; k: string; p: Prop; value: string; onChange: (v: string) => void; required?: boolean; form?: Record<string, string>; over?: Record<string, string[]> }) {
   const label = <>{labelOf(k)}{required && <span className="req" aria-hidden>*</span>}{required && <span className="sr-only"> (required)</span>}</>;
-  const param = fieldParam(k);
+  const param = fieldParam(k, schema);
   // A teacher for a subject: only the subject's experts are offered (the
   // server refuses anyone else).
   const expertsOf = k === "teacherId" && form && "subjectId" in form ? form.subjectId : undefined;
@@ -115,7 +115,7 @@ function Field({ schema, k, p, value, onChange, required, form }: { schema?: str
   if (param && p.type === "string") return <IdPicker param={param} label={labelOf(k)} value={value} onChange={(id) => onChange(id)} />;
   if (param && p.type === "array" && p.items === "string") return <IdMultiPicker param={param} label={labelOf(k)} value={value} onChange={onChange} />;
   if (p.type === "boolean") return <label className="check"><span className="switch"><input type="checkbox" checked={value === "true"} onChange={(e) => onChange(String(e.target.checked))} /><span /></span> {labelOf(k)}</label>;
-  const choices = choicesFor(schema, k, p);
+  const choices = choicesFor(schema, k, p, over);
   if (choices) return (
     <label className="field"><span>{label}</span>
       <select aria-label={labelOf(k)} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -216,8 +216,10 @@ function RowsEditor({ item, value, onChange, label }: { k: string; item: string;
   );
 }
 
-export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidden = [], onCancel }: {
+export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidden = [], onCancel, choices }: {
   schema?: string; initial?: Values; submitLabel: string; onSubmit: (v: Values) => void; busy?: boolean; hidden?: string[]; onCancel?: () => void;
+  /** Choices for this operation's fields, over the form's own. */
+  choices?: Record<string, string[]>;
 }) {
   const required = new Set(schemas[(schema ?? "").replace("[]", "")]?.required ?? []);
   const fields = fieldsOf(schema).filter(([k]) => !hidden.includes(k));
@@ -244,7 +246,7 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
     const out: Values = {};
     for (const [k, p] of fields) {
       const r = raw[k] ?? "";
-      if (required.has(k) && r === "") return setErr(`${labelOf(k)} is required`);
+      if (required.has(k) && r === "" && p.type !== "boolean") return setErr(`${labelOf(k)} is required`);
       try {
         const v = p.type === "boolean" ? r === "true" : convert(p, r);
         if (v !== undefined) out[k] = v;
@@ -260,7 +262,7 @@ export function SchemaForm({ schema, initial, submitLabel, onSubmit, busy, hidde
     <form onSubmit={submit} className="form">
       {fields.length === 0 && <p className="muted">No details needed.</p>}
       {fields.map(([k, p]) => <Field key={k} schema={schema} k={k} p={p} value={raw[k] ?? ""} onChange={(v) => set(k, v)} required={required.has(k)}
-        form={formContext(fields, raw)} />)}
+        form={formContext(fields, raw)} over={choices} />)}
       {err && <div className="note bad field wide" role="alert">{err}</div>}
       <div className="form-actions">
         {onCancel && <Button kind="ghost" onClick={onCancel}>Cancel</Button>}

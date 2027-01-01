@@ -6,6 +6,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"vidhya-service/src/app"
+	"vidhya-service/src/model"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/academic"
 	"vidhya-service/src/util"
@@ -56,6 +57,7 @@ func handleListClasses(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		nameClasses(r.Context(), a, schoolID, classes)
 		util.WriteOK(w, classes)
 	}
 }
@@ -76,7 +78,9 @@ func handleGetClass(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		util.WriteOK(w, class)
+		one := []model.Class{*class}
+		nameClasses(r.Context(), a, schoolID, one)
+		util.WriteOK(w, one[0])
 	}
 }
 
@@ -105,7 +109,9 @@ func handleUpdateClass(a *app.App) http.HandlerFunc {
 			// Who is class teacher decides who sees the division's children.
 			recordAudit(r, a, "ASSIGN_CLASS_TEACHER", "class", updated.ID)
 		}
-		util.WriteOK(w, updated)
+		one := []model.Class{*updated}
+		nameClasses(r.Context(), a, schoolID, one)
+		util.WriteOK(w, one[0])
 	}
 }
 

@@ -67,6 +67,20 @@ func (j *JWTIssuer) GenerateAccessToken(sub TokenSubject) (string, time.Time, er
 	return j.sign(sub, PurposeAccess, j.accessTL)
 }
 
+// GenerateAccessTokenUntil issues an access token that expires at the
+// usual lifetime or at until, whichever comes first, so no access token
+// outlives the session it belongs to.
+func (j *JWTIssuer) GenerateAccessTokenUntil(sub TokenSubject, until time.Time) (string, time.Time, error) {
+	ttl := j.accessTL
+	if left := time.Until(until); left < ttl {
+		ttl = left
+	}
+	if ttl < time.Second {
+		ttl = time.Second
+	}
+	return j.sign(sub, PurposeAccess, ttl)
+}
+
 // GenerateMFAChallengeToken issues a short-lived token proving the password
 // step succeeded; it must be exchanged together with a TOTP code.
 func (j *JWTIssuer) GenerateMFAChallengeToken(sub TokenSubject) (string, time.Time, error) {

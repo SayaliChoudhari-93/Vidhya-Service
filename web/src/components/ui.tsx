@@ -34,16 +34,24 @@ export function Button({ children, kind = "secondary", icon: Icon, size, classNa
   );
 }
 
+// API messages name fields as in the API ("endsAt"); people read words.
+const plainWords = (m: string) => m.replace(/\b([a-z]+)((?:[A-Z][a-z]*)+)\b/g, (_w, a: string, b: string) => `${a} ${b.replace(/([A-Z])/g, " $1").trim().toLowerCase()}`);
+
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   const e = error as ApiError;
   const forbidden = e.status === 403;
+  // A mistake the person can fix (400, 409, 422) says so; only a fault of
+  // ours (5xx, no answer) carries the reference support needs.
+  const fixable = e.status === 400 || e.status === 409 || e.status === 422;
+  const head = forbidden ? "Not allowed" : e.status === 404 ? "Not found" : fixable ? "Please check" : "Something went wrong";
+  const fault = !forbidden && !fixable && e.status !== 404;
   return (
-    <div className={`note ${forbidden ? "info" : "bad"}`} role="alert">
+    <div className={`note ${forbidden ? "info" : fixable ? "warn" : "bad"}`} role="alert">
       {forbidden ? <Lock size={18} aria-hidden /> : <AlertTriangle size={18} aria-hidden />}
       <div>
-        <strong>{forbidden ? "Not allowed" : e.status === 404 ? "Not found" : "Something went wrong"}:</strong> {e.message || String(error)}
-        {e.requestId && <div className="caption">Reference for support: <code>{e.requestId}</code></div>}
+        <strong>{head}:</strong> {plainWords(e.message || String(error))}
+        {fault && e.requestId && <div className="caption">Reference for support: <code>{e.requestId}</code></div>}
       </div>
     </div>
   );

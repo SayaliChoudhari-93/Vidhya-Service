@@ -78,6 +78,7 @@ func TestProductionRejects(t *testing.T) {
 		"PII key short":            {"PII_ENCRYPTION_KEY", "short"},
 		"PII key equals MFA key":   {"PII_ENCRYPTION_KEY", "prod-mfa-key-0123456789abcdefghijklmnopqrs"},
 		"PII key equals JWT":       {"PII_ENCRYPTION_KEY", "prod-jwt-secret-0123456789abcdefghijklmnop"},
+		"sessions kept on restart": {"AUTH_END_SESSIONS_ON_START", "false"},
 	}
 	for name, kv := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -120,5 +121,34 @@ func TestLogFormat(t *testing.T) {
 	t.Setenv("LOG_FORMAT", "yaml")
 	if _, err := Read(); err == nil || !strings.Contains(err.Error(), "LOG_FORMAT") {
 		t.Fatalf("want a LOG_FORMAT error, got %v", err)
+	}
+}
+
+// Session limits hold in every environment, local included.
+func TestSessionLimits(t *testing.T) {
+	t.Setenv("APP_ENV", "local")
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Security.SessionIdleTimeout.Hours() != 1 || cfg.Security.SessionMaxLifetime.Hours() != 12 ||
+		cfg.JWT.AccessTokenDuration.Minutes() != 15 || !cfg.Security.EndSessionsOnStart {
+		t.Fatalf("defaults: idle=%s max=%s access=%s endOnStart=%v", cfg.Security.SessionIdleTimeout,
+			cfg.Security.SessionMaxLifetime, cfg.JWT.AccessTokenDuration, cfg.Security.EndSessionsOnStart)
+	}
+	for name, kv := range map[string][2]string{
+		"idle over an hour":    {"AUTH_SESSION_IDLE_TIMEOUT", "61m"},
+		"idle too short":       {"AUTH_SESSION_IDLE_TIMEOUT", "1m"},
+		"hard end before idle": {"AUTH_SESSION_MAX_LIFETIME", "30m"},
+		"hard end over a day":  {"AUTH_SESSION_MAX_LIFETIME", "25h"},
+		"access token over 1h": {"JWT_ACCESS_TOKEN_DURATION", "2h"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("APP_ENV", "local")
+			t.Setenv(kv[0], kv[1])
+			if _, err := Read(); err == nil || !strings.Contains(err.Error(), kv[0]) {
+				t.Fatalf("expected %s=%q to be refused, got %v", kv[0], kv[1], err)
+			}
+		})
 	}
 }

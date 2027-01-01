@@ -2,7 +2,8 @@
 // permissions (STAFF), which role permissions and which modules the school
 // switched off.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, keepSignedIn, onSessionExpired, refreshSession, restoreToken, setKeepSignedIn, setToken } from "./api/client";
+import { api, onSessionExpired, refreshSession, restoreToken, setKeepSignedIn, setToken } from "./api/client";
+import { SessionTimeout } from "./components/SessionTimeout";
 import type { Role } from "./api/catalog";
 
 export interface User { id: string; email: string; firstName: string; lastName: string; role: Role; schoolId?: string; mfaEnabled: boolean }
@@ -74,8 +75,9 @@ export function SessionProvider({ children: kids }: { children: ReactNode }) {
   }, []);
 
   const load = useCallback(async () => {
-    // A new tab or a reopened browser: a kept session refreshes silently.
-    if (!restoreToken() && !(keepSignedIn() && (await refreshSession()))) {
+    // A new tab or a reopened browser: a live session refreshes silently
+    // from its cookie (it keeps the session's end).
+    if (!restoreToken() && !(await refreshSession())) {
       setUser(null);
       setReady(true);
       return;
@@ -117,9 +119,9 @@ export function SessionProvider({ children: kids }: { children: ReactNode }) {
       await load();
     },
     signOut: async (everywhere = true) => {
-      // A kept session lives in an httpOnly cookie only the server can
-      // clear, so signing out of it ends the sessions on the server too.
-      if (everywhere || keepSignedIn()) await api("POST", "/v1/auth/logout").catch(() => undefined);
+      // The session lives in an httpOnly cookie only the server can clear:
+      // end this device's session, or every session of the user.
+      await api("POST", "/v1/auth/logout", everywhere ? {} : { query: { device: true } }).catch(() => undefined);
       setKeepSignedIn(false);
       setToken(null);
       sessionStorage.removeItem("vidhya.school");
@@ -128,5 +130,5 @@ export function SessionProvider({ children: kids }: { children: ReactNode }) {
     reload: load,
   }), [user, ready, schoolId, permissions, blocked, disabledModules, children, childId, yearId, mfaSetupRequired, load, loadSchool]);
 
-  return <Ctx.Provider value={value}>{kids}</Ctx.Provider>;
+  return <Ctx.Provider value={value}>{kids}{user && <SessionTimeout />}</Ctx.Provider>;
 }

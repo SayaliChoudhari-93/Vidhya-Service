@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -90,6 +91,33 @@ func TestRefreshCookie(t *testing.T) {
 	})
 	t.Run("CORS lets the browser send the header", func(t *testing.T) {
 		require.Contains(t, allowedCORSHeaders, refreshTransportHeader)
+	})
+	t.Run("kept sign-in: the cookie lasts until the session's hard end, at most 12h", func(t *testing.T) {
+		require.Greater(t, c.MaxAge, 11*3600)
+		require.LessOrEqual(t, c.MaxAge, 12*3600)
+	})
+	t.Run("without keep-me-signed-in the cookie ends with the browser, and Continue extends the session", func(t *testing.T) {
+		r := e.req("POST", "/v1/auth/login", "", map[string]interface{}{"email": "s1@rck.test", "password": testPass}, hdr...)
+		require.Equal(t, 200, r.Code, r.Body.String())
+		sc := refreshCookie(r)
+		require.NotNil(t, sc)
+		require.Equal(t, 0, sc.MaxAge, "a browser-session cookie")
+		var first struct{ SessionExpiresAt, SessionEndsAt time.Time }
+		r.json(&first)
+		require.WithinDuration(t, time.Now().Add(time.Hour), first.SessionExpiresAt, time.Minute)
+		require.WithinDuration(t, time.Now().Add(12*time.Hour), first.SessionEndsAt, time.Minute)
+
+		req := httptest.NewRequest("POST", prefix+"/v1/auth/refresh", strings.NewReader(`{"extend":true}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(refreshTransportHeader, "cookie")
+		req.AddCookie(sc)
+		w := httptest.NewRecorder()
+		e.h.ServeHTTP(w, req)
+		rr := resp{ResponseRecorder: w, t: t}
+		require.Equal(t, 200, rr.Code, rr.Body.String())
+		var next struct{ SessionExpiresAt time.Time }
+		rr.json(&next)
+		require.False(t, next.SessionExpiresAt.Before(first.SessionExpiresAt))
 	})
 }
 
@@ -306,4 +334,30 @@ func TestProfileChanges(t *testing.T) {
 	require.Equal(t, 403, e.req("GET", base+"/profile-changes", other.PrincipalTok, nil).Code)
 	require.Equal(t, 404, e.req("POST", "/v1/schools/"+other.SchoolID+"/profile-changes/"+addr.ID+"/approve", other.PrincipalTok, nil).Code)
 	require.Empty(t, e.must(200, "GET", "/v1/schools/"+other.SchoolID+"/profile-changes", other.PrincipalTok, nil).list())
+}
+
+// TestLogoutThisDeviceOnly: "Sign out here" ends only this device's
+// session; another device stays signed in, and a refresh token of another
+// user sent with the request changes nothing.
+func TestLogoutThisDeviceOnly(t *testing.T) {
+	e := newTestEnv(t, nil)
+	e.seedSchool("LDO")
+	e.seedSchool("LDX")
+	tokens := func(r resp) (access, refresh string) {
+		var b struct{ AccessToken, RefreshToken string }
+		r.json(&b)
+		return b.AccessToken, b.RefreshToken
+	}
+	laptopAT, laptopRT := tokens(e.login("s1@ldo.test", testPass))
+	_, phoneRT := tokens(e.login("s1@ldo.test", testPass))
+	_, otherRT := tokens(e.login("s1@ldx.test", testPass))
+
+	r := e.req("POST", "/v1/auth/logout?device=true", laptopAT, map[string]string{"refreshToken": otherRT})
+	require.Equal(t, 204, r.Code, r.Body.String())
+	require.Equal(t, 200, e.req("POST", "/v1/auth/refresh", "", map[string]string{"refreshToken": otherRT}).Code, "another user's session is untouched")
+
+	r = e.req("POST", "/v1/auth/logout?device=true", laptopAT, map[string]string{"refreshToken": laptopRT})
+	require.Equal(t, 204, r.Code, r.Body.String())
+	require.Equal(t, 401, e.req("POST", "/v1/auth/refresh", "", map[string]string{"refreshToken": laptopRT}).Code, "this device is signed out")
+	require.Equal(t, 200, e.req("POST", "/v1/auth/refresh", "", map[string]string{"refreshToken": phoneRT}).Code, "the other device stays signed in")
 }

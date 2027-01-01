@@ -61,7 +61,7 @@ describe("sign-in", () => {
     fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "longpassword1" } });
     fireEvent.click(screen.getByRole("button", { name: "Set password" }));
     await screen.findByText("Your password is set.");
-    expect(fake.calls[0].body).toEqual({ token: "tok123", newPassword: "longpassword1" });
+    expect(fake.calls.find((c) => c.path === "/v1/auth/password-reset/confirm")?.body).toEqual({ token: "tok123", newPassword: "longpassword1" });
   });
 });
 

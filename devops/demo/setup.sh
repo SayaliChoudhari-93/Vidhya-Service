@@ -66,7 +66,19 @@ set -a; . ./.env; set +a
 
 # 4. Build and start ------------------------------------------------------------
 say "Building and starting (first time: 5 to 10 minutes)"
-docker compose ${COMPOSE_EXTRA:-} up -d --build
+docker compose ${COMPOSE_EXTRA:-} build
+# Bring the database up to date on every run, before the new API starts.
+# "up" alone does not run the migrate step again when its last run already
+# succeeded, which would leave a new API on an old database.
+docker compose ${COMPOSE_EXTRA:-} up -d postgres
+if ! docker compose ${COMPOSE_EXTRA:-} run --rm migrate; then
+  echo "The database update failed: see the log above. Nothing else was changed."
+  exit 1
+fi
+docker compose ${COMPOSE_EXTRA:-} up -d
+# A running API that did not change is not restarted by "up": restart it so
+# it starts cleanly against the updated database.
+docker compose ${COMPOSE_EXTRA:-} restart api
 
 say "Waiting for the API"
 for i in $(seq 1 90); do
@@ -88,7 +100,11 @@ if [ ! -f .seeded-green-valley ]; then
     (apt-get update -qq && apt-get install -y -qq ffmpeg >/dev/null) || echo "(could not install ffmpeg; the courses are made without videos)"
   fi
   say "Growing the demo into the whole school: Nursery to Class 12, 3 divisions each (about 10 minutes)"
-  python3 seed-green-valley.py && touch .seeded-green-valley
+  if python3 seed-green-valley.py; then
+    touch .seeded-green-valley
+  else
+    echo "(some of the Green Valley school could not be added: run setup.sh again to finish it)"
+  fi
 fi
 
 cat <<DONE

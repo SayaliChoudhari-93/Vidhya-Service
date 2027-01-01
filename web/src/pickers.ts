@@ -1,7 +1,7 @@
 // How the UI fills an ID in a path or a form: which list operation offers
 // the choices, and how a row reads. A table row's "Select" button sets the
 // ID for its resource, so the next action on the page needs no typing.
-export interface Picker { list: string; id: (r: Row) => string; label: (r: Row) => string; rows?: (data: unknown) => Row[]; needs?: string[]; byRole?: Record<string, Picker> }
+export interface Picker { list: string; id: (r: Row) => string; label: (r: Row) => string; rows?: (data: unknown) => Row[]; needs?: string[]; keep?: (r: Row) => boolean; byRole?: Record<string, Picker> }
 export type Row = Record<string, unknown>;
 
 const s = (v: unknown) => (v === undefined || v === null ? "" : String(v));
@@ -32,7 +32,11 @@ export const PICKERS: Record<string, Picker> = {
   announcement_id: { list: "GET ~/announcements", id: (r) => s(r.id), label: (r) => s(r.title) },
   homework_id: { list: "GET ~/classes/{class_id}/homework", id: (r) => s(r.id), label: (r) => s(r.title), needs: ["class_id"] },
   activity_id: { list: "GET ~/activities", id: (r) => s(r.id), label: (r) => s(r.title) },
-  meeting_id: { list: "GET ~/meetings", id: (r) => s(r.id), label: (r) => `${s(r.title)} · ${s(r.startsAt).slice(0, 10)}` },
+  meeting_id: { list: "GET ~/meetings", id: (r) => s(r.id), label: (r) => `${s(r.title)} · ${s(r.startsAt).slice(0, 10)}`, byRole: {
+    // A family sees only the meetings it is invited to.
+    PARENT: { list: "GET ~/me/meetings", id: (r) => s(r.id), label: (r) => `${s(r.title)} · ${s(r.startsAt).slice(0, 10)}` },
+    STUDENT: { list: "GET ~/me/meetings", id: (r) => s(r.id), label: (r) => `${s(r.title)} · ${s(r.startsAt).slice(0, 10)}` },
+  } },
   leave_id: { list: "GET ~/leave-requests", id: (r) => s(r.id), label: (r) => `${s(r.userType)} · ${s(r.fromDate).slice(0, 10)} to ${s(r.toDate).slice(0, 10)} · ${s(r.status)}` },
   fee_item_id: { list: "GET ~/fee-items", id: (r) => s(r.id), label: (r) => s(r.name) },
   fee_plan_id: { list: "GET ~/fee-plans", id: (r) => s(r.id), label: (r) => s(r.name) },
@@ -42,6 +46,17 @@ export const PICKERS: Record<string, Picker> = {
   payment_id: { list: "GET ~/payments", id: (r) => s(r.id), label: (r) => `${s(r.receiptNo)} · ₹${s(r.amount)}`, rows: (d) => ((d as { payments?: Row[] })?.payments ?? []) },
   staff_user_id: { list: "GET ~/staff", id: (r) => s(r.id), label: (r) => `${name(r)} · ${s(r.email)}` },
   user_id: { list: "GET ~/users", id: (r) => s(r.id), label: (r) => `${name(r)} · ${s(r.role)}` },
+  // Who the server accepts: a child-protection officer is an active
+  // principal or teacher; an activity is run by teachers, staff or the principal.
+  // A custom role's permissions come from the fixed catalogue.
+  permission_key: { list: "GET ~/custom-roles/permissions", id: (r) => s(r.key), label: (r) => `${s(r.area)}: ${s(r.description)}` },
+  // Leave is recorded for students and teachers only.
+  leave_user_id: { list: "GET ~/users", id: (r) => s(r.id), label: (r) => `${name(r)} · ${s(r.role)}`, keep: (r) => ["STUDENT", "TEACHER"].includes(s(r.role)) && r.isActive !== false },
+  // Only staff "leave" from the staff leavers' form (students and parents
+  // leave another way).
+  staff_member_id: { list: "GET ~/users", id: (r) => s(r.id), label: (r) => `${name(r)} · ${s(r.role)}`, keep: (r) => ["PRINCIPAL", "TEACHER", "ACCOUNTANT", "STAFF"].includes(s(r.role)) },
+  officer_id: { list: "GET ~/users", id: (r) => s(r.id), label: (r) => `${name(r)} · ${s(r.role)}`, keep: (r) => ["PRINCIPAL", "TEACHER"].includes(s(r.role)) && r.isActive !== false },
+  in_charge_id: { list: "GET ~/users", id: (r) => s(r.id), label: (r) => `${name(r)} · ${s(r.role)}`, keep: (r) => ["PRINCIPAL", "TEACHER", "STAFF"].includes(s(r.role)) && r.isActive !== false },
   parent_id: { list: "GET ~/parents", id: (r) => s(r.id), label: (r) => name(r) + (Array.isArray(r.children) && r.children.length ? ` (${(r.children as Row[]).map((c) => s(c.name)).join(", ")})` : "") },
   slot_id: { list: "GET ~/timetable", id: (r) => s(r.id), label: (r) => `${s(r.className)} · ${DAYS[Number(r.dayOfWeek)] ?? s(r.dayOfWeek)} P${s(r.periodNumber)} · ${s(r.subjectName)}` },
   change_id: { list: "GET ~/profile-changes", id: (r) => s(r.id), label: (r) => `${s(r.requestedByName)} · ${s(r.field)} · ${s(r.status)}` },
@@ -82,12 +97,22 @@ export function rowPicker(listKey: string): { param: string; picker: Picker } | 
 }
 
 /** Body field "classId" / "studentUserId" -> path-style "class_id". */
-export function fieldParam(field: string): string | undefined {
+// A field whose list depends on the form it is in ("userId" of an
+// activity's in-charge is staff, not any user).
+const FIELD_PICKERS: Record<string, string> = { "ActivityInChargeRequest.userId": "in_charge_id",
+  "StaffRoleRequest.permissions": "permission_key", "OperationsLeaveRequestPayload.userId": "leave_user_id", "StaffRoleUpdate.permissions": "permission_key" };
+
+export function fieldParam(field: string, schema?: string): string | undefined {
+  const fixed = schema && FIELD_PICKERS[`${schema.replace("[]", "")}.${field}`];
+  if (fixed) return fixed;
+  // "role" is a built-in role (TEACHER, PARENT …), chosen from a fixed list;
+  // a custom role is always "customRoleId".
+  if (field === "role") return undefined;
   const base = field.replace(/Ids?$/, "").replace(/User$/, "");
   const alias: Record<string, string> = { studentUser: "student", subjectUser: "student", parentUser: "parent", teacherUser: "teacher",
     organizer: "teacher", classTeacher: "teacher", academicYear: "year", fromClass: "class", toClass: "class", feeItem: "fee_item",
-    feePlan: "fee_plan", concessionType: "concession_type", studentFee: "student_fee", customRole: "role", inCharge: "teacher",
-    fromAcademicYear: "year", toAcademicYear: "year", holdBack: "student", childProtectionOfficer: "user", approver: "user", reviewer: "user" };
+    feePlan: "fee_plan", concessionType: "concession_type", studentFee: "student_fee", customRole: "role", inCharge: "in_charge",
+    fromAcademicYear: "year", toAcademicYear: "year", holdBack: "student", childProtectionOfficer: "officer", approver: "user", reviewer: "user" };
   if (field === "academicYear") return "year_name";
   const b = alias[base] ?? base.replace(/[A-Z]/g, (m) => "_" + m.toLowerCase());
   const p = `${b}_id`;

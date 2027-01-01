@@ -21,7 +21,7 @@ async function loadAll(o: NonNullable<ReturnType<typeof op>>, path: string, quer
     out.push(...rows);
     if (!paged || rows.length < 200) break;
   }
-  return out;
+  return p.keep ? out.filter(p.keep) : out;
 }
 
 /** A tab may fill a record from another list (see Tab.pickers in nav.ts). */

@@ -29,7 +29,7 @@ errors = 0
 def call(m, p, body=None, tok=None, raw=None, ctype="application/json", quiet=(), q=None):
     """One API call. Waits and retries when rate limited; prints other errors."""
     global errors
-    url = B + p + ("?" + "&".join(f"{k}={v}" for k, v in q.items()) if q else "")
+    url = B + p + (("&" if "?" in p else "?") + "&".join(f"{k}={v}" for k, v in q.items()) if q else "")
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     for attempt in range(8):
         r = urllib.request.Request(url, method=m, data=data, headers={"Content-Type": ctype, **({"Authorization": "Bearer " + tok} if tok else {})})
@@ -79,11 +79,21 @@ def login(email):
 
 
 # --------------------------------------------------------------- names ---
-BOYS = "Aarav Vihaan Arjun Reyansh Ayaan Krishna Ishaan Shaurya Atharv Kabir Advik Rudra Dhruv Arnav Vivaan Yuvraj Pranav Aditya Karthik Rohan Siddharth Laksh Neel Om Parth Rehan Samar Tanmay Veer Yash Harsh Kunal Manav Nikhil Ritvik Sahil Tushar Uday Varun Zayan".split()
-GIRLS = "Ananya Diya Saanvi Aadhya Myra Anika Navya Kiara Pari Riya Sara Ira Avni Kavya Meher Nitya Prisha Sia Tara Vanya Aarohi Bhavya Charvi Eva Gauri Hiya Ishita Jiya Khushi Lavanya Mahi Naina Ojasvi Pihu Radhika Shreya Tanvi Urvi Vaani Zoya".split()
-LAST = "Sharma Verma Gupta Agarwal Mehta Malhotra Kapoor Khanna Bansal Arora Chopra Joshi Singh Saxena Bhatia Sethi Kohli Tandon Ahuja Sood Mittal Goel Jain Rastogi Chauhan Rawat Bisht Negi Yadav Mishra Pandey Tiwari Dubey Srivastava Nair Menon Iyer Reddy Rao Das Bose Sen Ghosh Banerjee Mukherjee Kaur Gill Sandhu Dhillon Grewal".split()
-ADULT_M = "Rajesh Sunil Amit Vikas Sanjay Manoj Rakesh Deepak Anil Ashok Naveen Pankaj Rahul Sandeep Vivek Gaurav Alok Mohit Nitin Ajay".split()
-ADULT_F = "Sunita Pooja Neha Priya Anjali Kavita Rekha Seema Shalini Swati Meenakshi Nidhi Ritu Deepa Shweta Monika Preeti Sonal Rashmi Jyoti".split()
+# Marathi first names and surnames, so every screen reads like a school in
+# Maharashtra's families: a person is always a proper name, never an ID.
+BOYS = "Aarav Aditya Advait Aniket Arnav Atharva Chinmay Harshad Hrishikesh Ishaan Kaustubh Ketan Mandar Mihir Neeraj Nikhil Ninad Omkar Parth Pranav Prathamesh Rohit Rudra Ruturaj Sahil Sanket Sarthak Shlok Shreyas Shubham Siddhesh Soham Swapnil Tejas Varad Vedant Vihaan Yash Aaryan Kabir".split()
+GIRLS = "Aarya Aditi Anaya Anushka Anvi Devyani Diya Gauri Isha Janhavi Ketaki Kimaya Madhura Manasi Mitali Mrunal Mrunmayi Mugdha Ovi Prajakta Pranali Radhika Riya Rucha Rujuta Rutuja Saanvi Sai Sakshi Sanika Shravani Shreya Shruti Snehal Swara Tanvi Tejaswini Urmila Vaishnavi Vedika".split()
+LAST = "Kulkarni Chaudhari Tavule Todkar Limbekar Borade Borkar Mudavikar Dalvi Ambekar Kakade Sarode Kale Deshmukh Deshpande Patil Jadhav Pawar Shinde Gaikwad Joshi Gokhale Apte Bhosale Kadam Salunkhe Mane More Chavan Nikam Sawant Phadke Karve Ranade Sathe Khandekar Wagh Thorat Mhatre Naik Dhole Gadgil Bapat Lele Paranjape Inamdar Shirke Datar Kolhe Bhide".split()
+ADULT_M = "Sunil Prakash Sachin Rahul Mahesh Ganesh Santosh Vinayak Milind Sanjay Nitin Sandeep Ajit Dattatray Shrikant Ravindra Anil Vijay Umesh Prashant Mangesh Dilip Yogesh Avinash Rakesh Vikram".split()
+ADULT_F = "Sunita Vaishali Pallavi Smita Madhuri Supriya Ashwini Manisha Sangeeta Rohini Anjali Varsha Swati Shubhangi Jyoti Archana Savita Vandana Meghana Kavita Rupali Deepali Sheetal Meera Anita Neha".split()
+# The demo accounts people sign in with keep their emails; these are their names.
+FIXED = {
+    "principal@gvps.test": ("Meera", "Deshpande"), "accounts@gvps.test": ("Rakesh", "Patil"),
+    "anita@gvps.test": ("Anita", "Kulkarni"), "vikram@gvps.test": ("Vikram", "Jadhav"), "parent@gvps.test": ("Sunil", "Kale"),
+    "riya@gvps.test": ("Riya", "Kale"), "aarav@gvps.test": ("Aarav", "Deshmukh"), "ishaan@gvps.test": ("Ishaan", "Pawar"),
+    "diya@gvps.test": ("Diya", "Sarode"), "kabir@gvps.test": ("Kabir", "Todkar"), "saanvi@gvps.test": ("Saanvi", "Joshi"),
+    "vihaan@gvps.test": ("Vihaan", "Kakade"), "anaya@gvps.test": ("Anaya", "Borkar"),
+}
 PLACES = ["Rohini Sector 9", "Pitampura", "Shalimar Bagh", "Model Town", "Ashok Vihar", "Prashant Vihar", "Paschim Vihar", "Janakpuri", "Dwarka Sector 12", "Mayur Vihar Phase 1", "Laxmi Nagar", "Preet Vihar", "Saket", "Malviya Nagar", "Vasant Kunj", "Karol Bagh", "Rajouri Garden", "Punjabi Bagh"]
 BLOOD = ["A+", "A+", "B+", "B+", "B+", "O+", "O+", "O+", "AB+", "A-", "B-", "O-"]
 
@@ -135,8 +145,8 @@ S = "/v1/schools/" + sch["id"]
 
 years = call("GET", S + "/academic-years", None, A) or []
 yr = next((y for y in years if y["name"] == YEAR), None) or call("POST", S + "/academic-years", {"name": YEAR, "startDate": Y_START, "endDate": Y_END, "isCurrent": True}, A)
-call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Kapoor", "phone": "+919810000001", "password": PW}, A, quiet=(409,))
-call("POST", S + "/accountants", {"email": "accounts@gvps.test", "firstName": "Rakesh", "lastName": "Gupta", "phone": "+919810000002", "password": PW}, A, quiet=(409,))
+call("POST", S + "/principals", {"email": "principal@gvps.test", "firstName": "Meera", "lastName": "Deshpande", "phone": "+919810000001", "password": PW}, A, quiet=(409,))
+call("POST", S + "/accountants", {"email": "accounts@gvps.test", "firstName": "Rakesh", "lastName": "Patil", "phone": "+919810000002", "password": PW}, A, quiet=(409,))
 
 subjects = {s["code"]: s for s in all_pages(S + "/subjects", A)}
 for name, code in SUBJECTS.items():
@@ -160,9 +170,9 @@ for std, level in STANDARDS:
 say("Planning a clash-free timetable")
 existing_teachers = {t.get("email", "").lower(): t for t in all_pages(S + "/teachers", A)}
 pool = []  # {email, first, last, subjects:set, busy:set, load}
-for email, f, l, subs in (("anita@gvps.test", "Anita", "Sharma", {"Mathematics", "EVS"}), ("vikram@gvps.test", "Vikram", "Singh", {"English", "Hindi"})):
+for email, f, l, subs in (("anita@gvps.test", "Anita", "Kulkarni", {"Mathematics", "EVS"}), ("vikram@gvps.test", "Vikram", "Jadhav", {"English", "Hindi"})):
     pool.append({"email": email, "first": f, "last": l, "subjects": set(subs), "busy": set(), "load": 0})
-used_names = {("Anita", "Sharma"), ("Vikram", "Singh"), ("Meera", "Kapoor"), ("Rakesh", "Gupta")}
+used_names = set(FIXED.values())
 
 
 def new_teacher(subject):
@@ -320,6 +330,65 @@ for std, level, sec, c in divs:
             if made % 50 == 0:
                 say(f"  {made} students")
 say(f"  {made} new students, {len(parents)} parents in all")
+
+# ------------------------------------------------------ Marathi names ---
+# A server seeded before the names were Marathi is renamed in place: the
+# demo accounts get their FIXED names; every other family (a parent and the
+# children linked to them) gets one Marathi surname, and a first name not in
+# the lists gets one that is. Names already Marathi are left alone, so a
+# rerun changes nothing. Emails and passwords do not change.
+say("Marathi names for everyone")
+renamed = 0
+
+
+def rename(path, cur, first, last):
+    global renamed
+    if (cur.get("firstName"), cur.get("lastName")) != (first, last):
+        if call("PUT", path, {"firstName": first, "lastName": last}, A) is not None:
+            cur["firstName"], cur["lastName"] = first, last
+            renamed += 1
+
+
+def pick(names, key, cur):
+    return cur if cur in names else random.Random(key).choice(names)
+
+
+for role in ("PRINCIPAL", "ACCOUNTANT"):
+    for u in all_pages(S + f"/users?role={role}", A):
+        if u.get("email", "").lower() in FIXED:
+            rename(S + f"/users/{u['id']}", u, *FIXED[u["email"].lower()])
+taken = set(FIXED.values())
+for t in all_pages(S + "/teachers", A):
+    e = t.get("email", "").lower()
+    if e in FIXED:
+        rename(S + f"/teachers/{t['userId']}", t, *FIXED[e])
+        continue
+    f, l = t.get("firstName"), t.get("lastName")
+    k = 0
+    while f not in ADULT_M + ADULT_F or l not in LAST or (f, l) in taken:
+        r = random.Random(f"{t['userId']}/{k}")
+        f, l = r.choice(ADULT_F if r.random() < 0.65 else ADULT_M), r.choice(LAST)
+        k += 1
+    taken.add((f, l))
+    rename(S + f"/teachers/{t['userId']}", t, f, l)
+all_students = all_pages(S + "/students", A)
+fam_of = {}
+for st in all_students:
+    fam_of.setdefault(st.get("parentId") or st["userId"], []).append(st)
+for key, kids in fam_of.items():
+    par = next((p for p in parents.values() if p.get("id") == key), None)
+    fixed = [FIXED[x.get("email", "").lower()] for x in kids + ([par] if par else []) if x.get("email", "").lower() in FIXED]
+    surnames = {x.get("lastName") for x in kids + ([par] if par else [])}
+    last = fixed[0][1] if fixed else (surnames.pop() if len(surnames) == 1 and None not in surnames and surnames <= set(LAST) else random.Random(key).choice(LAST))
+    for st in kids:
+        e = st.get("email", "").lower()
+        first = FIXED[e][0] if e in FIXED else pick(GIRLS if st.get("gender") == "FEMALE" else BOYS, st["userId"], st.get("firstName"))
+        rename(S + f"/students/{st['userId']}", st, first, last)
+    if par:
+        e = par.get("email", "").lower()
+        first = FIXED[e][0] if e in FIXED else pick(ADULT_M + ADULT_F, key, par.get("firstName"))
+        rename(S + f"/parents/{key}", par, first, last)
+say(f"  {renamed} names changed")
 
 # ------------------------------------------- attendance, exam and fees ---
 hols = {h["date"][:10] for h in (call("GET", S + "/holidays", None, A) or [])}
@@ -520,3 +589,6 @@ call("POST", S + "/announcements", {"title": "Annual Sports Day on 15 January", 
 
 say(f"Done: {len(divs)} divisions, {len(pool)} teachers, {sum(len(v) for v in in_class.values())} students, {len(parents)} parents. {errors} calls failed.")
 print(json.dumps({"school": sch["id"], "divisions": len(divs), "teachers": len(pool), "students": sum(len(v) for v in in_class.values()), "errors": errors}))
+if errors:
+    # Not done: setup.sh runs it again next time (it only adds what is missing).
+    sys.exit(1)
