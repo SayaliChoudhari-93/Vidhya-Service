@@ -11,6 +11,7 @@ import (
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/daily"
 )
 
 // UpdateExamRequest changes an exam. Class and subject cannot change
@@ -59,6 +60,14 @@ func (s *Service) UpdateExam(ctx context.Context, schoolID, id string, req Updat
 		d, err := time.Parse("2006-01-02", *req.ExamDate)
 		if err != nil {
 			return nil, apperrors.WithMessage(apperrors.ErrInvalidPayload, "examDate must be in YYYY-MM-DD format")
+		}
+		// An exam that already has marks cannot move into the future:
+		// marks are entered only after the exam has taken place.
+		if n, err := s.repo.CountResults(ctx, exam.ID); err != nil {
+			return nil, fmt.Errorf("exam.UpdateExam: %w", err)
+		} else if n > 0 && d.After(daily.Today(s.clock())) {
+			return nil, apperrors.WithMessage(apperrors.ErrConflict,
+				"marks are already entered for this exam, so it cannot be moved to a date that has not come yet")
 		}
 		exam.ExamDate = d
 	}
@@ -126,6 +135,9 @@ func (s *Service) resultInSchool(ctx context.Context, schoolID, examID, resultID
 func (s *Service) UpdateResult(ctx context.Context, schoolID, examID, resultID, evaluatedBy string, req UpdateResultRequest) (*model.ExamResult, error) {
 	exam, res, err := s.resultInSchool(ctx, schoolID, examID, resultID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.notBeforeExam(exam, "marks can be changed"); err != nil {
 		return nil, err
 	}
 	reason, err := checkReason(exam.MarksStage, req.Reason)

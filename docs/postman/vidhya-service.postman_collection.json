@@ -916,7 +916,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"allDivisions\": true,\n  \"customRoleId\": \"{{role_id}}\",\n  \"validFrom\": \"{{today}}\",\n  \"validUntil\": \"{{next_month}}\"\n}"
+              "raw": "{\n  \"allDivisions\": true,\n  \"customRoleId\": \"{{role_id}}\",\n  \"validFrom\": \"{{next_week}}\",\n  \"validUntil\": \"{{next_month}}\"\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL.\n\nGives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). A role holding only school-wide permissions (teachers, staff, reports) needs no divisions. ADMIN and PRINCIPAL only; only STAFF users can take a custom role. Audited.",
             "header": [
@@ -1168,7 +1168,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"classId\": \"{{class_id}}\",\n  \"examDate\": \"{{next_week}}\",\n  \"examType\": \"UNIT_TEST\",\n  \"maxMarks\": 100,\n  \"name\": \"Postman sample name\",\n  \"subjectId\": \"{{subject_id}}\"\n}"
+              "raw": "{\n  \"classId\": \"{{class_id}}\",\n  \"examDate\": \"{{today}}\",\n  \"examType\": \"UNIT_TEST\",\n  \"maxMarks\": 100,\n  \"name\": \"Postman sample name\",\n  \"subjectId\": \"{{subject_id}}\"\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nTeachers only for classes they teach. 409 if the same class, subject, type and date already has an exam.",
             "header": [
@@ -5867,7 +5867,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"examDate\": \"{{next_week}}\",\n  \"examType\": \"UNIT_TEST\",\n  \"maxMarks\": 100,\n  \"name\": \"Postman sample name\"\n}"
+              "raw": "{\n  \"examDate\": \"{{today}}\",\n  \"examType\": \"UNIT_TEST\",\n  \"maxMarks\": 100,\n  \"name\": \"Postman sample name\"\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nClass and subject cannot change. Changing `maxMarks` re-grades every result; it cannot go below marks already recorded (409).",
             "header": [

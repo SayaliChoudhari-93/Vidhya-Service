@@ -216,6 +216,9 @@ func (s *Service) RecordMarks(ctx context.Context, schoolID, examID, evaluatedBy
 	if err != nil {
 		return nil, err
 	}
+	if err := s.notBeforeExam(exam, "marks can be entered"); err != nil {
+		return nil, err
+	}
 	reason, err := checkReason(exam.MarksStage, req.Reason)
 	if err != nil {
 		return nil, err

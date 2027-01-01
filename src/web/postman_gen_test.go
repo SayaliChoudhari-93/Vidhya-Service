@@ -336,11 +336,11 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/security-incidents":          {"severity": "LOW", "dataCategories": "contact details", "detectedAt": "{{now}}"},
 	sp + "/classes":                     {"name": "Class 6", "section": "A", "gradeLevel": 6},
 	sp + "/classes/divisions":           {"name": "Class 6", "gradeLevel": 6, "divisions": []interface{}{map[string]interface{}{"section": "B"}, map[string]interface{}{"section": "C"}}},
-	sp + "/exams":                       {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_week}}"},
+	sp + "/exams":                       {"examType": string(model.ExamTypeUnitTest), "examDate": "{{today}}"}, // marks go in only once the exam has taken place
 	sp + "/fee-plans":                   {"frequency": "ANNUAL", "gradeLevels": nil},
 	sp + "/leave-requests":              {"userId": "{{teacher_id}}", "userType": "TEACHER", "toDate": "{{next_week}}"},
 	sp + "/students":                    {"parentId": nil, "dobProof": model.DOBProofBirthCertificate},
-	sp + "/staff/{user_id}/assignments": {"validFrom": "{{today}}", "allDivisions": true, "classIds": nil},
+	sp + "/staff/{user_id}/assignments": {"validFrom": "{{next_week}}", "allDivisions": true, "classIds": nil}, // today in India can already be tomorrow in UTC
 	sp + "/activities": {"category": model.ActivitySports, "capacity": 30, "registrationOpens": "{{today}}", "registrationCloses": "{{next_week}}",
 		"startDate": "{{next_week}}", "endDate": "{{next_month}}", "audience": map[string]interface{}{"gradeLevels": []int{6}},
 		"inCharges": []interface{}{map[string]interface{}{"userId": "{{teacher_id}}", "duty": "Coach"}}},
@@ -360,7 +360,7 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/students/{student_id}/parent-blocks":                       {"orderReference": "Family court order 12/2026"},
 	"PUT /v1/schools/{school_id}/classes/{class_id}":                  {"name": "Class 6", "section": "A", "gradeLevel": 6},
 	"PUT /v1/schools/{school_id}/students/{student_id}":               {"dobProof": model.DOBProofBirthCertificate, "parentId": nil},
-	"PUT /v1/schools/{school_id}/exams/{exam_id}":                     {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_week}}"},
+	"PUT /v1/schools/{school_id}/exams/{exam_id}":                     {"examType": string(model.ExamTypeUnitTest), "examDate": "{{today}}"},
 	sp + "/fee-plans/{fee_plan_id}/classes":                           {"gradeLevels": []int{6}, "classIds": nil},
 	sp + "/student-fees/{student_fee_id}/waive":                       {"amount": nil},
 	sp + "/leave-requests/{leave_id}/review":                          {"status": "APPROVED"},

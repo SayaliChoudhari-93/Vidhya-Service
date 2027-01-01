@@ -53,10 +53,10 @@ func TestUpdateExamPartialAndValidation(t *testing.T) {
 	require.Equal(t, model.ExamTypeUnitTest, got.ExamType, "omitted fields unchanged")
 	require.Equal(t, 50.0, got.MaxMarks)
 
-	got, err = svc.UpdateExam(ctx, "s1", ex.ID, exam.UpdateExamRequest{ExamType: str("FINAL"), ExamDate: str("2027-03-01")})
+	got, err = svc.UpdateExam(ctx, "s1", ex.ID, exam.UpdateExamRequest{ExamType: str("FINAL"), ExamDate: str("2026-08-01")})
 	require.NoError(t, err)
 	require.Equal(t, model.ExamTypeFinal, got.ExamType)
-	require.True(t, got.ExamDate.Equal(time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)))
+	require.True(t, got.ExamDate.Equal(time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)))
 
 	for name, req := range map[string]exam.UpdateExamRequest{
 		"empty name": {Name: str("  ")}, "bad type": {ExamType: str("ORAL")},
@@ -129,4 +129,45 @@ func TestUpdateAndDeleteResult(t *testing.T) {
 	require.Equal(t, "NOT_FOUND", code(svc.DeleteResult(ctx, "s1", ex.ID, res.ID, "")))
 	list, _ := svc.ListResultsForExam(ctx, "s1", ex.ID)
 	require.Empty(t, list)
+}
+
+// Marks go in only once the exam has taken place (the date in India), and
+// results are published only then, and only with marks entered.
+func TestNoMarksBeforeTheExam(t *testing.T) {
+	svc, ex, res := setup(t)
+	ctx := context.Background()
+	// 21 January 2027, 20:00 in Delhi.
+	svc.SetClock(func() time.Time { return time.Date(2027, 1, 21, 14, 30, 0, 0, time.UTC) })
+	future, err := svc.CreateExam(ctx, "s1", "u1", exam.CreateExamRequest{
+		Name: "Mid term", ClassID: "c1", SubjectID: "m", ExamType: "MID_TERM", ExamDate: "2027-01-22", MaxMarks: 100,
+	})
+	require.NoError(t, err)
+
+	_, err = svc.RecordMarks(ctx, "s1", future.ID, "u1", exam.RecordMarksRequest{StudentID: "st1", MarksObtained: 70})
+	require.Equal(t, "CONFLICT", code(err))
+	require.Contains(t, err.Error(), "has not taken place yet")
+	_, err = svc.RecordMarksBulk(ctx, "s1", future.ID, "u1", exam.BulkRecordMarksRequest{Results: []exam.RecordMarksRequest{{StudentID: "st1", MarksObtained: 70}}})
+	require.Equal(t, "CONFLICT", code(err))
+	_, err = svc.Publish(ctx, "s1", future.ID, "u1")
+	require.Equal(t, "CONFLICT", code(err))
+
+	// On the day itself (22 Jan, 00:30 in Delhi, still 21 Jan in UTC) marks go in.
+	svc.SetClock(func() time.Time { return time.Date(2027, 1, 21, 19, 0, 0, 0, time.UTC) })
+	_, err = svc.Publish(ctx, "s1", future.ID, "u1")
+	require.Equal(t, "CONFLICT", code(err), "no marks yet, nothing to publish")
+	require.Contains(t, err.Error(), "no marks")
+	_, err = svc.RecordMarks(ctx, "s1", future.ID, "u1", exam.RecordMarksRequest{StudentID: "st1", MarksObtained: 70})
+	require.NoError(t, err)
+	got, err := svc.Publish(ctx, "s1", future.ID, "u1")
+	require.NoError(t, err)
+	require.NotNil(t, got.PublishedAt)
+
+	// An exam with marks cannot be moved to a day that has not come.
+	_, err = svc.UpdateExam(ctx, "s1", ex.ID, exam.UpdateExamRequest{ExamDate: str("2027-02-15")})
+	require.Equal(t, "CONFLICT", code(err))
+	// A past date is fine, and so is changing a mark of a past exam.
+	_, err = svc.UpdateExam(ctx, "s1", ex.ID, exam.UpdateExamRequest{ExamDate: str("2026-07-11")})
+	require.NoError(t, err)
+	_, err = svc.UpdateResult(ctx, "s1", ex.ID, res.ID, "u1", exam.UpdateResultRequest{MarksObtained: f64(41)})
+	require.NoError(t, err)
 }

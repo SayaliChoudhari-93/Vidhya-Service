@@ -167,6 +167,72 @@ describe("daily screens", () => {
     expect(fake.calls.some((c) => c.method === "POST")).toBe(false);
   });
 
+  it("marks cannot be entered or published before the exam date", async () => {
+    setToken("t");
+    const fake = fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/exams/e1`]: { id: "e1", name: "Mid term", maxMarks: 100, examDate: "2099-01-22T00:00:00Z", marksStage: "DRAFT" },
+      [`GET ${S}/students`]: [{ userId: "a", firstName: "Aarav", lastName: "S", classId: "k1" }],
+      [`GET ${S}/exams/e1/results`]: [],
+    }));
+    renderAt("/exams/exams/marks?class_id=k1&exam_id=e1");
+    expect(await screen.findByText(/on 22 January 2099 and has not taken place yet/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Marks for Aarav")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save marks" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Publish results" })).toBeDisabled();
+    expect(fake.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("the principal publishes saved results after a confirmation", async () => {
+    setToken("t");
+    const fake = fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/exams/e1`]: { id: "e1", name: "Mid term", maxMarks: 100, examDate: "2026-10-05T00:00:00Z", marksStage: "DRAFT" },
+      [`GET ${S}/students`]: [{ userId: "a", firstName: "Aarav", lastName: "S", classId: "k1" }],
+      [`GET ${S}/exams/e1/results`]: [{ id: "r1", studentId: "a", marksObtained: 81, grade: "A" }],
+      [`POST ${S}/exams/e1/publish`]: { id: "e1", publishedAt: "2026-10-10T00:00:00Z" },
+    }));
+    renderAt("/exams/exams/marks?class_id=k1&exam_id=e1");
+    fireEvent.click(await screen.findByRole("button", { name: "Publish results" }));
+    expect(screen.getByText(/Publish the results of 1 student/)).toBeInTheDocument();
+    expect(fake.calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, publish" }));
+    await screen.findByText(/Results published/);
+    expect(fake.calls.some((c) => c.method === "POST" && c.path.endsWith("/exams/e1/publish"))).toBe(true);
+  });
+
+  it("a teacher enters marks but does not see Publish", async () => {
+    setToken("t");
+    fakeApi(base("TEACHER", {
+      [`GET ${S}/me/classes`]: [{ classId: "k1", name: "5", section: "A" }],
+      [`GET ${S}/exams/e1`]: { id: "e1", name: "Mid term", maxMarks: 100, examDate: "2026-10-05T00:00:00Z", marksStage: "DRAFT" },
+      [`GET ${S}/students`]: [{ userId: "a", firstName: "Aarav", lastName: "S", classId: "k1" }],
+      [`GET ${S}/exams/e1/results`]: [{ id: "r1", studentId: "a", marksObtained: 81, grade: "A" }],
+    }));
+    renderAt("/exams/exams/marks?class_id=k1&exam_id=e1");
+    expect(await screen.findByLabelText("Marks for Aarav")).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Publish results" })).toBeNull();
+    expect(screen.getByText(/The principal publishes the results/)).toBeInTheDocument();
+  });
+
+  it("published results: a correction needs a reason; hide and finalise are offered", async () => {
+    setToken("t");
+    const fake = fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/exams/e1`]: { id: "e1", name: "Mid term", maxMarks: 100, examDate: "2026-10-05T00:00:00Z", marksStage: "CORRECTION", publishedAt: "2026-10-10T00:00:00Z", correctionUntil: "2026-10-20T00:00:00Z" },
+      [`GET ${S}/students`]: [{ userId: "a", firstName: "Aarav", lastName: "S", classId: "k1" }],
+      [`GET ${S}/exams/e1/results`]: [{ id: "r1", studentId: "a", marksObtained: 81, grade: "A" }],
+      [`POST ${S}/exams/e1/results/bulk`]: [{ id: "r1" }],
+    }));
+    renderAt("/exams/exams/marks?class_id=k1&exam_id=e1");
+    await screen.findByRole("button", { name: "Hide results" });
+    expect(screen.getByRole("button", { name: "Finalise marks" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish results" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Marks for Aarav"), { target: { value: "84" } });
+    expect(screen.getByRole("button", { name: "Save marks" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Reason for the correction"), { target: { value: "re-check" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save marks" }));
+    await screen.findByText(/Families see the corrected marks now/);
+    expect(fake.calls.find((c) => c.method === "POST")?.body).toMatchObject({ reason: "re-check", results: [{ studentId: "a", marksObtained: 84 }] });
+  });
+
   it("fee counter: tick a due, collect, get a receipt number", async () => {
     setToken("t");
     const fake = fakeApi(base("ACCOUNTANT", {
