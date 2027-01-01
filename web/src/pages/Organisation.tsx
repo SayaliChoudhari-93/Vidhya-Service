@@ -227,10 +227,10 @@ export function AttendanceByStandardCard({ standards, divisions }: { standards: 
             {chosen && (
               <>
                 <div className="stats compact">
-                  <Stat label={`${chosen.label}, present`} value={chosen.marked ? `${Math.round(chosen.rate)}%` : "—"} icon={CalendarCheck}
-                    tone={chosen.marked && chosen.rate < 75 ? "bad" : "good"}>{(chosen.present ?? 0).toLocaleString("en-IN")} of {chosen.marked.toLocaleString("en-IN")} marks</Stat>
                   <Stat label={`${std} overall`} value={stdRow?.marked ? `${Math.round(stdRow.rate)}%` : "—"} icon={Building2} tone="info">
                     {rank ? `${chosen.label} is ${rank === 1 ? "the best" : `number ${rank}`} of ${inStd.length} divisions` : "No marks yet"}</Stat>
+                  <Stat label={`${chosen.label}, present`} value={chosen.marked ? `${Math.round(chosen.rate)}%` : "—"} icon={CalendarCheck}
+                    tone={chosen.marked && chosen.rate < 75 ? "bad" : "good"}>{(chosen.present ?? 0).toLocaleString("en-IN")} of {chosen.marked.toLocaleString("en-IN")} marks</Stat>
                 </div>
                 <HBarChart title={`Attendance in ${std}`} max={100} format={(v) => `${v}%`} highlight={chosen.label}
                   points={inStd.map((d) => ({ label: d.label, value: rateOf(d) }))} />
