@@ -542,3 +542,9 @@ a.btn { text-decoration: none; }
 .syllabus-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .syllabus-text { margin-top: 8px; padding: 12px; background: var(--ground); border-radius: var(--radius-sm); }
 .field.small { min-width: 160px; }
+/* Attendance by standard: the standard and division pickers. */
+.att-pick { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.att-pick h3 { font-size: 14px; margin: 0 0 10px; }
+.att-pick .filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.att-pick .filters select { min-width: 200px; }
+.stats.compact { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 4px 0 12px; }

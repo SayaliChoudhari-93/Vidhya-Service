@@ -182,36 +182,61 @@ export function AttendanceTrendCard({ days, schoolDays }: { days: DayRate[]; sch
  *  picks one division to see it next to the other divisions of its
  *  standard. */
 export function AttendanceByStandardCard({ standards, divisions }: { standards: StdRate[]; divisions: DivRate[] }) {
-  const [pick, setPick] = useState("");
-  const chosen = divisions.find((d) => d.classId === pick);
-  const siblings = chosen ? divisions.filter((d) => d.standard === chosen.standard) : [];
-  const groups: [string, DivRate[]][] = [];
-  for (const d of divisions) {
-    const k = d.standard ?? "";
-    const g = groups.find(([s]) => s === k);
-    if (g) g[1].push(d); else groups.push([k, [d]]);
-  }
+  // One bar per standard (Nursery to 12) keeps the chart readable; the two
+  // drop-downs below open one standard and then one of its divisions.
+  const [std, setStd] = useState("");
+  const [div, setDiv] = useState("");
+  const inStd = divisions.filter((d) => d.standard === std);
+  const stdRow = standards.find((s) => s.label === std);
+  const chosen = inStd.find((d) => d.classId === div);
+  const rateOf = (r: { rate: number; marked: number }) => (r.marked ? Math.round(r.rate) : null);
+  const rank = chosen ? [...inStd].filter((d) => d.marked).sort((x, y) => y.rate - x.rate).findIndex((d) => d.classId === chosen.classId) + 1 : 0;
   return (
     <Card title="Attendance by standard, 30 days" icon={Building2}>
       {standards.length === 0 ? <Empty>No attendance marked yet.</Empty> : (
         <>
-          <HBarChart title="Attendance by standard" max={100} format={(v) => `${v}%`}
-            points={standards.map((s) => ({ label: s.label, value: s.marked ? Math.round(s.rate) : null }))} />
+          <HBarChart title="Attendance by standard" max={100} format={(v) => `${v}%`} highlight={std || undefined}
+            points={standards.map((s) => ({ label: s.label, value: rateOf(s) }))} />
           <TableView head={["Standard", "Divisions", "Marks", "Present", "Present %"]} rows={standards.map((s) => [s.label, s.divisions, s.marked, s.present, Math.round(s.rate)])} />
-          <div style={{ borderTop: "1px solid var(--line)", marginTop: 14, paddingTop: 14 }}>
-            <label className="field" style={{ maxWidth: 320 }}><span>See one division</span>
-              <select value={pick} onChange={(e) => setPick(e.target.value)}>
-                <option value="">Choose a division</option>
-                {groups.map(([std, ds]) => <optgroup key={std} label={std}>{ds.map((d) => <option key={d.classId} value={d.classId}>{d.label}</option>)}</optgroup>)}
-              </select>
-            </label>
-            {chosen && (
+          <div className="att-pick">
+            <h3>See one standard or division</h3>
+            <div className="filters">
+              <label className="field small"><span>Standard</span>
+                <select aria-label="Standard" value={std} onChange={(e) => { setStd(e.target.value); setDiv(""); }}>
+                  <option value="">Choose a standard</option>
+                  {standards.map((s) => <option key={s.label} value={s.label}>{s.label}</option>)}
+                </select>
+              </label>
+              <label className="field small"><span>Division</span>
+                <select aria-label="Division" value={div} disabled={!std} onChange={(e) => setDiv(e.target.value)}>
+                  <option value="">{std ? `All divisions of ${std}` : "Choose a standard first"}</option>
+                  {inStd.map((d) => <option key={d.classId} value={d.classId}>{d.label}</option>)}
+                </select>
+              </label>
+            </div>
+            {stdRow && !chosen && (
               <>
-                <p style={{ margin: "10px 0 4px" }}><b>{chosen.label}</b>: {Math.round(chosen.rate)}% present{chosen.present !== undefined ? ` (${chosen.present.toLocaleString("en-IN")} of ${chosen.marked.toLocaleString("en-IN")} marks)` : ""}. Beside the other divisions of {chosen.standard}:</p>
-                <HBarChart title={`Attendance in ${chosen.standard}`} max={100} format={(v) => `${v}%`} highlight={chosen.label}
-                  points={siblings.map((d) => ({ label: d.label, value: d.marked ? Math.round(d.rate) : null }))} />
+                <div className="stats compact">
+                  <Stat label={`${std}, present`} value={stdRow.marked ? `${Math.round(stdRow.rate)}%` : "—"} icon={CalendarCheck}
+                    tone={stdRow.marked && stdRow.rate < 75 ? "bad" : "good"}>{stdRow.present.toLocaleString("en-IN")} of {stdRow.marked.toLocaleString("en-IN")} marks</Stat>
+                  <Stat label="Divisions" value={String(inStd.length)} icon={Building2} tone="info">{inStd.map((d) => d.label).join(" · ")}</Stat>
+                </div>
+                <HBarChart title={`Attendance in ${std}`} max={100} format={(v) => `${v}%`} points={inStd.map((d) => ({ label: d.label, value: rateOf(d) }))} />
               </>
             )}
+            {chosen && (
+              <>
+                <div className="stats compact">
+                  <Stat label={`${chosen.label}, present`} value={chosen.marked ? `${Math.round(chosen.rate)}%` : "—"} icon={CalendarCheck}
+                    tone={chosen.marked && chosen.rate < 75 ? "bad" : "good"}>{(chosen.present ?? 0).toLocaleString("en-IN")} of {chosen.marked.toLocaleString("en-IN")} marks</Stat>
+                  <Stat label={`${std} overall`} value={stdRow?.marked ? `${Math.round(stdRow.rate)}%` : "—"} icon={Building2} tone="info">
+                    {rank ? `${chosen.label} is ${rank === 1 ? "the best" : `number ${rank}`} of ${inStd.length} divisions` : "No marks yet"}</Stat>
+                </div>
+                <HBarChart title={`Attendance in ${std}`} max={100} format={(v) => `${v}%`} highlight={chosen.label}
+                  points={inStd.map((d) => ({ label: d.label, value: rateOf(d) }))} />
+              </>
+            )}
+            {!std && <p className="muted">Pick a standard to see its divisions, then a division to see that class on its own.</p>}
           </div>
         </>
       )}
