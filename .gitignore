@@ -38,3 +38,6 @@ go.work.sum
 
 # Python bytecode (devops/demo seed scripts)
 __pycache__/
+
+# Written by devops/demo/seed-scenarios.py on the demo server
+devops/demo/demo-scenarios.txt

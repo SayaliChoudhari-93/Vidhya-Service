@@ -107,6 +107,13 @@ if [ ! -f .seeded-green-valley ]; then
   fi
 fi
 
+# 7. Test data for every case (safe every run: adds only what is missing, and
+#    today's attendance on a new school day) -----------------------------------
+if [ -f .seeded-green-valley ]; then
+  say "Adding test cases: leave, attendance, marks, fees, complaints, meetings (about 5 minutes)"
+  python3 seed-scenarios.py || echo "(some test cases could not be added: run setup.sh again)"
+fi
+
 cat <<DONE
 
 $(printf '\033[1;32m')All done.$(printf '\033[0m')
@@ -126,6 +133,9 @@ $(printf '\033[1;32m')All done.$(printf '\033[0m')
     parents (parent.<surname><n>@gvps.test): see People > Students.
     Learning: Riya has a certificate; the Spoken English club (Rs. 10)
     has one paid, one fee due and one waiting enrolment.
+  Test cases (leave, attendance, marks, fees, complaints, meetings) and
+    who is in each: $(pwd)/demo-scenarios.txt; what to try, by login:
+    devops/demo/TESTING-THE-DEMO.md
 
   These are also saved in $(pwd)/.env (root only).
 DONE
