@@ -472,6 +472,26 @@ while marked < 5:
                 "status": rng.choices(["PRESENT", "ABSENT", "LATE", "HALF_DAY"], [92, 5, 2, 1])[0]} for s in kids]}, A)
     marked += 1
 
+say("Students on leave")
+# A few students have approved leave covering today, so the principal's
+# "Student attendance today" chart shows its purple "On leave" slice and
+# the register shows LEAVE. One more request waits for the class teacher
+# (Leave -> My class's leave). Rerunning adds nothing: a student who already
+# has a request is skipped.
+today = datetime.date.today()
+asked = {l.get("userId") for l in all_pages(S + "/leave-requests", A)}
+pick = random.Random(7)
+kids_all = [k for _, _, _, c in divs for k in in_class.get(c["id"], [])]
+on_leave = pick.sample(kids_all, min(9, len(kids_all)))
+reasons = ["Family wedding", "Fever", "Travelling to native place", "Medical check-up", "Religious festival at home"]
+for i, kid in enumerate(on_leave):
+    if kid["userId"] in asked:
+        continue
+    lr = call("POST", S + "/leave-requests", {"userId": kid["userId"], "userType": "STUDENT", "fromDate": today.isoformat(),
+        "toDate": (today + datetime.timedelta(days=1 + i % 2)).isoformat(), "reason": reasons[i % len(reasons)]}, A)
+    if lr and i < len(on_leave) - 1:  # the last one stays pending
+        call("POST", S + f"/leave-requests/{lr['id']}/review", {"status": "APPROVED"}, A)
+
 say("Unit Test 1 (Mathematics) for Classes 1 to 12")
 exams = all_pages(S + "/exams", A)
 have_exam = {(e.get("classId"), e.get("name")) for e in exams}
