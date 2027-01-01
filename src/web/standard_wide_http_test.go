@@ -29,9 +29,12 @@ func TestFeePlanByStandardAndUnbilledDivisions(t *testing.T) {
 	e.must(400, "POST", base+"/fee-plans", w.PrincipalTok, map[string]interface{}{
 		"academicYearId": year, "feeItemId": w.FeeItem, "amount": 1000, "frequency": "ANNUAL", "gradeLevels": []int{9},
 	})
-	e.must(409, "POST", base+"/fee-plans", w.PrincipalTok, map[string]interface{}{
+	clash := e.must(409, "POST", base+"/fee-plans", w.PrincipalTok, map[string]interface{}{
 		"academicYearId": year, "feeItemId": w.FeeItem, "amount": 900, "frequency": "ANNUAL", "classIds": []string{six["B"]},
 	})
+	// The message names the division, never its ID.
+	require.Contains(t, clash.Body.String(), "6-B")
+	require.NotContains(t, clash.Body.String(), six["B"])
 	e.must(200, "POST", base+"/fee-plans/"+plan.ID+"/generate", w.PrincipalTok, nil)
 
 	// 6-D opens mid-year with a student: unbilled, and the report points at

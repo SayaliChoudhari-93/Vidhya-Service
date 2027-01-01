@@ -162,3 +162,42 @@ gives a 400 asking the user to set up again.
   dispatcher logs a failure under it;
 - SQL errors are logged without values, including for raw `Scan` queries;
 - health checks are not logged.
+
+## 5b. The UI robot
+
+`tools/robot/robot.js` signs in as one role and clicks through the web
+UI like a person: every menu page and tab, every picker, then every action
+form, which it fills with sensible values and saves. It reports each form
+that did not save (with the message shown), anything the browser would not
+accept, HTTP and browser errors, and any ID on screen. It writes data, so it
+runs only against a local copy (it refuses another address unless
+`ROBOT_WRITES_OK=1`), and it skips actions that delete, lock people out or
+alert families.
+
+```sh
+cd web && npx vite --port 3000          # UI proxied to a local API with the Green Valley seed
+ROLE=TEACHER DEMO_PASSWORD=... node tools/robot/robot.js
+ROLE=ADMIN ADMIN_EMAIL=... ADMIN_PASSWORD=... node tools/robot/robot.js
+```
+
+Run it for ADMIN, PRINCIPAL, TEACHER, ACCOUNTANT, PARENT and STUDENT. A
+refusal for a duplicate or a date the robot made up is the server doing its
+job; look for forms that stay open with no message, free-text boxes where a
+choice belongs, IDs on screen and messages nobody can act on. Its first
+run found, and `web/src/test/robot-fixes.test.tsx` now pins:
+
+- a saved record (homework, exam, subject, holiday …) left the form open,
+  because a result with `createdAt` was taken for one worth showing;
+- leave asked the teacher or student to pick who it was for; a principal's
+  own leave failed on a database constraint (now a clear 400: leave is kept
+  for students and teachers);
+- a parent saw Aadhaar and category boxes they may not fill, and typed a
+  meeting's ID to answer an invitation;
+- exit reasons, data-request and child-protection statuses, consent
+  checks and custom-role permissions were free text, not choices;
+- activity in-charges, the child-protection officer and staff leavers
+  were picked from everyone, students and parents included;
+- a grading band could take a grade longer than an exam result can hold;
+- a fee-plan clash named divisions by ID; a slot message read "3h20m0s";
+- errors the person can fix said "Something went wrong" with a support
+  reference, and spoke in field names ("endsAt").

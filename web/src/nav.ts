@@ -148,7 +148,7 @@ export const SECTIONS: Section[] = [
     { id: "admissions", label: "Admissions and leavers", tabs: [
       { id: "register", label: "Admission register", ops: ["GET ~/admission-register"] },
       { id: "promotions", label: "Promotions", ops: ["GET ~/promotions", "POST ~/promotions", "POST ~/promotions/bulk"] },
-      { id: "leavers", label: "Leavers", ops: ["GET ~/departures", "POST ~/users/{user_id}/exit", "DELETE ~/users/{user_id}/exit"] },
+      { id: "leavers", label: "Leavers", pickers: { user_id: "staff_member_id" }, ops: ["GET ~/departures", "POST ~/users/{user_id}/exit", "DELETE ~/users/{user_id}/exit"] },
     ] },
   ] },
   { id: "fees", label: "Fees", pages: [
