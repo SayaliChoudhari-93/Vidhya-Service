@@ -2163,7 +2163,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"Postman sample refreshToken\"\n}"
+              "raw": "{\n  \"extend\": false,\n  \"refreshToken\": \"Postman sample refreshToken\"\n}"
             },
             "description": "Refresh tokens are single use: the response carries a new one.",
             "header": [
@@ -14978,7 +14978,7 @@
               }
             }
           ],
-          "name": "Sign out everywhere",
+          "name": "Sign out everywhere, or on this device only",
           "request": {
             "description": "**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.",
             "header": [
@@ -14996,6 +14996,14 @@
                 "v1",
                 "auth",
                 "logout"
+              ],
+              "query": [
+                {
+                  "description": "true to end only this device's session (the refresh token in the cookie or the body)",
+                  "disabled": true,
+                  "key": "device",
+                  "value": ""
+                }
               ],
               "raw": "{{baseUrl}}/v1/auth/logout"
             }

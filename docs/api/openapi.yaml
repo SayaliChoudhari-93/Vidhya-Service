@@ -516,6 +516,12 @@ components:
           type: boolean
         refreshToken:
           type: string
+        sessionEndsAt:
+          format: date-time
+          type: string
+        sessionExpiresAt:
+          format: date-time
+          type: string
         user:
           $ref: '#/components/schemas/AuthUserView'
       type: object
@@ -605,6 +611,8 @@ components:
       type: object
     AuthRefreshRequest:
       properties:
+        extend:
+          type: boolean
         refreshToken:
           type: string
       required:
@@ -5926,9 +5934,21 @@ paths:
     post:
       description: '**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STAFF, STUDENT, TEACHER.'
       operationId: postAuthLogout
+      parameters:
+        - description: true to end only this device's session (the refresh token in the cookie or the body)
+          in: query
+          name: device
+          schema:
+            type: string
       responses:
         "204":
           description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
         "401":
           content:
             application/json:
@@ -5947,7 +5967,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
-      summary: Sign out everywhere
+      summary: Sign out everywhere, or on this device only
       tags:
         - Auth
       x-roles:

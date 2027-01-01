@@ -147,6 +147,7 @@ grading bands. Tests: `src/web/onboarding_test.go`.
 |------|-------|
 | Every route requires authentication; frozen RBAC matrix | `router_security_test.go` |
 | Isolation between schools (about 40 attack cases); student, parent, teacher and principal row-level rules | `tenant_isolation_test.go` |
+| One-hour sessions extended only by Continue, the 12h hard end, a restart signing everyone out, sign-out on one device | `services/auth/auth_service_test.go`, `backend_gaps_http_test.go`, `config_test.go`, `web/src/test/session-timeout.test.tsx` |
 | Login, refresh rotation, logout, deactivation revoking sessions, role change, lockout and unlock, invite, reset, full 2FA flow | `auth_http_test.go`, `services/auth/auth_service_test.go` |
 | Onboarding (complete, atomic rollback, admin-only, 100 schools) | `onboarding_test.go` |
 | Headers, CORS, HSTS, error leakage, panics, body limit, rate limits, metrics, idempotency scoping, email fan-out and dispatch | `platform_test.go`, `platform/notify/dispatcher_test.go` |

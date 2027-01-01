@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, fillPath, getToken, keepSignedIn, onSessionExpired, restoreToken, setKeepSignedIn, setToken } from "../api/client";
+import { api, ApiError, fillPath, getToken, keepSignedIn, onSessionExpired, onSessionTimes, refreshSession, restoreToken, sessionTimes, setKeepSignedIn, setToken, type SessionTimes } from "../api/client";
 
 function reply(status: number, body: unknown, headers: Record<string, string> = { "Content-Type": "application/json" }) {
   return vi.fn().mockResolvedValue(new Response(body === undefined ? null : JSON.stringify(body), { status, headers }));
@@ -125,15 +125,34 @@ describe("keep me signed in (refresh token in an httpOnly cookie)", () => {
     expect(expired).not.toHaveBeenCalled();
   });
 
-  it("without the choice, an expired token signs the user out (no refresh call)", async () => {
+  it("a background refresh never extends the session; Continue does, and the times are kept for the prompt", async () => {
     setToken("old");
-    const f = reply(401, { error: { code: "UNAUTHORIZED", message: "expired" } });
+    const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    const f = vi.fn()
+      .mockResolvedValueOnce(json(200, { accessToken: "a1", sessionExpiresAt: "2030-01-01T10:00:00Z", sessionEndsAt: "2030-01-01T21:00:00Z" }))
+      .mockResolvedValueOnce(json(200, { accessToken: "a2", sessionExpiresAt: "2030-01-01T11:00:00Z", sessionEndsAt: "2030-01-01T21:00:00Z" }));
     vi.stubGlobal("fetch", f);
-    const expired = vi.fn();
-    onSessionExpired(expired);
-    await expect(api("GET", "/v1/schools/s1/students")).rejects.toBeInstanceOf(ApiError);
-    expect(f).toHaveBeenCalledTimes(1);
-    expect(expired).toHaveBeenCalled();
+    const seen: (SessionTimes | null)[] = [];
+    const off = onSessionTimes((t) => seen.push(t));
+    expect(await refreshSession()).toBe("a1");
+    expect(f.mock.calls[0][1].body).toBeUndefined();
+    expect(sessionTimes()).toEqual({ expiresAt: Date.parse("2030-01-01T10:00:00Z"), endsAt: Date.parse("2030-01-01T21:00:00Z") });
+    expect(await refreshSession(true)).toBe("a2");
+    expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ extend: true });
+    expect(sessionTimes()?.expiresAt).toBe(Date.parse("2030-01-01T11:00:00Z"));
+    expect(seen).toHaveLength(2);
+    setToken(null); // signing out forgets the times
+    expect(sessionTimes()).toBeNull();
+    off();
+  });
+
+  it("sign-out sends the cookie header so the server can end this device's session", async () => {
+    const f = reply(204, undefined);
+    vi.stubGlobal("fetch", f);
+    setToken("t");
+    await api("POST", "/v1/auth/logout", { query: { device: true } });
+    expect(f.mock.calls[0][0]).toBe("/vidhyaservice/v1/auth/logout?device=true");
+    expect(f.mock.calls[0][1].headers["X-Refresh-Transport"]).toBe("cookie");
   });
 
   it("a refused refresh forgets the choice and signs out", async () => {

@@ -4,18 +4,55 @@
 //   - The access token lives in memory and in sessionStorage (this tab
 //     only, gone when it closes). It is never put in a URL, a cookie set by
 //     script, or localStorage, and never logged.
-//   - "Keep me signed in" asks the server for a refresh token as an
-//     httpOnly, SameSite=Strict cookie (X-Refresh-Transport: cookie). Page
-//     scripts never see it; the API answers sign-in without it in the body.
-//     When the access token expires (or a new tab opens), one silent
-//     POST /v1/auth/refresh gets a new one from that cookie. Only the choice
-//     ("vidhya.keep") is kept in localStorage, never a token.
+//   - Every sign-in opens a session whose refresh token is an httpOnly,
+//     SameSite=Strict cookie (X-Refresh-Transport: cookie); page scripts
+//     never see it. "Keep me signed in" only makes that cookie outlive the
+//     browser. When the access token expires (or a new tab opens), one
+//     silent POST /v1/auth/refresh gets a new one from that cookie.
+//   - A session lasts an hour. A silent refresh never extends it: only the
+//     user choosing "Continue" does (refreshSession(true)), up to the
+//     session's hard end. The times are kept here so SessionTimeout can ask
+//     in time. Only the "keep" choice is in localStorage, never a token.
 //   - Every error shows the requestId so the user can quote it to support.
 export const API_PREFIX = "/vidhyaservice";
 const KEY = "vidhya.session";
 const KEEP = "vidhya.keep";
 // Sign-in calls that may return a refresh token: ask for it as a cookie.
-const COOKIE_TRANSPORT = /^\/v1\/auth\/(login|refresh|mfa\/verify|mfa\/enable)$/;
+// Logout sends it too, so "sign out here" can end this device's session.
+const COOKIE_TRANSPORT = /^\/v1\/auth\/(login|refresh|logout|mfa\/verify|mfa\/enable)$/;
+const TIMES = "vidhya.sessionTimes";
+
+/** When the session ends unless continued, and its hard end (ms since epoch). */
+export interface SessionTimes { expiresAt: number; endsAt: number }
+let times: SessionTimes | null = null;
+const timeListeners = new Set<(t: SessionTimes | null) => void>();
+
+/** The current session's times, if known (this tab). */
+export function sessionTimes(): SessionTimes | null {
+  if (!times) {
+    try { times = JSON.parse(sessionStorage.getItem(TIMES) || "null"); } catch { times = null; }
+  }
+  return times;
+}
+/** Be told when the session's times change; returns the unsubscribe. */
+export function onSessionTimes(fn: (t: SessionTimes | null) => void): () => void {
+  timeListeners.add(fn);
+  return () => { timeListeners.delete(fn); };
+}
+function setTimes(t: SessionTimes | null) {
+  times = t;
+  if (t) sessionStorage.setItem(TIMES, JSON.stringify(t));
+  else sessionStorage.removeItem(TIMES);
+  timeListeners.forEach((fn) => fn(t));
+}
+/** Record the session times a sign-in or refresh answered with. */
+function noteSession(b: unknown) {
+  const r = b as { sessionExpiresAt?: string; sessionEndsAt?: string } | null;
+  if (!r?.sessionExpiresAt) return;
+  const expiresAt = Date.parse(r.sessionExpiresAt);
+  const endsAt = r.sessionEndsAt ? Date.parse(r.sessionEndsAt) : expiresAt;
+  if (!Number.isNaN(expiresAt)) setTimes({ expiresAt, endsAt });
+}
 
 /** Did the user ask to stay signed in on this device? (A choice, not a secret.) */
 export function keepSignedIn(): boolean {
@@ -26,18 +63,22 @@ export function setKeepSignedIn(on: boolean) {
 }
 
 let refreshing: Promise<string | null> | null = null;
-/** One silent refresh from the httpOnly cookie; concurrent callers share it. */
-export function refreshSession(): Promise<string | null> {
-  if (!keepSignedIn()) return Promise.resolve(null);
-  refreshing ??= fetch(API_PREFIX + "/v1/auth/refresh", {
+/** A refresh from the httpOnly cookie; concurrent silent callers share it.
+ * With extend (the user chose "Continue") the session runs another hour. */
+export function refreshSession(extend = false): Promise<string | null> {
+  const run = () => fetch(API_PREFIX + "/v1/auth/refresh", {
     method: "POST", credentials: "same-origin",
-    headers: { Accept: "application/json", "X-Refresh-Transport": "cookie" },
+    headers: { Accept: "application/json", "X-Refresh-Transport": "cookie", ...(extend ? { "Content-Type": "application/json" } : {}) },
+    body: extend ? JSON.stringify({ extend: true }) : undefined,
   }).then(async (r) => {
     if (!r.ok) { setKeepSignedIn(false); return null; }
     const b = (await r.json()) as { accessToken?: string };
+    noteSession(b);
     if (b.accessToken) setToken(b.accessToken);
     return b.accessToken ?? null;
-  }).catch(() => null).finally(() => { refreshing = null; });
+  }).catch(() => null);
+  if (extend) return (refreshing ?? Promise.resolve(null)).then(run);
+  refreshing ??= run().finally(() => { refreshing = null; });
   return refreshing;
 }
 
@@ -55,7 +96,10 @@ let onUnauthorized: (() => void) | null = null;
 export function setToken(t: string | null) {
   token = t;
   if (t) sessionStorage.setItem(KEY, t);
-  else sessionStorage.removeItem(KEY);
+  else {
+    sessionStorage.removeItem(KEY);
+    setTimes(null);
+  }
 }
 export function restoreToken(): string | null {
   token = sessionStorage.getItem(KEY);
@@ -104,7 +148,7 @@ export async function api<T = unknown>(method: string, path: string, opts: Reque
     let b: ApiErrorBody = {};
     try { b = await res.json(); } catch { /* not JSON */ }
     // An expired access token: refresh once from the cookie and try again.
-    if (res.status === 401 && t && opts.token === undefined && !path.startsWith("/v1/auth/") && keepSignedIn()) {
+    if (res.status === 401 && t && opts.token === undefined && !path.startsWith("/v1/auth/")) {
       const fresh = await refreshSession();
       if (fresh) return api<T>(method, path, { ...opts, token: fresh });
     }
@@ -114,7 +158,10 @@ export async function api<T = unknown>(method: string, path: string, opts: Reque
   if (opts.raw) return res as unknown as T;
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("Content-Type") || "";
-  return (type.includes("json") ? res.json() : res.text()) as Promise<T>;
+  if (!type.includes("json")) return res.text() as Promise<T>;
+  const body = await res.json();
+  if (COOKIE_TRANSPORT.test(path)) noteSession(body);
+  return body as T;
 }
 
 /** Download a CSV or PDF the API returns, without putting the token in a URL. */

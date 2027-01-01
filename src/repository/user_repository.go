@@ -104,6 +104,26 @@ func (r *UserRepository) UpdateColumns(ctx context.Context, id string, cols map[
 
 // RevokeSessions bumps the token version (invalidating every access token)
 // and deletes all refresh tokens for the user.
+// RevokeAllSessions ends every session of every user: all token versions
+// move on and all refresh tokens are deleted. It returns how many refresh
+// tokens were deleted.
+func (r *UserRepository) RevokeAllSessions(ctx context.Context) (int64, error) {
+	var n int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.User{}).Where("1 = 1").
+			UpdateColumn("token_version", gorm.Expr("token_version + 1")).Error; err != nil {
+			return err
+		}
+		res := tx.Where("1 = 1").Delete(&model.RefreshToken{})
+		n = res.RowsAffected
+		return res.Error
+	})
+	if err != nil {
+		return 0, fmt.Errorf("UserRepository.RevokeAllSessions: %w", err)
+	}
+	return n, nil
+}
+
 func (r *UserRepository) RevokeSessions(ctx context.Context, id string) error {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&model.User{}).Where("id = ?", id).

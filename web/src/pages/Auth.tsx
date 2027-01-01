@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CalendarCheck, IndianRupee, ShieldCheck, Users } from "lucide-react";
 import { api, setKeepSignedIn } from "../api/client";
+import { SIGNED_OUT_REASON } from "../components/SessionTimeout";
 import { useSession } from "../session";
 import { Button, ErrorNote } from "../components/ui";
 
@@ -50,6 +51,14 @@ export function Login() {
   const [err, setErr] = useState<unknown>(null);
   const [warn, setWarn] = useState<string | null>(null);
   const [keep, setKeep] = useState(false);
+  // Why the last session ended (the hour ran out, or the hard end), once.
+  const [ended] = useState<string | null>(() => {
+    try {
+      const r = sessionStorage.getItem(SIGNED_OUT_REASON);
+      sessionStorage.removeItem(SIGNED_OUT_REASON);
+      return r;
+    } catch { return null; }
+  });
 
   const finish = async (r: LoginResponse) => {
     if (r.mfaRequired && r.mfaToken) return setMfaToken(r.mfaToken);
@@ -102,6 +111,7 @@ export function Login() {
   return (
     <Frame title="Sign in" sub="Use the email your school registered for you.">
       <form className="form" onSubmit={submit}>
+        {ended && <div className="note info" role="status">{ended === "idle" ? "You were signed out because the session was not continued within the hour. Sign in again to go on." : "Your session has ended. Sign in again to go on."}</div>}
         <label className="field"><span>Email</span><input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
         <label className="field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
         <label className="check"><span className="switch"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /><span /></span>Keep me signed in on this device</label>

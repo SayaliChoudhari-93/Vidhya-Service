@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"vidhya-service/src/app"
 	"vidhya-service/src/services/auth"
@@ -37,7 +38,13 @@ func refreshCookiePath(a *app.App) string {
 // the cookie when the client asked for it.
 func writeSession(w http.ResponseWriter, r *http.Request, a *app.App, resp *auth.LoginResponse) {
 	if resp != nil && resp.RefreshToken != "" && wantsRefreshCookie(r) {
-		maxAge := int(a.Config.JWT.RefreshTokenDuration.Seconds())
+		// "Keep me signed in": the cookie survives closing the browser, up to
+		// the session's hard end. Otherwise it is a browser-session cookie.
+		// Either way the server ends the session on time.
+		maxAge := 0
+		if resp.Remember && resp.SessionEndsAt != nil {
+			maxAge = int(time.Until(*resp.SessionEndsAt).Seconds())
+		}
 		http.SetCookie(w, &http.Cookie{
 			Name:     refreshCookieName,
 			Value:    resp.RefreshToken,

@@ -52,7 +52,7 @@ func handleRefresh(a *app.App) http.HandlerFunc {
 				return
 			}
 		}
-		resp, err := a.AuthService.Refresh(r.Context(), refreshTokenFrom(r, req.RefreshToken))
+		resp, err := a.AuthService.Refresh(r.Context(), refreshTokenFrom(r, req.RefreshToken), req.Extend)
 		if err != nil {
 			if wantsRefreshCookie(r) {
 				clearRefreshCookie(w, a)
@@ -119,6 +119,24 @@ func handleChangePassword(a *app.App) http.HandlerFunc {
 func handleLogout(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims := ClaimsFromContext(r.Context())
+		// ?device=true ends only this device's session (the refresh token in
+		// the cookie or the body); the caller discards its access token.
+		if r.URL.Query().Get("device") == "true" {
+			var req auth.RefreshRequest
+			if r.ContentLength != 0 {
+				if err := util.DecodeJSON(r, &req); err != nil {
+					util.WriteError(w, r, err)
+					return
+				}
+			}
+			if err := a.AuthService.LogoutDevice(r.Context(), claims.UserID, refreshTokenFrom(r, req.RefreshToken)); err != nil {
+				util.WriteError(w, r, err)
+				return
+			}
+			clearRefreshCookie(w, a)
+			util.WriteNoContent(w)
+			return
+		}
 		if err := a.AuthService.Logout(r.Context(), claims.UserID); err != nil {
 			util.WriteError(w, r, err)
 			return

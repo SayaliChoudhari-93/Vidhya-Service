@@ -803,7 +803,10 @@ full annotated list and defaults) — `config.Read()` in `src/config`.
 | `APP_SERVER_URL_PREFIX` | `/vidhyaservice` | Path prefix for all routes |
 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASS` / `DB_NAME` | `localhost` / `55432` (local compose) / `appuser` / `appuser` / `vidhyadb` | Postgres connection |
 | `JWT_SECRET` | *(dev placeholder — change it!)* | HMAC signing key |
-| `JWT_ACCESS_TOKEN_DURATION` | `2h` | Access token lifetime |
+| `JWT_ACCESS_TOKEN_DURATION` | `15m` | Access token lifetime (at most `1h`; never longer than the session) |
+| `AUTH_SESSION_IDLE_TIMEOUT` | `1h` | A session ends this long after sign-in or the last **Continue** (5m to 1h). Background refreshes do not extend it |
+| `AUTH_SESSION_MAX_LIFETIME` | `12h` | Hard end of every session, even if the user keeps continuing |
+| `AUTH_END_SESSIONS_ON_START` | `true` | A restart or deploy signs everyone out (must be `true` outside local and test) |
 | `REDIS_ENABLED` | `false` | Set `true` to connect Redis (currently no code path uses it) |
 | `KAFKA_ENABLED` | `false` | Set `true` to connect Kafka (currently no code path uses it) |
 | `SEED_ADMIN_ENABLED` | `true` | Auto-create the default admin user |
@@ -952,7 +955,7 @@ Then remove any stale `export GOROOT=...` from your `~/.bashrc` or `~/.profile`.
 **API returns `401 Unauthorized`**
 Missing/expired/garbled `Authorization: Bearer <token>` header. Re-run
 `/v1/auth/login`; tokens expire after `JWT_ACCESS_TOKEN_DURATION` (default
-2h).
+15m) or when the session ends (an hour without Continue, or a restart).
 
 **API returns `403 Forbidden`**
 The route enforces RBAC (`RequireRoles` in `src/web/router.go`) and/or

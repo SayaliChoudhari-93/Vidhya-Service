@@ -85,7 +85,7 @@ Parameters:
     Default: vidhya-service
   JwtAccessTokenDuration:
     Type: String
-    Default: 2h
+    Default: 15m
   LogLevel:
     Type: String
     AllowedValues: [DEBUG, INFO, WARN, ERROR]

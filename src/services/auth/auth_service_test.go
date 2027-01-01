@@ -114,7 +114,11 @@ func TestLoginSuccess(t *testing.T) {
 	resp, err := f.svc.Login(context.Background(), auth.LoginRequest{Email: "Teacher@School.test", Password: goodPassword})
 	require.NoError(t, err)
 	require.NotEmpty(t, resp.AccessToken)
-	require.Empty(t, resp.RefreshToken, "no refresh token unless rememberDevice")
+	// Every sign-in opens a session that can be continued; "keep me signed
+	// in" only decides whether the browser cookie outlives the browser.
+	require.NotEmpty(t, resp.RefreshToken)
+	require.NotNil(t, resp.SessionExpiresAt)
+	require.False(t, resp.Remember)
 	require.Equal(t, u.ID, resp.User.ID)
 
 	claims, err := f.issuer.ParseAccessToken(resp.AccessToken)
@@ -172,13 +176,13 @@ func TestRefreshTokenRotationRejectsReplay(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, resp.RefreshToken)
 
-	next, err := f.svc.Refresh(ctx, resp.RefreshToken)
+	next, err := f.svc.Refresh(ctx, resp.RefreshToken, false)
 	require.NoError(t, err)
 	require.NotEqual(t, resp.RefreshToken, next.RefreshToken, "refresh token must rotate")
 
-	_, err = f.svc.Refresh(ctx, resp.RefreshToken)
+	_, err = f.svc.Refresh(ctx, resp.RefreshToken, false)
 	require.Error(t, err, "an already-used refresh token must be rejected")
-	_, err = f.svc.Refresh(ctx, next.RefreshToken)
+	_, err = f.svc.Refresh(ctx, next.RefreshToken, false)
 	require.NoError(t, err)
 }
 
@@ -341,7 +345,7 @@ func TestLogoutRevokesAllSessions(t *testing.T) {
 	ctx := context.Background()
 	resp, _ := f.svc.Login(ctx, auth.LoginRequest{Email: u.Email, Password: goodPassword, RememberDevice: true})
 	require.NoError(t, f.svc.Logout(ctx, u.ID))
-	_, err := f.svc.Refresh(ctx, resp.RefreshToken)
+	_, err := f.svc.Refresh(ctx, resp.RefreshToken, false)
 	require.Error(t, err)
 	after, _ := f.users.GetByID(ctx, u.ID)
 	require.Equal(t, 1, after.TokenVersion)
@@ -572,5 +576,89 @@ func TestEnableMFAWithUnreadablePendingSecretAsksToStartAgain(t *testing.T) {
 	setup, err := f.svc.SetupMFA(ctx, u.ID)
 	require.NoError(t, err)
 	_, err = f.svc.EnableMFA(ctx, u.ID, f.code(t, setup.Secret))
+	require.NoError(t, err)
+}
+
+// A session lasts SessionIdle. A plain refresh (the app renewing its access
+// token in the background) keeps the session's end, so an unattended screen
+// is signed out on time; no access token outlives the session.
+func TestSessionEndsAfterIdleTimeWithoutContinue(t *testing.T) {
+	f := newFixture(t, auth.Options{SessionIdle: 10 * time.Minute, SessionMax: time.Hour})
+	u := f.user(t, "idle@test.local", model.RoleTeacher, goodPassword)
+	ctx := context.Background()
+
+	resp, err := f.svc.Login(ctx, auth.LoginRequest{Email: u.Email, Password: goodPassword})
+	require.NoError(t, err)
+	end := *resp.SessionExpiresAt
+	require.WithinDuration(t, f.clock.t.Add(10*time.Minute), end, time.Second)
+	require.False(t, resp.ExpiresAt.After(end.Add(time.Second)), "the access token must not outlive the session")
+
+	f.clock.t = f.clock.t.Add(8 * time.Minute)
+	next, err := f.svc.Refresh(ctx, resp.RefreshToken, false)
+	require.NoError(t, err)
+	// (Postgres keeps microseconds, so allow a millisecond.)
+	require.WithinDuration(t, end, *next.SessionExpiresAt, time.Millisecond, "a background refresh must not extend the session")
+
+	f.clock.t = f.clock.t.Add(3 * time.Minute) // 11 minutes after sign-in
+	_, err = f.svc.Refresh(ctx, next.RefreshToken, false)
+	require.Equal(t, "UNAUTHORIZED", appCode(err))
+	_, err = f.svc.Refresh(ctx, next.RefreshToken, true)
+	require.Error(t, err, "an ended session cannot be continued")
+}
+
+// Choosing to continue gives another SessionIdle, never past SessionMax
+// after sign-in; after that the user must sign in again.
+func TestContinueExtendsUpToTheHardEnd(t *testing.T) {
+	f := newFixture(t, auth.Options{SessionIdle: 10 * time.Minute, SessionMax: 25 * time.Minute})
+	u := f.user(t, "cont@test.local", model.RoleTeacher, goodPassword)
+	ctx := context.Background()
+	signIn := f.clock.t
+
+	resp, err := f.svc.Login(ctx, auth.LoginRequest{Email: u.Email, Password: goodPassword})
+	require.NoError(t, err)
+	require.WithinDuration(t, signIn.Add(25*time.Minute), *resp.SessionEndsAt, time.Second)
+
+	f.clock.t = signIn.Add(9 * time.Minute)
+	r2, err := f.svc.Refresh(ctx, resp.RefreshToken, true)
+	require.NoError(t, err)
+	require.WithinDuration(t, signIn.Add(19*time.Minute), *r2.SessionExpiresAt, time.Second)
+
+	f.clock.t = signIn.Add(18 * time.Minute)
+	r3, err := f.svc.Refresh(ctx, r2.RefreshToken, true)
+	require.NoError(t, err)
+	require.WithinDuration(t, signIn.Add(25*time.Minute), *r3.SessionExpiresAt, time.Second, "continuing stops at the hard end")
+
+	f.clock.t = signIn.Add(25 * time.Minute)
+	_, err = f.svc.Refresh(ctx, r3.RefreshToken, true)
+	require.Equal(t, "UNAUTHORIZED", appCode(err))
+}
+
+// A restart ends every session: old access tokens carry a stale version and
+// old refresh tokens are gone.
+func TestEndAllSessionsSignsEveryoneOut(t *testing.T) {
+	f := newFixture(t, auth.Options{})
+	a := f.user(t, "a@test.local", model.RoleTeacher, goodPassword)
+	b := f.user(t, "b@test.local", model.RoleAccountant, goodPassword)
+	ctx := context.Background()
+	ra, err := f.svc.Login(ctx, auth.LoginRequest{Email: a.Email, Password: goodPassword, RememberDevice: true})
+	require.NoError(t, err)
+	rb, err := f.svc.Login(ctx, auth.LoginRequest{Email: b.Email, Password: goodPassword})
+	require.NoError(t, err)
+
+	n, err := f.svc.EndAllSessions(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, n)
+
+	for _, r := range []*auth.LoginResponse{ra, rb} {
+		_, err = f.svc.Refresh(ctx, r.RefreshToken, true)
+		require.Equal(t, "UNAUTHORIZED", appCode(err))
+		claims, err := f.issuer.ParseAccessToken(r.AccessToken)
+		require.NoError(t, err)
+		live, err := f.users.GetByID(ctx, claims.UserID)
+		require.NoError(t, err)
+		require.NotEqual(t, live.TokenVersion, claims.Version, "the old access token must no longer match")
+	}
+	// Signing in again works.
+	_, err = f.svc.Login(ctx, auth.LoginRequest{Email: a.Email, Password: goodPassword})
 	require.NoError(t, err)
 }
