@@ -99,9 +99,12 @@ func TestSensitiveProfileRolesAndMasking(t *testing.T) {
 	var raw map[string]interface{}
 	require.NoError(t, e.a.DB.Table("student_sensitive_profiles").Where("student_user_id = ?", w.Student1).Take(&raw).Error)
 	dump, _ := json.Marshal(raw)
-	for _, plain := range []string{n, "EWS", "Peanuts", "Asthma", "eyesight"} {
+	for _, plain := range []string{n, "Peanuts", "Asthma", "eyesight"} {
 		require.NotContains(t, string(dump), plain)
 	}
+	// A short value can turn up by chance inside random base64 ciphertext;
+	// as a whole JSON value (in quotes, never in base64) it must not.
+	require.NotContains(t, string(dump), `"EWS"`)
 }
 
 // A parent may update medical details directly (no approval), but not
