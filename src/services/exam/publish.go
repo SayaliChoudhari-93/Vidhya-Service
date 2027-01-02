@@ -8,6 +8,7 @@ import (
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/daily"
 )
 
 // The life of an exam's marks (see model.Exam.Stage):
@@ -41,6 +42,18 @@ func (s *Service) examForMarks(ctx context.Context, schoolID, id string) (*model
 			"the marks of this exam are final and can no longer be changed by anyone")
 	}
 	return e, nil
+}
+
+// notBeforeExam refuses marks (and publishing) before the exam has taken
+// place: the exam date, in India, must be today or earlier.
+func (s *Service) notBeforeExam(e *model.Exam, what string) error {
+	today := daily.Today(s.clock())
+	d := time.Date(e.ExamDate.Year(), e.ExamDate.Month(), e.ExamDate.Day(), 0, 0, 0, 0, time.UTC)
+	if d.After(today) {
+		return apperrors.WithMessage(apperrors.ErrConflict, fmt.Sprintf(
+			"this exam is on %s and has not taken place yet: %s only from that day", e.ExamDate.Format("2 Jan 2006"), what))
+	}
+	return nil
 }
 
 // editableExam loads an exam whose details (name, date, maximum marks) may
@@ -79,6 +92,16 @@ func (s *Service) Publish(ctx context.Context, schoolID, id, actorID string) (*m
 	}
 	if e.PublishedAt != nil {
 		return nil, apperrors.WithMessage(apperrors.ErrConflict, "results of this exam are already published")
+	}
+	if err := s.notBeforeExam(e, "results can be published"); err != nil {
+		return nil, err
+	}
+	n, err := s.repo.CountResults(ctx, e.ID)
+	if err != nil {
+		return nil, fmt.Errorf("exam.Publish: %w", err)
+	}
+	if n == 0 {
+		return nil, apperrors.WithMessage(apperrors.ErrConflict, "no marks have been entered for this exam yet; enter the marks before publishing the results")
 	}
 	now := s.clock()
 	fields := map[string]interface{}{"published_at": now, "published_by": actorID}

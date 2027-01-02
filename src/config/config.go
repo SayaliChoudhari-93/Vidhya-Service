@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/mail"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -124,11 +125,20 @@ type ServerConfig struct {
 	MediaS3URL      string
 	MediaS3Region   string
 	MediaS3Endpoint string // S3-compatible stores only (MinIO); empty for AWS
-	// PaymentGateway takes premium course fees online: "" (off: families
-	// pay at the school office) or "demo" (a test payment that moves no
-	// money; refused outside local and test). A real gateway comes later.
+	// PaymentGateway takes Premium Pro fees online: "" (off: the student
+	// pays ProUPIID and gives the reference) or "demo" (a test payment that
+	// moves no money; refused outside local and test). A real gateway
+	// comes later.
 	PaymentGateway string
+	// ProUPIID is the company's UPI ID that Premium Pro fees are paid to
+	// (LEARNING_PRO_UPI_ID, e.g. "company@okhdfc"); ProPayeeName the name
+	// shown with it. Empty: Premium Pro cannot be paid yet (demo aside).
+	ProUPIID     string
+	ProPayeeName string
 }
+
+// upiIDPattern is a UPI ID: name@bank.
+var upiIDPattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$`)
 
 // DatabaseConfig configures the Postgres connection (works for local Postgres
 // today, and for AWS Aurora PostgreSQL once DB_HOST/DB_* are pointed at it).
@@ -205,6 +215,8 @@ func Read() (*Configuration, error) {
 			MediaS3Region:      getEnv("MEDIA_S3_REGION", "ap-south-1"),
 			MediaS3Endpoint:    getEnv("MEDIA_S3_ENDPOINT", ""),
 			PaymentGateway:     strings.ToLower(strings.TrimSpace(getEnv("LEARNING_PAYMENT_GATEWAY", ""))),
+			ProUPIID:           strings.TrimSpace(getEnv("LEARNING_PRO_UPI_ID", "")),
+			ProPayeeName:       strings.TrimSpace(getEnv("LEARNING_PRO_PAYEE_NAME", "")),
 		},
 		Database: DatabaseConfig{
 			Host:               getEnv("DB_HOST", "localhost"),
@@ -389,7 +401,13 @@ func (c *Configuration) validate() error {
 		return fmt.Errorf("LOG_FORMAT must be TEXT or JSON")
 	}
 	if c.Server.PaymentGateway != "" && c.Server.PaymentGateway != "demo" {
-		return fmt.Errorf("LEARNING_PAYMENT_GATEWAY must be empty (pay at the school office) or demo")
+		return fmt.Errorf("LEARNING_PAYMENT_GATEWAY must be empty (pay by UPI and give the reference) or demo")
+	}
+	if c.Server.ProUPIID != "" && !upiIDPattern.MatchString(c.Server.ProUPIID) {
+		return fmt.Errorf("LEARNING_PRO_UPI_ID must be a UPI ID such as company@okhdfc")
+	}
+	if len([]rune(c.Server.ProPayeeName)) > 60 {
+		return fmt.Errorf("LEARNING_PRO_PAYEE_NAME must be at most 60 characters")
 	}
 	if _, err := c.Mail.FromAddress(); err != nil {
 		return err

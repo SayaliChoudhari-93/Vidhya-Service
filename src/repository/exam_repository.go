@@ -215,6 +215,15 @@ func (r *ExamRepository) MaxMarksRecorded(ctx context.Context, examID string) (f
 	return *out.M, nil
 }
 
+// CountResults is how many students have marks for the exam.
+func (r *ExamRepository) CountResults(ctx context.Context, examID string) (int64, error) {
+	var n int64
+	if err := r.db.WithContext(ctx).Model(&model.ExamResult{}).Where("exam_id = ?", examID).Count(&n).Error; err != nil {
+		return 0, fmt.Errorf("ExamRepository.CountResults: %w", err)
+	}
+	return n, nil
+}
+
 // GetResultInExam loads a result only if it belongs to examID.
 func (r *ExamRepository) GetResultInExam(ctx context.Context, resultID, examID string) (*model.ExamResult, error) {
 	var res model.ExamResult

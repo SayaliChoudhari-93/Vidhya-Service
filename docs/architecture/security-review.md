@@ -303,6 +303,67 @@ Tested by `sensitive_profile_http_test.go`, `retention_http_test.go`,
 `parent_blocks_http_test.go` and the `sensitive` and `retention` service
 tests, on SQLite and Postgres.
 
+## 16. Premium Pro: paid courses hidden from the school (January 2027)
+
+Premium Pro courses are sold by the company to families. The school must
+not learn who bought what.
+
+- **Routes without a school.** Enrolling, paying, playing, progress and the
+  admin's decisions are under `/v1/learning/pro…` and `/v1/learning/pro-enrolments…`.
+  The school ID is taken from the caller's token, never the path.
+- **Audit rows without a school.** `AuditWrites` stores these writes (and
+  refused attempts) with no `school_id`; the principal's audit log filters
+  strictly by school, so it never lists them.
+- **In-app notices only.** The family is told in the app; nothing goes to the
+  school's email outbox, which the principal can list.
+- **Left out of school views.** For every school role a Premium Pro course
+  is 404, and its progress and certificates are removed from the student's
+  learning, certificate list and certificate PDF.
+- **Payments.** The amount is fixed at enrolment. Only the student or their
+  own parent submits a reference, only while it is due; a reference can be
+  used once (unique in the database). Only the platform admin approves, from
+  the paid state only; refusing and withdrawing need a reason. The company's
+  UPI ID is validated at start-up; with none set, payment is refused rather
+  than sent anywhere.
+- **Database.** Constraints (changelog 047) stop a school course being
+  Premium or Premium Pro, and any course but Premium Pro having a price;
+  the service also requires a Premium Pro fee of at least ₹1.
+
+Tested by `learning_pro_http_test.go`, which also reads the principal's audit
+log and notifications and checks that no enrolment ID, course title,
+reference or Premium Pro action appears. By the owner's decision, payment
+records are deleted with the student's data after the retention period,
+and no parent consent is needed to enrol.
+
+
+## 17. The school buys the Premium package (January 2027)
+
+- **Who may do what.** Prices (the price list and a school's own prices)
+  and decisions on orders are the platform admin's alone (`adminOnly`). The
+  school's orders are under `/v1/schools/{school_id}/premium-package/orders`
+  for ADMIN and PRINCIPAL only: `resolveSchoolID` pins the school and the
+  order id is proved to belong to it (`own(ResPackageOrder)`), so another
+  school's principal gets 403 and another school's order 404. Teachers, the
+  accountant, students and parents get 403 on every package route.
+- **Money.** The amount is copied onto the order when it is placed, from
+  the school's price then, so changing a price cannot change what an open
+  order asks for. A payment reference is normalised and accepted once across
+  package orders and Premium Pro enrolments (checked in code, and a unique
+  index on each table). Approval needs a submitted payment; the order moves
+  with a conditional update (`WHERE status = from`) and the package is
+  extended in the same transaction, so two approvals cannot extend twice.
+  The database also constrains years (1 to 3), the amount, the status and
+  that an approved order has its dates.
+- **Length.** A package may not run more than 5 years ahead; it ends by
+  itself after its last day because access is checked against the day on
+  every request.
+- **What the school sees.** Its own prices and the list price, its orders
+  and their references; never the admin's reason for a concession nor
+  another school's prices or orders. The package is the school's business,
+  so every step is in the school's audit trail, the admin's decision
+  included; notices to the principals are in-app only.
+- **Left for phase 2.** A merchant gateway with a signed webhook, so no one
+  types a reference, and refunds recorded in the app.
 ## Remaining recommendations (not yet done)
 
 1. Put WAF or a Redis-backed rate limit in front of the ALB; turn on RDS

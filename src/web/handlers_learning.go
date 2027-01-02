@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"strconv"
@@ -21,20 +23,16 @@ import (
 
 // Audit actions of learning (the platform-wide ones carry no school).
 const (
-	ActionSyllabusCreated    = "SYLLABUS_CREATED"
-	ActionSyllabusUpdated    = "SYLLABUS_UPDATED"
-	ActionSyllabusDeleted    = "SYLLABUS_DELETED"
-	ActionSyllabusFile       = "SYLLABUS_FILE_UPLOADED"
-	ActionCourseCreated      = "COURSE_CREATED"
-	ActionCourseUpdated      = "COURSE_UPDATED"
-	ActionVideoAdded         = "COURSE_VIDEO_ADDED"
-	ActionVideoUpdated       = "COURSE_VIDEO_UPDATED"
-	ActionVideoDeleted       = "COURSE_VIDEO_DELETED"
-	ActionVideoUploaded      = "COURSE_VIDEO_UPLOADED"
-	ActionEnrolmentRequested = "COURSE_ENROLMENT_REQUESTED"
-	ActionEnrolmentApproved  = "COURSE_ENROLMENT_APPROVED"
-	ActionEnrolmentRejected  = "COURSE_ENROLMENT_REJECTED"
-	ActionEnrolmentRevoked   = "COURSE_ENROLMENT_REVOKED"
+	ActionSyllabusCreated = "SYLLABUS_CREATED"
+	ActionSyllabusUpdated = "SYLLABUS_UPDATED"
+	ActionSyllabusDeleted = "SYLLABUS_DELETED"
+	ActionSyllabusFile    = "SYLLABUS_FILE_UPLOADED"
+	ActionCourseCreated   = "COURSE_CREATED"
+	ActionCourseUpdated   = "COURSE_UPDATED"
+	ActionVideoAdded      = "COURSE_VIDEO_ADDED"
+	ActionVideoUpdated    = "COURSE_VIDEO_UPDATED"
+	ActionVideoDeleted    = "COURSE_VIDEO_DELETED"
+	ActionVideoUploaded   = "COURSE_VIDEO_UPLOADED"
 )
 
 // uploadRouteName marks the routes that take a file body: the global 1 MiB
@@ -439,6 +437,40 @@ func handleUploadVideo(a *app.App) http.HandlerFunc {
 	}
 }
 
+// playCookieName is the httpOnly cookie that binds play links to the
+// browser that asked for them (see playBinding).
+const playCookieName = "vidhya_play"
+
+// playBinding returns the BindHash to put in a play link, setting the
+// browser's play cookie first when it has none. The cookie is httpOnly (no
+// script reads it), SameSite=Strict, Secure in production and sent only to
+// the stream path; so a copied link plays nowhere but in this browser.
+func playBinding(w http.ResponseWriter, r *http.Request, a *app.App) string {
+	if c, err := r.Cookie(playCookieName); err == nil && validPlayCookie(c.Value) {
+		return media.BindHash(c.Value)
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "" // a link bound to nothing never plays
+	}
+	v := base64.RawURLEncoding.EncodeToString(raw)
+	http.SetCookie(w, &http.Cookie{
+		Name:     playCookieName,
+		Value:    v,
+		Path:     a.Config.Server.URLPrefix + "/v1/media/videos/",
+		MaxAge:   int((learning.PlayLinkTTL + time.Hour).Seconds()),
+		HttpOnly: true,
+		Secure:   a.Config.IsProduction(),
+		SameSite: http.SameSiteStrictMode,
+	})
+	return media.BindHash(v)
+}
+
+func validPlayCookie(v string) bool {
+	b, err := base64.RawURLEncoding.DecodeString(v)
+	return err == nil && len(b) == 32
+}
+
 func streamPath(a *app.App) func(string) string {
 	return func(tok string) string { return a.Config.Server.URLPrefix + "/v1/media/videos/" + tok }
 }
@@ -452,7 +484,7 @@ func handlePlayVideo(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		out, err := a.LearningService.Play(r.Context(), schoolID, mux.Vars(r)["video_id"], learningViewer(r), streamPath(a))
+		out, err := a.LearningService.Play(r.Context(), schoolID, mux.Vars(r)["video_id"], learningViewer(r), streamPath(a), playBinding(w, r, a))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -487,11 +519,16 @@ func handleVideoProgress(a *app.App) http.HandlerFunc {
 
 // handleStreamVideo handles GET /v1/media/videos/{token}: the video bytes
 // (with ranges, for seeking). No bearer token: a <video> element cannot
-// send one. The signed link names one user and one video and expires; the
-// user's right to watch is checked again on every request.
+// send one. The signed link names one user and one video, expires, and is
+// bound to the browser's play cookie; the user's right to watch (an
+// approved enrolment, for Premium Pro) is checked again on every request.
 func handleStreamVideo(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		st, err := a.LearningService.OpenStream(r.Context(), mux.Vars(r)["token"])
+		cookie := ""
+		if c, err := r.Cookie(playCookieName); err == nil {
+			cookie = c.Value
+		}
+		st, err := a.LearningService.OpenStream(r.Context(), mux.Vars(r)["token"], cookie)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -527,31 +564,8 @@ func handleStreamVideo(a *app.App) http.HandlerFunc {
 
 // ------------------------------------------------------------ enrolments ---
 
-// handleEnrol handles POST .../learning/courses/{course_id}/enrolments: a
-// student asks to join a premium course of their standard.
-func handleEnrol(a *app.App) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		schoolID, err := resolveSchoolID(r)
-		if err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		var req learning.EnrolRequest
-		if err := util.DecodeJSON(r, &req); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		out, err := a.LearningService.Enrol(r.Context(), schoolID, mux.Vars(r)["course_id"], learningViewer(r), req)
-		if err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		recordAudit(r, a, ActionEnrolmentRequested, "learning_enrolment", out.ID)
-		util.WriteCreated(w, out)
-	}
-}
-
-// handleListEnrolments handles GET .../learning/enrolments?status=.
+// handleListEnrolments handles GET .../learning/enrolments?status=: the
+// enrolments of the school's former paid courses, kept as history.
 func handleListEnrolments(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)
@@ -565,37 +579,6 @@ func handleListEnrolments(a *app.App) http.HandlerFunc {
 			return
 		}
 		util.WriteOK(w, rows)
-	}
-}
-
-// handleDecideEnrolment handles POST .../learning/enrolments/{enrolment_id}/
-// approve|reject|revoke: the principal or the student's class teacher.
-func handleDecideEnrolment(a *app.App, to string) http.HandlerFunc {
-	action := map[string]string{model.EnrolmentApproved: ActionEnrolmentApproved, model.EnrolmentRejected: ActionEnrolmentRejected,
-		model.EnrolmentRevoked: ActionEnrolmentRevoked}[to]
-	return func(w http.ResponseWriter, r *http.Request) {
-		schoolID, err := resolveSchoolID(r)
-		if err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		id := mux.Vars(r)["enrolment_id"]
-		if err := own(r.Context(), a, schoolID, ref{repository.ResLearningEnrolment, id}); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		var req learning.DecideRequest
-		if err := util.DecodeJSON(r, &req); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		out, err := a.LearningService.Decide(r.Context(), schoolID, id, learningViewer(r), to, req)
-		if err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		recordAudit(r, a, action, "learning_enrolment", id)
-		util.WriteOK(w, out)
 	}
 }
 
@@ -754,7 +737,7 @@ func handleUploadPlatformVideo(a *app.App) http.HandlerFunc {
 // (the admin previews a platform video).
 func handlePlayPlatformVideo(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		out, err := a.LearningService.Play(r.Context(), "", mux.Vars(r)["video_id"], learningViewer(r), streamPath(a))
+		out, err := a.LearningService.Play(r.Context(), "", mux.Vars(r)["video_id"], learningViewer(r), streamPath(a), playBinding(w, r, a))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -765,75 +748,6 @@ func handlePlayPlatformVideo(a *app.App) http.HandlerFunc {
 }
 
 // ------------------------------------------------- fees and certificates ---
-
-// Audit actions of course fees.
-const (
-	ActionCoursePaymentRecorded = "COURSE_PAYMENT_RECORDED"
-	ActionCoursePaidOnline      = "COURSE_PAID_ONLINE"
-)
-
-// paymentAudit is what the audit log keeps of a course fee: no names.
-type paymentAudit struct {
-	CourseID    string  `json:"courseId"`
-	AmountPaise int     `json:"amountPaise"`
-	Mode        *string `json:"mode,omitempty"`
-	ReceiptNo   *string `json:"receiptNo,omitempty"`
-}
-
-// handleRecordCoursePayment handles POST .../learning/enrolments/{enrolment_id}/payment:
-// the principal or the accountant records a fee paid at the school office.
-func handleRecordCoursePayment(a *app.App) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		schoolID, err := resolveSchoolID(r)
-		if err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		id := mux.Vars(r)["enrolment_id"]
-		if err := own(r.Context(), a, schoolID, ref{repository.ResLearningEnrolment, id}); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		var req learning.RecordPaymentRequest
-		if err := util.DecodeJSON(r, &req); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		out, err := a.LearningService.RecordPayment(r.Context(), schoolID, id, learningViewer(r), req)
-		if err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		recordAuditChange(r, a, ActionCoursePaymentRecorded, "learning_enrolment", id, nil,
-			paymentAudit{CourseID: out.CourseID, AmountPaise: out.AmountPaise, Mode: out.PaymentMode, ReceiptNo: out.ReceiptNo})
-		util.WriteOK(w, out)
-	}
-}
-
-// handlePayCourse handles POST .../learning/enrolments/{enrolment_id}/pay:
-// the student or a parent pays online (when a payment gateway is set up).
-func handlePayCourse(a *app.App) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		schoolID, err := resolveSchoolID(r)
-		if err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		id := mux.Vars(r)["enrolment_id"]
-		if err := own(r.Context(), a, schoolID, ref{repository.ResLearningEnrolment, id}); err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		out, err := a.LearningService.PayOnline(r.Context(), schoolID, id, learningViewer(r))
-		if err != nil {
-			util.WriteError(w, r, err)
-			return
-		}
-		recordAuditChange(r, a, ActionCoursePaidOnline, "learning_enrolment", id, nil,
-			paymentAudit{CourseID: out.CourseID, AmountPaise: out.AmountPaise, Mode: out.PaymentMode, ReceiptNo: out.ReceiptNo})
-		util.WriteOK(w, out)
-	}
-}
 
 // handleStudentCertificates handles GET .../students/{student_id}/certificates.
 func handleStudentCertificates(a *app.App) http.HandlerFunc {
@@ -848,13 +762,30 @@ func handleStudentCertificates(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
+		if hideProFrom(ClaimsFromContext(r.Context()).Role) {
+			kept := rows[:0]
+			for _, c := range rows {
+				if c.CourseKind != model.CoursePremiumPro {
+					kept = append(kept, c)
+				}
+			}
+			rows = kept
+		}
 		util.WriteOK(w, rows)
 	}
 }
 
+// hideProFrom reports whether a role of the school must not see Premium Pro
+// (the student's own business with the company): every role but the
+// student, a parent and the platform admin.
+func hideProFrom(role model.Role) bool {
+	return role != model.RoleStudent && role != model.RoleParent && role != model.RoleAdmin
+}
+
 // handleCertificatePDF handles GET .../learning/certificates/{certificate_id}/pdf.
 // Whoever may see the student (the student, their parents, their teachers,
-// the principal, the admin) may download it.
+// the principal, the admin) may download it; a Premium Pro certificate only
+// the student, their parents and the admin.
 func handleCertificatePDF(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		schoolID, err := resolveSchoolID(r)
@@ -872,7 +803,12 @@ func handleCertificatePDF(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		if err := CanAccessStudent(r.Context(), a, ClaimsFromContext(r.Context()), c.StudentID); err != nil {
+		claims := ClaimsFromContext(r.Context())
+		if c.CourseKind == model.CoursePremiumPro && hideProFrom(claims.Role) {
+			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrNotFound, "certificate not found"))
+			return
+		}
+		if err := CanAccessStudent(r.Context(), a, claims, c.StudentID); err != nil {
 			// Not found rather than forbidden: do not confirm it exists.
 			util.WriteError(w, r, apperrors.WithMessage(apperrors.ErrNotFound, "certificate not found"))
 			return

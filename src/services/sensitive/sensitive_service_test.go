@@ -110,9 +110,13 @@ func TestSaveEncryptsEverythingAtRest(t *testing.T) {
 	require.NoError(t, db.Table("student_sensitive_profiles").Where("student_user_id = ?", "a").Take(&row).Error)
 	for col, v := range row {
 		str, _ := v.(string)
-		for _, plain := range []string{n, "EWS", "Peanuts", "Asthma", "ADHD"} {
+		// Long values must not appear anywhere. A short one ("EWS") can
+		// turn up by chance inside random base64 ciphertext, so it only
+		// must not be a column's whole value.
+		for _, plain := range []string{n, "Peanuts", "Asthma: inhaler in bag", "Mild ADHD"} {
 			require.NotContains(t, str, plain, "column %s holds plaintext", col)
 		}
+		require.NotEqual(t, "EWS", str, "column %s holds plaintext", col)
 	}
 	require.Equal(t, n[8:], row["aadhaar_last4"])
 	require.Len(t, row["aadhaar_hash"], 64)

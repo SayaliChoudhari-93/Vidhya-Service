@@ -214,9 +214,9 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"status\": \"DRAFT\",\n  \"title\": \"Postman sample title\"\n}"
+              "raw": "{\n  \"description\": \"Postman sample description\",\n  \"status\": \"DRAFT\",\n  \"subjectName\": \"English\",\n  \"title\": \"Postman sample title\"\n}"
             },
-            "description": "**Roles:** ADMIN.\n\nAdmin only. Always GENERAL: no standard, no subject.",
+            "description": "**Roles:** ADMIN.\n\nAdmin only. GENERAL, PREMIUM or PREMIUM_PRO (never SYLLABUS); `gradeLevels`: one or more standards (none: every standard; never on GENERAL), the lowest deciding who sees it; `subjectName` (2 to 60 characters, e.g. English) for the subject filter, no `subjectId` (a school's subjects are its own); a standard (gradeLevel) is optional for PREMIUM and PREMIUM_PRO. Only PREMIUM_PRO has a price: `pricePaise` required, at least 100 (₹1).",
             "header": [
               {
                 "key": "Content-Type",
@@ -833,7 +833,7 @@
               "mode": "raw",
               "raw": "{\n  \"description\": \"Postman sample description\",\n  \"gradeLevel\": 6,\n  \"kind\": \"SYLLABUS\",\n  \"status\": \"DRAFT\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
             },
-            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nA draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. A PREMIUM course costs ₹10 (`pricePaise` 1000) unless the principal sets another price (0 to 10000000); only the principal sends `pricePaise` (a teacher: 403), and other kinds are free. Publish it (status PUBLISHED) once a video is ready.",
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nA draft course, always free: GENERAL (no standard) or SYLLABUS (gradeLevel). The principal makes either for any standard; a class teacher SYLLABUS courses only for the standard of their own division. PREMIUM and PREMIUM_PRO come from the platform only (403 here); `pricePaise` is refused. Publish it (status PUBLISHED) once a video is ready.",
             "header": [
               {
                 "key": "Content-Type",
@@ -853,6 +853,48 @@
                 "courses"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/courses"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 201', function () { pm.expect(pm.response.code).to.be.oneOf([201]); });",
+                  "if (pm.response.code \u003c 300) { try { var j = pm.response.json(); var v = j.id || j.userId || (j.user \u0026\u0026 j.user.id); if (v) pm.collectionVariables.set('order_id', v); } catch (e) {} }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Order the Premium package",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Postman sample note\",\n  \"years\": 1\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nThe principal (or the admin). `years` is 1, 2 or 3; the amount is the school's price of that plan now, fixed. 409 while another order waits for payment or approval, or when the package would run more than 5 years ahead. The answer carries how to pay (`payment`).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "premium-package",
+                "orders"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/premium-package/orders"
             }
           }
         },
@@ -916,7 +958,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"allDivisions\": true,\n  \"customRoleId\": \"{{role_id}}\",\n  \"validFrom\": \"{{today}}\",\n  \"validUntil\": \"{{next_month}}\"\n}"
+              "raw": "{\n  \"allDivisions\": true,\n  \"customRoleId\": \"{{role_id}}\",\n  \"validFrom\": \"{{next_week}}\",\n  \"validUntil\": \"{{next_month}}\"\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL.\n\nGives a STAFF user a custom role for the listed divisions (or all), from validFrom (default today, never in the past) to validUntil (required, at most 366 days). A role holding only school-wide permissions (teachers, staff, reports) needs no divisions. ADMIN and PRINCIPAL only; only STAFF users can take a custom role. Audited.",
             "header": [
@@ -961,7 +1003,7 @@
               "mode": "raw",
               "raw": "{\n  \"description\": \"Postman sample description\",\n  \"durationSeconds\": 1,\n  \"position\": 1,\n  \"title\": \"Postman sample title\"\n}"
             },
-            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nTitle (3 to 200), description, position, length. Either a YouTube link (`youtubeUrl`, https; not for PREMIUM, since anyone with a link can watch) or upload the file next with PUT .../videos/{video_id}/file.",
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nTitle (3 to 200), description, position, length. Either a YouTube link (`youtubeUrl`, https; not for PREMIUM or PREMIUM_PRO, since anyone with a link can watch) or upload the file next with PUT .../videos/{video_id}/file.",
             "header": [
               {
                 "key": "Content-Type",
@@ -1168,7 +1210,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"classId\": \"{{class_id}}\",\n  \"examDate\": \"{{next_week}}\",\n  \"examType\": \"UNIT_TEST\",\n  \"maxMarks\": 100,\n  \"name\": \"Postman sample name\",\n  \"subjectId\": \"{{subject_id}}\"\n}"
+              "raw": "{\n  \"classId\": \"{{class_id}}\",\n  \"examDate\": \"{{today}}\",\n  \"examType\": \"UNIT_TEST\",\n  \"maxMarks\": 100,\n  \"name\": \"Postman sample name\",\n  \"subjectId\": \"{{subject_id}}\"\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nTeachers only for classes they teach. 409 if the same class, subject, type and date already has an exam.",
             "header": [
@@ -5867,7 +5909,7 @@
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"examDate\": \"{{next_week}}\",\n  \"examType\": \"UNIT_TEST\",\n  \"maxMarks\": 100,\n  \"name\": \"Postman sample name\"\n}"
+              "raw": "{\n  \"examDate\": \"{{today}}\",\n  \"examType\": \"UNIT_TEST\",\n  \"maxMarks\": 100,\n  \"name\": \"Postman sample name\"\n}"
             },
             "description": "**Roles:** ADMIN, PRINCIPAL, TEACHER.\n\nClass and subject cannot change. Changing `maxMarks` re-grades every result; it cannot go below marks already recorded (409).",
             "header": [
@@ -11702,6 +11744,211 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Approve a Premium package order",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+            },
+            "description": "**Roles:** ADMIN.\n\nAdmin only, once the payment reference is given (409 otherwise): check the money arrived first. The school's package runs from today, or from the day after its current end while it is on, for the years ordered; it ends by itself after the last day. The principals are told in the app; the school's trail records it.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "premium-package-orders",
+                "{{order_id}}",
+                "approve"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/premium-package-orders/{{order_id}}/approve"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Refuse a Premium package order",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+            },
+            "description": "**Roles:** ADMIN.\n\nAdmin only, while waiting for payment or approval. `reason` is required and shown to the principal (for example: payment not received).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "premium-package-orders",
+                "{{order_id}}",
+                "reject"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/premium-package-orders/{{order_id}}/reject"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Approve a Premium Pro enrolment",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+            },
+            "description": "**Roles:** ADMIN.\n\nAdmin only, once the payment reference is given (409 otherwise): check the money arrived first. The course opens; the student and parents are told in the app (no email, which would sit in the school's outbox).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "pro-enrolments",
+                "{{enrolment_id}}",
+                "approve"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/pro-enrolments/{{enrolment_id}}/approve"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Refuse a Premium Pro enrolment",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+            },
+            "description": "**Roles:** ADMIN.\n\nAdmin only, while waiting for payment or approval. `reason` is required and shown to the student (for example: payment not received).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "pro-enrolments",
+                "{{enrolment_id}}",
+                "reject"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/pro-enrolments/{{enrolment_id}}/reject"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Withdraw an approved Premium Pro enrolment",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+            },
+            "description": "**Roles:** ADMIN.\n\nAdmin only, with a reason (for example: refunded). Playback stops at once, even on a link already handed out.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "pro-enrolments",
+                "{{enrolment_id}}",
+                "revoke"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/pro-enrolments/{{enrolment_id}}/revoke"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404, 409]); });"
                 ],
                 "type": "text/javascript"
@@ -11739,19 +11986,19 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 201 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([201, 403, 404]); });"
+                  "pm.test('status is 201 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([201, 403]); });"
                 ],
                 "type": "text/javascript"
               }
             }
           ],
-          "name": "Ask to enrol in a premium course",
+          "name": "Enrol in a Premium Pro course",
           "request": {
             "body": {
               "mode": "raw",
               "raw": "{\n  \"note\": \"Postman sample note\"\n}"
             },
-            "description": "**Roles:** STUDENT.\n\nA student of the course's standard asks; the principal and the student's class teacher are told. 409 when already asked or approved, or for a course that needs no enrolment. Asking again after a refusal or revoke reopens it.",
+            "description": "**Roles:** STUDENT.\n\nA student, in a published PREMIUM_PRO course they can see (404 otherwise). The fee is fixed now at the course's price; `payment` says how to pay it (the company's UPI ID, a upi:// link). 409 when already enrolled; enrolling again after a refusal or withdrawal starts over. The school never sees it: no school in the path, audited in the platform's trail only (PRO_ENROLLED).",
             "header": [
               {
                 "key": "Content-Type",
@@ -11765,14 +12012,13 @@
               ],
               "path": [
                 "v1",
-                "schools",
-                "{{school_id}}",
                 "learning",
+                "pro",
                 "courses",
                 "{{course_id}}",
                 "enrolments"
               ],
-              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/courses/{{course_id}}/enrolments"
+              "raw": "{{baseUrl}}/v1/learning/pro/courses/{{course_id}}/enrolments"
             }
           }
         },
@@ -11782,19 +12028,19 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
                 ],
                 "type": "text/javascript"
               }
             }
           ],
-          "name": "Approve an enrolment",
+          "name": "Say the Premium Pro fee is paid",
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+              "raw": "{\n  \"reference\": \"Postman sample reference\"\n}"
             },
-            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nThe principal or the student's class teacher (another teacher: 404). 409 unless waiting. The fee is fixed at the course's price now; the student is told to pay it, or can watch at once for a free one.",
+            "description": "**Roles:** PARENT, STUDENT.\n\nThe student or their own parent (anyone else: 404), once, while AWAITING_PAYMENT. `reference` is the UPI transaction reference (UTR): 6 to 40 letters, digits or dashes, kept in capitals; 409 when another enrolment already gave it. With the demo gateway (LEARNING_PAYMENT_GATEWAY=demo) it may be empty: a test payment. 409 PAYMENT_NOT_SET_UP when no UPI ID is set (LEARNING_PRO_UPI_ID). The enrolment goes to the platform admin to approve.",
             "header": [
               {
                 "key": "Content-Type",
@@ -11808,96 +12054,13 @@
               ],
               "path": [
                 "v1",
-                "schools",
-                "{{school_id}}",
                 "learning",
-                "enrolments",
-                "{{enrolment_id}}",
-                "approve"
-              ],
-              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/approve"
-            }
-          }
-        },
-        {
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status is 200 or 403 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 409]); });"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "name": "Pay a course fee online",
-          "request": {
-            "description": "**Roles:** PARENT, STUDENT.\n\nThe student, or their own parent (404 for anyone else). 409 PAY_AT_OFFICE while no payment gateway is set up (LEARNING_PAYMENT_GATEWAY empty); 409 when already paid. Audited as COURSE_PAID_ONLINE.",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "method": "POST",
-            "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "schools",
-                "{{school_id}}",
-                "learning",
-                "enrolments",
-                "{{enrolment_id}}",
-                "pay"
-              ],
-              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/pay"
-            }
-          }
-        },
-        {
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status is 200 or 403 or 404 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 409]); });"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "name": "Record a course fee paid at the office",
-          "request": {
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"mode\": \"CASH\",\n  \"reference\": \"Postman sample reference\"\n}"
-            },
-            "description": "**Roles:** ACCOUNTANT, PRINCIPAL.\n\nThe principal or the accountant: mode CASH, UPI, CARD, CHEQUE or BANK_TRANSFER, with a reference for anything but cash. 409 unless approved and unpaid. Issues a receipt number, opens the course and tells the student and parents. Audited as COURSE_PAYMENT_RECORDED.",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "method": "POST",
-            "url": {
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "schools",
-                "{{school_id}}",
-                "learning",
+                "pro",
                 "enrolments",
                 "{{enrolment_id}}",
                 "payment"
               ],
-              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/payment"
+              "raw": "{{baseUrl}}/v1/learning/pro/enrolments/{{enrolment_id}}/payment"
             }
           }
         },
@@ -11907,19 +12070,15 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
                 ],
                 "type": "text/javascript"
               }
             }
           ],
-          "name": "Refuse an enrolment",
+          "name": "Get a link to play a Premium Pro lesson",
           "request": {
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
-            },
-            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nAs approve; the optional reason is shown to the student.",
+            "description": "**Roles:** STUDENT.\n\nA student with an approved enrolment in the video's course (403 otherwise; 404 for a video that is not Premium Pro). As the school's play route otherwise.",
             "header": [
               {
                 "key": "Content-Type",
@@ -11933,14 +12092,13 @@
               ],
               "path": [
                 "v1",
-                "schools",
-                "{{school_id}}",
                 "learning",
-                "enrolments",
-                "{{enrolment_id}}",
-                "reject"
+                "pro",
+                "videos",
+                "{{video_id}}",
+                "play"
               ],
-              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/reject"
+              "raw": "{{baseUrl}}/v1/learning/pro/videos/{{video_id}}/play"
             }
           }
         },
@@ -11950,19 +12108,19 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status is 200 or 403 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]); });"
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
                 ],
                 "type": "text/javascript"
               }
             }
           ],
-          "name": "Withdraw an approved enrolment",
+          "name": "Save how far I watched a Premium Pro lesson",
           "request": {
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reason\": \"Recorded while testing the API from Postman\"\n}"
+              "raw": "{\n  \"completed\": false,\n  \"durationSeconds\": 1,\n  \"positionSeconds\": 1\n}"
             },
-            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nPlayback stops at once, even on a link already handed out.",
+            "description": "**Roles:** STUDENT.\n\nAs the school's progress route, for a Premium Pro video.",
             "header": [
               {
                 "key": "Content-Type",
@@ -11976,14 +12134,13 @@
               ],
               "path": [
                 "v1",
-                "schools",
-                "{{school_id}}",
                 "learning",
-                "enrolments",
-                "{{enrolment_id}}",
-                "revoke"
+                "pro",
+                "videos",
+                "{{video_id}}",
+                "progress"
               ],
-              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/enrolments/{{enrolment_id}}/revoke"
+              "raw": "{{baseUrl}}/v1/learning/pro/videos/{{video_id}}/progress"
             }
           }
         },
@@ -12001,7 +12158,7 @@
           ],
           "name": "Get a link to play a lesson",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nFor a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved and paid enrolment. A file kept in S3 (MEDIA_S3_URL set) is served by a redirect to a five-minute signed S3 address after the same checks.",
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nFor a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a PREMIUM course while the school has no Premium package. A PREMIUM_PRO video is played through POST /v1/learning/pro/videos/{video_id}/play (404 here). A file kept in S3 (MEDIA_S3_URL set) is served by a redirect to a five-minute signed S3 address after the same checks.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12044,7 +12201,7 @@
               "mode": "raw",
               "raw": "{\n  \"completed\": false,\n  \"durationSeconds\": 1,\n  \"positionSeconds\": 1\n}"
             },
-            "description": "**Roles:** STUDENT.\n\nStudents only, on a video they may play. Complete when played to the end: 95 per cent of the length (`completed` counts only for a lesson of unknown length, such as YouTube); completion stays when rewatching. When the last lesson of a course is completed, a certificate is issued at once and the student and parents are told.",
+            "description": "**Roles:** STUDENT.\n\nStudents only, on a video they may play (PREMIUM_PRO: POST /v1/learning/pro/videos/{video_id}/progress; 404 here). Complete when played to the end: 95 per cent of the length (`completed` counts only for a lesson of unknown length, such as YouTube); completion stays when rewatching. When the last lesson of a course is completed, a certificate is issued at once and the student and parents are told.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12075,6 +12232,49 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Give the payment reference of a Premium package order",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference\": \"UTR-POSTMAN-0001\"\n}"
+            },
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nThe principal (or the admin), once, while AWAITING_PAYMENT. `reference` is the UPI transaction reference (UTR): 6 to 40 letters, digits or dashes, kept in capitals; 409 when it was already given for any payment (a package order or a Premium Pro enrolment). With the demo gateway it may be empty. 409 PAYMENT_NOT_SET_UP when no UPI ID is set. The order goes to the platform admin to approve.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "premium-package",
+                "orders",
+                "{{order_id}}",
+                "payment"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/premium-package/orders/{{order_id}}/payment"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
                 ],
                 "type": "text/javascript"
@@ -12083,7 +12283,7 @@
           ],
           "name": "Courses for every school",
           "request": {
-            "description": "**Roles:** ADMIN.\n\nThe platform admin's GENERAL courses (first aid, fire safety), shown to every student of every school once published.",
+            "description": "**Roles:** ADMIN.\n\nThe platform admin's courses: GENERAL (first aid, fire safety) shown to every student and staff member of every school once published; PREMIUM for schools with an active Premium package; PREMIUM_PRO, paid by the student to the company.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12101,6 +12301,162 @@
                 "courses"
               ],
               "raw": "{{baseUrl}}/v1/learning/courses"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Every school's Premium package orders",
+          "request": {
+            "description": "**Roles:** ADMIN.\n\nAdmin only, newest first, with the school's name.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "premium-package-orders"
+              ],
+              "query": [
+                {
+                  "description": "AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED or CANCELLED",
+                  "disabled": true,
+                  "key": "status",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/learning/premium-package-orders"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "The Premium package price list",
+          "request": {
+            "description": "**Roles:** ADMIN.\n\nAdmin only. The price of 1, 2 and 3 years for every school without its own prices; by default Rs. 20,000, 40,000 and 50,000.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "premium-package-prices"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/premium-package-prices"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Every school's Premium package",
+          "request": {
+            "description": "**Roles:** ADMIN.\n\nAdmin only. Each school with its plans (its own prices or the price list's) and, when it has its own prices, the reason.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "premium-packages"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/premium-packages"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Premium Pro enrolments of every school",
+          "request": {
+            "description": "**Roles:** ADMIN.\n\nAdmin only: with the student, school and course names, the fee and the payment reference to check against the company's account.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "pro-enrolments"
+              ],
+              "query": [
+                {
+                  "description": "AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED or REVOKED",
+                  "disabled": true,
+                  "key": "status",
+                  "value": ""
+                }
+              ],
+              "raw": "{{baseUrl}}/v1/learning/pro-enrolments"
             }
           }
         },
@@ -12146,6 +12502,42 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200 or 403', function () { pm.expect(pm.response.code).to.be.oneOf([200, 403]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "My Premium Pro enrolments",
+          "request": {
+            "description": "**Roles:** PARENT, STUDENT.\n\nThe student's own, or a parent's children's.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "pro",
+                "my-enrolments"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/pro/my-enrolments"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
                 ],
                 "type": "text/javascript"
@@ -12157,7 +12549,7 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "No bearer token (a \u003cvideo\u003e element cannot send one): the link from .../play names one user and one video, expires in two hours, and the right to watch is checked again on every request. Supports Range for seeking. 404 for an expired, altered or revoked link.",
+            "description": "No bearer token (a \u003cvideo\u003e element cannot send one): the link from .../play names one user and one video, expires in two hours, and is bound to the browser that asked for it: .../play sets the httpOnly, SameSite=Strict `vidhya_play` cookie (sent only to this path) and the link carries a hash of it, so a link copied to another browser, device or person is 404. The right to watch (for Premium Pro: an approved enrolment) is checked again on every request. Supports Range for seeking. 404 for an expired, altered, revoked or copied link.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12191,9 +12583,45 @@
               }
             }
           ],
+          "name": "The school's Premium package",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nWhether the school's students (and staff) watch the platform's PREMIUM courses free, and until which day (the last day included; it switches itself off after it). The admin and the school's principal.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "premium-package"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/premium-package"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "name": "Syllabi",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe principal and every teacher read every standard's syllabus; a student reads only their own standard's; a parent only their children's; the admin reads. Another school's: never.",
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe syllabus is open to the whole school: the principal, every teacher, every student and every parent read every standard's syllabus (filter with gradeLevel); the admin reads. Another school's: never.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12243,7 +12671,7 @@
           ],
           "name": "Courses",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nWhat the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, PAYMENT_DUE, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a premium course's fee (₹10 = 1000); `payOnline` says the fee can be paid online.",
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nWhat the caller may see: GENERAL courses of the school and of the platform (every school); courses with standards (SYLLABUS, PREMIUM, PREMIUM_PRO; `gradeLevels`, one or more) only when the lowest of them is the student's own standard or below, never higher (a course for Class 5 to 7 reaches Class 5 and up; a Class 5 student sees Nursery to Class 5; a parent: what their children see); `gradeLevel` filters to the courses tagged with that standard; the platform's PREMIUM courses while the school's Premium package lasts (for its staff too); the platform's PREMIUM_PRO courses for students and parents only (never the school's staff). Teachers see every published course of the school and their own drafts; the principal everything of the school. `access` says how the caller reaches each course (OPEN, ENROL, AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a Premium Pro course's fee (₹100 = 10000); while the fee is due, `payment` says how to pay it.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12264,7 +12692,7 @@
               ],
               "query": [
                 {
-                  "description": "GENERAL, SYLLABUS or PREMIUM",
+                  "description": "GENERAL, SYLLABUS, PREMIUM or PREMIUM_PRO",
                   "disabled": true,
                   "key": "kind",
                   "value": ""
@@ -12292,9 +12720,9 @@
               }
             }
           ],
-          "name": "Premium enrolments",
+          "name": "Former paid course enrolments (history)",
           "request": {
-            "description": "**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe principal, the accountant and the admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
+            "description": "**Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe enrolments and fees of the school's former paid courses, kept as history (schools no longer make paid courses; Premium Pro enrolments are never here). The principal, the accountant and the admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12331,6 +12759,43 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "The school's Premium package orders",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nThe principal (or the admin), newest first.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "premium-package",
+                "orders"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/premium-package/orders"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200 or 404', function () { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });"
                 ],
                 "type": "text/javascript"
@@ -12339,7 +12804,7 @@
           ],
           "name": "One syllabus",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\n404 for a standard the caller does not read.",
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nAny standard, for whoever may read syllabi in the school; 404 for another school's.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12414,7 +12879,7 @@
           ],
           "name": "A student's course certificates",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nIssued automatically when every lesson of a course is watched to the end: the student's name, the course and the date, kept as they were. For the student, their parents, the teachers of their division, the principal and the admin.",
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nIssued automatically when every lesson of a course is watched to the end: the student's name, the course and the date, kept as they were. For the student, their parents, the teachers of their division, the principal and the admin; Premium Pro certificates are left out for the school's staff.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12452,7 +12917,7 @@
           ],
           "name": "A student's courses and progress",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe courses as the student sees them, with progress. For the student, their parents, the teachers of their division, the principal and the admin.",
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe courses as the student sees them, with progress. For the student, their parents, the teachers of their division, the principal and the admin; Premium Pro courses are left out for the school's staff.",
             "header": [
               {
                 "key": "Content-Type",
@@ -12528,7 +12993,7 @@
           ],
           "name": "Download a course certificate",
           "request": {
-            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe certificate as an A4 PDF, for whoever may see the student (anyone else: 404).",
+            "description": "**Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.\n\nThe certificate as an A4 PDF, for whoever may see the student (anyone else: 404). A Premium Pro certificate only for the student, their parents and the admin (404 for the school's staff).",
             "header": [
               {
                 "key": "Content-Type",
@@ -12550,6 +13015,45 @@
                 "pdf"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/learning/certificates/{{certificate_id}}/pdf"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Set the Premium package price list",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price1yPaise\": 2000000,\n  \"price2yPaise\": 4000000,\n  \"price3yPaise\": 5000000\n}"
+            },
+            "description": "**Roles:** ADMIN.\n\nAdmin only. All three prices in paise, Rs. 1 up to Rs. 10 lakh a year of the plan. Orders already placed keep their amount. Audited as PREMIUM_PACKAGE_PRICE_LIST_SET.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "learning",
+                "premium-package-prices"
+              ],
+              "raw": "{{baseUrl}}/v1/learning/premium-package-prices"
             }
           }
         },
@@ -12639,6 +13143,46 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Switch the Premium package on or off",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Postman sample note\",\n  \"until\": \"{{next_month}}\"\n}"
+            },
+            "description": "**Roles:** ADMIN.\n\nAdmin only. `until` YYYY-MM-DD, today to 5 years ahead, switches it on until that day; no `until` switches it off. Audited in the school's trail as PREMIUM_PACKAGE_SET.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "premium-package"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/premium-package"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
                   "pm.test('status is 200 or 415', function () { pm.expect(pm.response.code).to.be.oneOf([200, 415]); });"
                 ],
                 "type": "text/javascript"
@@ -12667,6 +13211,47 @@
                 "file"
               ],
               "raw": "{{baseUrl}}/v1/learning/videos/{{video_id}}/file"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Give a school its own Premium package prices",
+          "request": {
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price1yPaise\": 1500000,\n  \"reason\": \"Government school\"\n}"
+            },
+            "description": "**Roles:** ADMIN.\n\nAdmin only: a concession (for example for a government school). A missing price is the price list's; no price at all removes the school's own prices. `reason` is required when any is set and only the admin sees it; the principal sees the price and the list price. Orders already placed keep their amount. Audited in the school's trail.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "premium-package",
+                "prices"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/premium-package/prices"
             }
           }
         },
@@ -12729,7 +13314,7 @@
               "mode": "raw",
               "raw": "{\n  \"description\": \"Postman sample description\",\n  \"subjectId\": \"{{subject_id}}\",\n  \"title\": \"Postman sample title\"\n}"
             },
-            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nTitle, description, subject, status (DRAFT, PUBLISHED, ARCHIVED), and for PREMIUM the price `pricePaise` (the principal only; an approved enrolment keeps the fee fixed when it was approved). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
+            "description": "**Roles:** PRINCIPAL, TEACHER.\n\nTitle, description, subject, status (DRAFT, PUBLISHED, ARCHIVED). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
             "header": [
               {
                 "key": "Content-Type",
@@ -13711,6 +14296,45 @@
                 "cancel"
               ],
               "raw": "{{baseUrl}}/v1/schools/{{school_id}}/activities/{{activity_id}}/cancel"
+            }
+          }
+        },
+        {
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200 or 409', function () { pm.expect(pm.response.code).to.be.oneOf([200, 409]); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "name": "Cancel a Premium package order",
+          "request": {
+            "description": "**Roles:** ADMIN, PRINCIPAL.\n\nThe principal (or the admin), only before paying (409 after: the platform admin decides then).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "url": {
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "schools",
+                "{{school_id}}",
+                "premium-package",
+                "orders",
+                "{{order_id}}",
+                "cancel"
+              ],
+              "raw": "{{baseUrl}}/v1/schools/{{school_id}}/premium-package/orders/{{order_id}}/cancel"
             }
           }
         },
@@ -15301,6 +15925,11 @@
     },
     {
       "key": "notification_id",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "order_id",
       "type": "string",
       "value": ""
     },

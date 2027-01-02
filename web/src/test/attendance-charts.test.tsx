@@ -2,7 +2,7 @@
 // days (so it matches its title), and attendance is shown by standard with
 // a drop-down for one division instead of 45 crowded bars.
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { SECTIONS } from "../nav";
 import { ENUMS } from "../enums";
 import catalog from "../api/catalog.gen.json";
@@ -59,14 +59,29 @@ describe("attendance by standard", () => {
     expect(chart.getAttribute("aria-label")).not.toContain("6-B");
     expect(container.querySelectorAll("svg.chart")).toHaveLength(1);
 
-    const select = screen.getByLabelText("See one division");
-    expect(within(select).getAllByRole("group").map((g) => g.getAttribute("label"))).toEqual(["Nursery", "Class 6"]);
-    fireEvent.change(select, { target: { value: "6-b" } });
-    expect(screen.getByText(/93% present \(280 of 300 marks\)/)).toBeTruthy();
+    const division = screen.getByLabelText("Division") as HTMLSelectElement;
+    expect(division.disabled).toBe(true); // a standard comes first
+
+    // A standard: its figure and its divisions, nothing of other standards.
+    fireEvent.change(screen.getByLabelText("Standard"), { target: { value: "Class 6" } });
+    expect(division.disabled).toBe(false);
+    expect(Array.from(division.options).map((o) => o.text)).toEqual(["All divisions of Class 6", "6-A", "6-B"]);
+    expect(screen.getByText("870 of 900 marks")).toBeTruthy();
+    const std = screen.getByRole("img", { name: /Attendance in Class 6/ });
+    expect(std.getAttribute("aria-label")).toContain("6-A: 97%");
+    expect(std.getAttribute("aria-label")).not.toContain("Nursery");
+
+    // Then one division of it.
+    fireEvent.change(division, { target: { value: "6-b" } });
+    expect(screen.getByText("280 of 300 marks")).toBeTruthy();
+    expect(screen.getByText(/6-B is number 2 of 2 divisions/)).toBeTruthy();
     const mine = screen.getByRole("img", { name: /Attendance in Class 6/ });
-    expect(mine.getAttribute("aria-label")).toContain("6-A: 97%");
     expect(mine.getAttribute("aria-label")).toContain("6-B: 93%");
-    expect(mine.getAttribute("aria-label")).not.toContain("Nursery");
+
+    // Changing the standard clears the division.
+    fireEvent.change(screen.getByLabelText("Standard"), { target: { value: "Nursery" } });
+    expect(division.value).toBe("");
+    expect(Array.from(division.options).map((o) => o.text)).toEqual(["All divisions of Nursery", "Nursery-A"]);
   });
 });
 

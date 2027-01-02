@@ -2,17 +2,26 @@
 // (docs/product/learning.md).
 //
 // Who sees what, in one place:
-//   - Syllabus: the principal and every teacher read every standard; a
-//     student reads their own standard; a parent their children's; the
+//   - Syllabus: open to the school: the principal, every teacher, every
+//     student and every parent read every standard's syllabus and PDF; the
 //     admin reads. Only the principal writes.
+//   - Courses with a standard (SYLLABUS, PREMIUM, PREMIUM_PRO): a student
+//     sees their own standard and every standard below it, never a higher
+//     one; a parent what their children see.
 //   - GENERAL courses: every student of the school; a platform course (no
 //     school) every student of every school.
-//   - SYLLABUS courses: the students of that standard, no enrolment.
-//   - PREMIUM courses: the students of that standard see the course; videos
-//     play only after the class teacher or the principal approves.
+//   - SYLLABUS courses: no enrolment.
+//   - PREMIUM courses are the platform's: every student (and staff member)
+//     of a school whose Premium package is active watches them free; other
+//     schools do not see them at all.
+//   - PREMIUM_PRO courses are the platform's: a student enrols, pays the
+//     company and the platform admin approves (pro.go). The school's staff
+//     never see these courses, who enrolled or who paid; a student's own
+//     parents do. Their writes go through /v1/learning/pro routes, whose
+//     audit entries carry no school, so they stay out of the school's trail.
 //   - The principal and teachers see and play every course of their school
 //     (teachers: published ones and their own drafts); parents see their
-//     children's courses and play GENERAL and SYLLABUS videos.
+//     children's courses and play GENERAL, SYLLABUS and PREMIUM videos.
 //
 // Anything a viewer may not see is "not found", never "forbidden", so IDs
 // of other schools and standards cannot be probed.
@@ -25,6 +34,8 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -34,6 +45,7 @@ import (
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/daily"
 	"vidhya-service/src/platform/media"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/familynotify"
@@ -62,6 +74,8 @@ type Service struct {
 	notify   Notifier
 	maxVideo int64
 	gateway  string
+	proUPI   string // the company's UPI ID for Premium Pro fees
+	proPayee string // the name shown with it
 	now      func() time.Time
 }
 
@@ -129,6 +143,7 @@ type audience struct {
 	student   *repository.Learner
 	children  []repository.Learner
 	grades    []int // standards a student or parent may reach
+	premium   bool  // the school's Premium package is active today
 }
 
 func (s *Service) audienceOf(ctx context.Context, schoolID string, v Viewer) (*audience, error) {
@@ -163,33 +178,64 @@ func (s *Service) audienceOf(ctx context.Context, schoolID string, v Viewer) (*a
 			}
 		}
 	}
+	pkg, err := s.repo.PremiumPackage(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	a.premium = pkg.ActiveOn(daily.Today(s.now()))
 	return a, nil
 }
 
+// learner reports whether the viewer is a student or a parent.
+func (a *audience) learner() bool { return a.student != nil || len(a.children) > 0 }
+
+// maxGrade is the highest standard of the student (or of a parent's
+// children); ok is false when there is none.
+func (a *audience) maxGrade() (int, bool) {
+	if len(a.grades) == 0 {
+		return 0, false
+	}
+	m := a.grades[0]
+	for _, x := range a.grades[1:] {
+		if x > m {
+			m = x
+		}
+	}
+	return m, true
+}
+
+// reachesGrade reports whether the viewer sees courses of standard g: the
+// school's staff every standard; a student their own standard and every
+// standard below it (a Class 5 student: Nursery to Class 5, never Class 6);
+// a parent what their children see.
 func (a *audience) reachesGrade(g int) bool {
 	if a.staff {
 		return true
 	}
-	for _, x := range a.grades {
-		if x == g {
-			return true
-		}
-	}
-	return false
+	m, ok := a.maxGrade()
+	return ok && g <= m
 }
 
 // ---------------------------------------------------------------- courses ---
 
 // CourseRequest creates or changes a course. On update, nil leaves a field.
 type CourseRequest struct {
-	Kind        string  `json:"kind"`
+	Kind string `json:"kind"`
+	// GradeLevels are the course's standards (one or more); a student of
+	// the lowest of them or any higher standard sees it. [] (premium and
+	// for-everyone courses): every standard. GradeLevel is the older
+	// one-standard form; give one or the other.
+	GradeLevels *[]int  `json:"gradeLevels,omitempty"`
 	GradeLevel  *int    `json:"gradeLevel,omitempty"`
 	SubjectID   *string `json:"subjectId,omitempty"`
+	// SubjectName is a platform course's subject (English, Mathematics…);
+	// "" clears it. A school's course uses subjectId.
+	SubjectName *string `json:"subjectName,omitempty"`
 	Title       *string `json:"title,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Status      *string `json:"status,omitempty"`
-	// PricePaise is a premium course's fee in paise (₹10 = 1000), set by
-	// the principal. A new premium course costs ₹10 unless given.
+	// PricePaise is a Premium Pro course's fee in paise (₹100 = 10000),
+	// set by the platform admin. Every other course is free.
 	PricePaise *int `json:"pricePaise,omitempty"`
 }
 
@@ -203,36 +249,38 @@ type Progress struct {
 type Course struct {
 	model.LearningCourse
 	Platform      bool   `json:"platform"`
+	GradeLevels   []int  `json:"gradeLevels,omitempty"`
 	GradeName     string `json:"gradeName,omitempty"`
 	SubjectName   string `json:"subjectName,omitempty"`
 	CreatedByName string `json:"createdByName,omitempty"`
 	Videos        int    `json:"videos"`
 	ReadyVideos   int    `json:"readyVideos"`
 	TotalSeconds  int    `json:"totalSeconds"`
-	// Access: OPEN (watch now), ENROL (premium, may ask), REQUESTED,
-	// APPROVED, REJECTED, REVOKED (premium, by enrolment), VIEW (a parent
-	// sees a premium course but does not play it), STAFF (school staff).
-	// PAYMENT_DUE: approved, the fee is not paid yet.
+	// Access: OPEN (watch now), STAFF (school staff or the admin), VIEW (a
+	// parent sees a Premium Pro course; the student plays it). Premium Pro,
+	// for the student, by enrolment: ENROL (may enrol), AWAITING_PAYMENT,
+	// PAYMENT_SUBMITTED (waiting for the admin), APPROVED, REJECTED,
+	// REVOKED.
 	Access    string    `json:"access"`
 	Enrolment *Enrol    `json:"enrolment,omitempty"`
 	Progress  *Progress `json:"progress,omitempty"`
 	CanEdit   bool      `json:"canEdit"`
 	Lessons   []Lesson  `json:"lessons,omitempty"`
-	// PayOnline: the fee can be paid online (otherwise at the office).
-	PayOnline bool `json:"payOnline,omitempty"`
+	// Payment says how to pay a Premium Pro fee (to the company).
+	Payment *ProPayment `json:"payment,omitempty"`
 	// CertificateID is set once the student has completed the course.
 	CertificateID *string `json:"certificateId,omitempty"`
 }
 
-// Enrol is a student's enrolment as shown on a course.
+// Enrol is a student's Premium Pro enrolment as shown on a course.
 type Enrol struct {
-	ID          string     `json:"id"`
-	Status      string     `json:"status"`
-	Reason      string     `json:"reason,omitempty"`
-	DecidedAt   *time.Time `json:"decidedAt,omitempty"`
-	AmountPaise int        `json:"amountPaise"`
-	PaidAt      *time.Time `json:"paidAt,omitempty"`
-	ReceiptNo   *string    `json:"receiptNo,omitempty"`
+	ID                 string     `json:"id"`
+	Status             string     `json:"status"`
+	Reason             string     `json:"reason,omitempty"`
+	DecidedAt          *time.Time `json:"decidedAt,omitempty"`
+	AmountPaise        int        `json:"amountPaise"`
+	PaymentRef         *string    `json:"paymentRef,omitempty"`
+	PaymentSubmittedAt *time.Time `json:"paymentSubmittedAt,omitempty"`
 }
 
 // Lesson is a video as a viewer sees it.
@@ -263,9 +311,145 @@ func (s *Service) canManage(ctx context.Context, schoolID string, c *model.Learn
 		if err != nil {
 			return false, err
 		}
-		return contains(grades, *c.GradeLevel), nil
+		return allIn(CourseGrades(c), grades), nil
 	}
 	return false, nil
+}
+
+// MaxCourseGrades caps how many standards one course is tagged with.
+const MaxCourseGrades = 16
+
+// CourseGrades returns a course's standards, lowest first; nil: every
+// standard.
+func CourseGrades(c *model.LearningCourse) []int {
+	if c.GradeTags == nil {
+		if c.GradeLevel != nil {
+			return []int{*c.GradeLevel}
+		}
+		return nil
+	}
+	var out []int
+	for _, p := range strings.Split(strings.Trim(*c.GradeTags, ","), ",") {
+		if g, err := strconv.Atoi(p); err == nil {
+			out = append(out, g)
+		}
+	}
+	sort.Ints(out)
+	return out
+}
+
+// setGrades stores a course's standards: the tags, and the lowest as
+// GradeLevel. nil or empty: every standard.
+func setGrades(c *model.LearningCourse, gs []int) {
+	if len(gs) == 0 {
+		c.GradeLevel, c.GradeTags = nil, nil
+		return
+	}
+	var b strings.Builder
+	b.WriteString(",")
+	for _, g := range gs {
+		b.WriteString(strconv.Itoa(g) + ",")
+	}
+	low, tags := gs[0], b.String()
+	c.GradeLevel, c.GradeTags = &low, &tags
+}
+
+// applyGrades checks and sets the standards a request gives a course.
+func applyGrades(c *model.LearningCourse, req CourseRequest, create bool) error {
+	if req.GradeLevels != nil && req.GradeLevel != nil {
+		return bad("give gradeLevels or gradeLevel, not both")
+	}
+	var gs []int
+	switch {
+	case req.GradeLevels != nil:
+		gs = append(gs, *req.GradeLevels...)
+	case req.GradeLevel != nil:
+		gs = []int{*req.GradeLevel}
+	case create:
+	default:
+		return nil // unchanged
+	}
+	if len(gs) > MaxCourseGrades {
+		return bad("a course has at most 16 standards")
+	}
+	seen := map[int]bool{}
+	clean := gs[:0]
+	for _, g := range gs {
+		if !ValidGrade(g) {
+			return bad("each standard must be -3 (Nursery), -2 (LKG), -1 (UKG) or 1 to 12")
+		}
+		if !seen[g] {
+			seen[g] = true
+			clean = append(clean, g)
+		}
+	}
+	sort.Ints(clean)
+	switch c.Kind {
+	case model.CourseGeneral:
+		if len(clean) > 0 {
+			return bad("a course for everyone has no standard")
+		}
+	case model.CourseSyllabus:
+		if len(clean) == 0 {
+			return bad("a syllabus course needs at least one standard (gradeLevels)")
+		}
+	}
+	setGrades(c, clean)
+	return nil
+}
+
+// GradesName is how a course's standards read: "Class 5 to 7",
+// "Class 5, 7", "Nursery to Class 2"; "" for every standard.
+func GradesName(gs []int) string {
+	if len(gs) == 0 {
+		return ""
+	}
+	if len(gs) == 1 {
+		return GradeName(gs[0])
+	}
+	run := true
+	for i := 1; i < len(gs); i++ {
+		next := gs[i-1] + 1
+		if next == 0 {
+			next = 1
+		}
+		if gs[i] != next {
+			run = false
+			break
+		}
+	}
+	short := func(g int) string {
+		if g >= 1 {
+			return strconv.Itoa(g)
+		}
+		return GradeName(g)
+	}
+	if run {
+		if gs[0] >= 1 {
+			return "Class " + short(gs[0]) + " to " + short(gs[len(gs)-1])
+		}
+		return GradeName(gs[0]) + " to " + GradeName(gs[len(gs)-1])
+	}
+	parts := make([]string, len(gs))
+	for i, g := range gs {
+		parts[i] = short(g)
+	}
+	if gs[0] >= 1 {
+		return "Class " + strings.Join(parts, ", ")
+	}
+	return strings.Join(parts, ", ")
+}
+
+func allIn(xs, in []int) bool {
+	if len(xs) == 0 {
+		return false
+	}
+	for _, x := range xs {
+		if !contains(in, x) {
+			return false
+		}
+	}
+	return true
 }
 
 func contains(xs []int, x int) bool {
@@ -284,7 +468,21 @@ func (s *Service) visible(c *model.LearningCourse, schoolID string, v Viewer, a 
 		return c.SchoolID == nil && v.Role == model.RoleAdmin
 	}
 	if c.SchoolID == nil {
-		return c.Status == model.CoursePublished || v.Role == model.RoleAdmin
+		if c.Status != model.CoursePublished && !a.admin {
+			return false
+		}
+		grade := c.GradeLevel == nil || a.reachesGrade(*c.GradeLevel)
+		switch c.Kind {
+		case model.CoursePremium:
+			// The school's package: its staff and its students (of that
+			// standard, when the course has one) see it.
+			return a.admin || (a.premium && (a.staff || (a.learner() && grade)))
+		case model.CoursePremiumPro:
+			// The company's: students and their parents, never the
+			// school's staff.
+			return a.admin || (!a.staff && a.learner() && grade)
+		}
+		return true
 	}
 	if *c.SchoolID != schoolID {
 		return false
@@ -354,18 +552,21 @@ func (s *Service) CreateCourse(ctx context.Context, schoolID string, v Viewer, r
 		if c.Kind == "" {
 			c.Kind = model.CourseGeneral
 		}
-		if c.Kind != model.CourseGeneral || req.GradeLevel != nil || req.SubjectID != nil {
-			return nil, bad("a course for every school is GENERAL, with no standard or subject")
+		if c.Kind == model.CourseSyllabus {
+			return nil, bad("a syllabus course belongs to a school; the platform makes GENERAL, PREMIUM and PREMIUM_PRO courses")
+		}
+		if req.SubjectID != nil {
+			return nil, bad("a platform course takes subjectName (subjects of a school are its own)")
 		}
 	} else {
+		if c.Kind == model.CoursePremium || c.Kind == model.CoursePremiumPro {
+			return nil, apperrors.WithMessage(apperrors.ErrForbidden, "premium courses come from the platform; a school makes GENERAL and SYLLABUS courses")
+		}
 		sid := schoolID
 		c.SchoolID = &sid
 	}
-	// A platform course is always free (GENERAL; applyCourse refuses a
-	// price); in a school only the principal sends a price.
-	if req.PricePaise != nil && schoolID != "" && v.Role != model.RolePrincipal {
-		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "only the principal sets a course's price")
-	}
+	// Only a Premium Pro course has a price, and only the platform admin
+	// makes those (applyCourse refuses a price on any other kind).
 	if err := s.applyCourse(ctx, schoolID, &c, req, true); err != nil {
 		return nil, err
 	}
@@ -380,8 +581,8 @@ func (s *Service) CreateCourse(ctx context.Context, schoolID string, v Viewer, r
 			if err != nil {
 				return nil, err
 			}
-			if !contains(grades, *c.GradeLevel) {
-				return nil, apperrors.WithMessage(apperrors.ErrForbidden, "a class teacher makes courses only for the standard of their own division")
+			if !allIn(CourseGrades(&c), grades) {
+				return nil, apperrors.WithMessage(apperrors.ErrForbidden, "a class teacher makes courses only for the standards of their own divisions")
 			}
 		default:
 			return nil, apperrors.ErrForbidden
@@ -397,7 +598,7 @@ func (s *Service) CreateCourse(ctx context.Context, schoolID string, v Viewer, r
 func (s *Service) applyCourse(ctx context.Context, schoolID string, c *model.LearningCourse, req CourseRequest, create bool) error {
 	if create {
 		if !contains3(model.CourseKinds, c.Kind) {
-			return bad("kind must be GENERAL, SYLLABUS or PREMIUM")
+			return bad("kind must be GENERAL, SYLLABUS, PREMIUM or PREMIUM_PRO")
 		}
 		if req.Title == nil {
 			return bad("title is required")
@@ -422,27 +623,32 @@ func (s *Service) applyCourse(ctx context.Context, schoolID string, c *model.Lea
 		if p < 0 || p > MaxPricePaise {
 			return bad("pricePaise must be 0 to 10000000 (₹1,00,000)")
 		}
-		if c.Kind != model.CoursePremium && p != 0 {
-			return bad("only a premium course has a price")
+		if c.Kind != model.CoursePremiumPro && p != 0 {
+			return bad("only a Premium Pro course has a price; every other course is free")
+		}
+		if c.Kind == model.CoursePremiumPro && p < MinProPricePaise {
+			return bad("a Premium Pro course costs at least ₹1 (pricePaise 100)")
 		}
 		c.PricePaise = p
-	} else if create && c.Kind == model.CoursePremium {
-		c.PricePaise = model.DefaultPremiumPricePaise
+	} else if create && c.Kind == model.CoursePremiumPro {
+		return bad("give the Premium Pro course's price (pricePaise, for example 10000 for ₹100)")
 	}
-	if create {
-		if c.Kind == model.CourseGeneral {
-			if req.GradeLevel != nil {
-				return bad("a course for everyone has no standard")
-			}
-		} else {
-			if req.GradeLevel == nil || !ValidGrade(*req.GradeLevel) {
-				return bad("gradeLevel must be a standard: -3 (Nursery), -2 (LKG), -1 (UKG) or 1 to 12")
-			}
-			g := *req.GradeLevel
-			c.GradeLevel = &g
+	if err := applyGrades(c, req, create); err != nil {
+		return err
+	}
+	if req.SubjectName != nil {
+		if c.SchoolID != nil {
+			return bad("a school's course takes subjectId (one of the school's subjects)")
 		}
-	} else if req.GradeLevel != nil {
-		return bad("the standard of a course cannot change; make a new course")
+		name := strings.Join(strings.Fields(*req.SubjectName), " ")
+		switch n := len([]rune(name)); {
+		case n == 0:
+			c.PlatformSubject = nil
+		case n < 2 || n > 60:
+			return bad("subjectName is 2 to 60 characters")
+		default:
+			c.PlatformSubject = &name
+		}
 	}
 	if req.SubjectID != nil {
 		sub := strings.TrimSpace(*req.SubjectID)
@@ -503,13 +709,23 @@ func (s *Service) UpdateCourse(ctx context.Context, schoolID, id string, v Viewe
 		return nil, bad("the kind of a course cannot change; make a new course")
 	}
 	if c.SchoolID == nil && req.SubjectID != nil {
-		return nil, bad("a course for every school has no subject")
+		return nil, bad("a course for every school takes subjectName, not subjectId")
 	}
-	if req.PricePaise != nil && *req.PricePaise != c.PricePaise && v.Role != model.RolePrincipal {
-		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "only the principal sets a course's price")
+	if req.PricePaise != nil && *req.PricePaise != c.PricePaise && (c.Kind != model.CoursePremiumPro || v.Role != model.RoleAdmin) {
+		return nil, bad("only a Premium Pro course has a price, set by the platform admin")
 	}
 	if err := s.applyCourse(ctx, schoolID, c, req, false); err != nil {
 		return nil, err
+	}
+	if c.SchoolID != nil && v.Role == model.RoleTeacher {
+		// New standards too must be of the class teacher's own divisions.
+		grades, err := s.repo.ClassTeacherGrades(ctx, schoolID, v.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if !allIn(CourseGrades(c), grades) {
+			return nil, apperrors.WithMessage(apperrors.ErrForbidden, "a class teacher makes courses only for the standards of their own divisions")
+		}
 	}
 	c.UpdatedAt = s.now().UTC()
 	if err := s.repo.SaveCourse(ctx, c); err != nil {
@@ -528,7 +744,7 @@ type ListFilter struct {
 // included), or, on the platform route, the platform's courses.
 func (s *Service) ListCourses(ctx context.Context, schoolID string, v Viewer, f ListFilter) ([]Course, error) {
 	if f.Kind != "" && !contains3(model.CourseKinds, strings.ToUpper(f.Kind)) {
-		return nil, bad("kind must be GENERAL, SYLLABUS or PREMIUM")
+		return nil, bad("kind must be GENERAL, SYLLABUS, PREMIUM or PREMIUM_PRO")
 	}
 	rf := repository.CourseFilter{SchoolID: schoolID, Kind: strings.ToUpper(f.Kind), GradeLevel: f.GradeLevel}
 	var a *audience
@@ -553,7 +769,9 @@ func (s *Service) ListCourses(ctx context.Context, schoolID string, v Viewer, f 
 			rf.OrOwnDrafts = v.UserID
 		case a.student != nil || len(a.children) > 0:
 			rf.Statuses = []string{model.CoursePublished}
-			rf.Grades = a.grades
+			if m, ok := a.maxGrade(); ok {
+				rf.MaxGrade = &m
+			}
 		default:
 			return []Course{}, nil
 		}
@@ -621,10 +839,10 @@ func (s *Service) views(ctx context.Context, schoolID string, v Viewer, a *audie
 			return nil, err
 		}
 	}
-	enrol := map[string]model.LearningEnrolment{}
+	enrol := map[string]model.ProEnrolment{}
 	progress := map[string]model.LearningProgress{}
 	if a.student != nil {
-		es, err := s.repo.Enrolments(ctx, schoolID, []string{v.UserID}, ids, "")
+		es, err := s.repo.ProEnrolments(ctx, repository.ProFilter{StudentIDs: []string{v.UserID}, CourseIDs: ids})
 		if err != nil {
 			return nil, err
 		}
@@ -649,20 +867,23 @@ func (s *Service) views(ctx context.Context, schoolID string, v Viewer, a *audie
 	for i := range rows {
 		c := rows[i]
 		view := Course{LearningCourse: c, Platform: c.SchoolID == nil, CreatedByName: names[c.CreatedBy]}
-		if c.GradeLevel != nil {
-			view.GradeName = GradeName(*c.GradeLevel)
-		}
+		view.GradeLevels = CourseGrades(&c)
+		view.GradeName = GradesName(view.GradeLevels)
 		if c.SubjectID != nil {
 			view.SubjectName = subj[*c.SubjectID]
+		} else if c.PlatformSubject != nil {
+			view.SubjectName = *c.PlatformSubject
 		}
-		var e *model.LearningEnrolment
-		if x, ok := enrol[c.ID]; ok {
+		var e *model.ProEnrolment
+		if x, ok := enrol[c.ID]; ok && c.Kind == model.CoursePremiumPro {
 			e = &x
 			view.Enrolment = &Enrol{ID: x.ID, Status: x.Status, Reason: x.Reason, DecidedAt: x.DecidedAt,
-				AmountPaise: x.AmountPaise, PaidAt: x.PaidAt, ReceiptNo: x.ReceiptNo}
+				AmountPaise: x.AmountPaise, PaymentRef: x.PaymentRef, PaymentSubmittedAt: x.PaymentSubmittedAt}
 		}
 		view.Access = accessOf(&c, a, e)
-		view.PayOnline = view.Access == "PAYMENT_DUE" && s.PaysOnline()
+		if view.Access == model.ProAwaitingPayment {
+			view.Payment = s.proPayment(e.AmountPaise, c.Title)
+		}
 		if id, ok := certs[c.ID]; ok {
 			view.CertificateID = &id
 		}
@@ -705,11 +926,11 @@ func (s *Service) views(ctx context.Context, schoolID string, v Viewer, a *audie
 }
 
 // accessOf says how the viewer reaches a course they can see.
-func accessOf(c *model.LearningCourse, a *audience, e *model.LearningEnrolment) string {
+func accessOf(c *model.LearningCourse, a *audience, e *model.ProEnrolment) string {
 	if a.staff {
 		return "STAFF"
 	}
-	if c.Kind != model.CoursePremium {
+	if c.Kind != model.CoursePremiumPro {
 		return "OPEN"
 	}
 	if a.student == nil {
@@ -718,14 +939,11 @@ func accessOf(c *model.LearningCourse, a *audience, e *model.LearningEnrolment) 
 	if e == nil {
 		return "ENROL"
 	}
-	if e.Status == model.EnrolmentApproved && !e.Paid() {
-		return "PAYMENT_DUE"
-	}
 	return e.Status
 }
 
 func playable(access string) bool {
-	return access == "STAFF" || access == "OPEN" || access == model.EnrolmentApproved
+	return access == "STAFF" || access == "OPEN" || access == model.ProApproved
 }
 
 // ----------------------------------------------------------------- videos ---
@@ -824,7 +1042,7 @@ func (s *Service) applyVideo(c *model.LearningCourse, vd *model.LearningVideo, r
 		vd.DurationSeconds = &d
 	}
 	if req.YouTubeURL != nil {
-		if c.Kind == model.CoursePremium {
+		if c.Kind == model.CoursePremium || c.Kind == model.CoursePremiumPro {
 			return bad("a premium video must be uploaded: anyone with a YouTube link can watch it")
 		}
 		if vd.Source == model.VideoUpload && vd.StorageKey != nil {
@@ -971,26 +1189,42 @@ func (s *Service) mayPlay(ctx context.Context, schoolID string, c *model.Learnin
 	if a.staff {
 		return true, nil
 	}
-	if c.Kind != model.CoursePremium {
-		return a.student != nil || len(a.children) > 0, nil
+	if c.Kind != model.CoursePremiumPro {
+		return a.learner(), nil
 	}
 	if a.student == nil {
-		return false, nil // a parent sees a premium course, does not play it
+		return false, nil // a parent sees a Premium Pro course, does not play it
 	}
-	e, err := s.repo.EnrolmentOf(ctx, schoolID, c.ID, v.UserID)
+	e, err := s.repo.ProEnrolmentOf(ctx, c.ID, v.UserID)
 	if err != nil {
 		return false, err
 	}
-	return e != nil && e.Status == model.EnrolmentApproved && e.Paid(), nil
+	return e != nil && e.Status == model.ProApproved, nil
 }
 
 // Play returns a link to play the video. An uploaded file gets a link
 // signed for this user and video for PlayLinkTTL; streamPath turns the
 // token into a URL.
-func (s *Service) Play(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string) (*Play, error) {
+//
+// A Premium Pro video plays only through PlayPro (the /v1/learning/pro
+// route, kept out of the school's audit trail); the school route answers
+// "not found" for it, and PlayPro for any other video.
+func (s *Service) Play(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string, bind string) (*Play, error) {
+	return s.play(ctx, schoolID, id, v, streamPath, bind, false)
+}
+
+// PlayPro plays a Premium Pro video for the student who may watch it.
+func (s *Service) PlayPro(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string, bind string) (*Play, error) {
+	return s.play(ctx, schoolID, id, v, streamPath, bind, true)
+}
+
+func (s *Service) play(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string, bind string, pro bool) (*Play, error) {
 	vd, c, a, err := s.loadVideo(ctx, schoolID, id, v)
 	if err != nil {
 		return nil, err
+	}
+	if schoolID != "" && (c.Kind == model.CoursePremiumPro) != pro {
+		return nil, notFound("video")
 	}
 	if vd.Status != model.VideoReady {
 		return nil, conflict("this video is not uploaded yet")
@@ -1000,11 +1234,8 @@ func (s *Service) Play(ctx context.Context, schoolID, id string, v Viewer, strea
 		return nil, err
 	}
 	if !ok {
-		if c.Kind == model.CoursePremium && a.student != nil {
-			if e, _ := s.repo.EnrolmentOf(ctx, schoolID, c.ID, v.UserID); e != nil && e.Status == model.EnrolmentApproved && !e.Paid() {
-				return nil, apperrors.WithMessage(apperrors.ErrForbidden, "pay the course fee to start watching")
-			}
-			return nil, apperrors.WithMessage(apperrors.ErrForbidden, "enrol in this course and wait for approval to watch")
+		if c.Kind == model.CoursePremiumPro && a.student != nil {
+			return nil, apperrors.WithMessage(apperrors.ErrForbidden, "enrol, pay the course fee and wait for approval to watch")
 		}
 		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "you cannot play this video")
 	}
@@ -1021,7 +1252,7 @@ func (s *Service) Play(ctx context.Context, schoolID, id string, v Viewer, strea
 		return p, nil
 	}
 	exp := s.now().Add(PlayLinkTTL).UTC()
-	p.URL = streamPath(s.signer.Sign(media.Claims{VideoID: vd.ID, UserID: v.UserID, SchoolID: schoolID, Expires: exp.Unix()}))
+	p.URL = streamPath(s.signer.Sign(media.Claims{VideoID: vd.ID, UserID: v.UserID, SchoolID: schoolID, Expires: exp.Unix(), Bind: bind}))
 	p.ExpiresAt = &exp
 	if vd.MimeType != nil {
 		p.MimeType = *vd.MimeType
@@ -1039,9 +1270,13 @@ type Stream struct {
 // OpenStream checks a play link and that its user may still watch the
 // video (an account deactivated or an enrolment revoked stops playback at
 // once), then returns the file to serve.
-func (s *Service) OpenStream(ctx context.Context, token string) (*Stream, error) {
+//
+// bindCookie is the browser's play cookie: the link streams only with the
+// cookie it was made for, so a link copied to another browser, device or
+// person is "not found" even while it has not expired.
+func (s *Service) OpenStream(ctx context.Context, token, bindCookie string) (*Stream, error) {
 	cl, err := s.signer.Verify(token, s.now())
-	if err != nil {
+	if err != nil || !media.BindMatches(cl, bindCookie) {
 		return nil, notFound("video")
 	}
 	role, ok, err := s.repo.ActiveUser(ctx, cl.SchoolID, cl.UserID)
@@ -1079,12 +1314,25 @@ type ProgressRequest struct {
 // RecordProgress saves a student's position on a video they may play. It
 // is complete at CompleteAt of the length, or when the player says ended.
 func (s *Service) RecordProgress(ctx context.Context, schoolID, id string, v Viewer, req ProgressRequest) (*model.LearningProgress, error) {
+	return s.recordProgress(ctx, schoolID, id, v, req, false)
+}
+
+// RecordProgressPro saves progress on a Premium Pro video (its own route,
+// like PlayPro).
+func (s *Service) RecordProgressPro(ctx context.Context, schoolID, id string, v Viewer, req ProgressRequest) (*model.LearningProgress, error) {
+	return s.recordProgress(ctx, schoolID, id, v, req, true)
+}
+
+func (s *Service) recordProgress(ctx context.Context, schoolID, id string, v Viewer, req ProgressRequest, pro bool) (*model.LearningProgress, error) {
 	if v.Role != model.RoleStudent {
 		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "only students record progress")
 	}
 	vd, c, a, err := s.loadVideo(ctx, schoolID, id, v)
 	if err != nil {
 		return nil, err
+	}
+	if (c.Kind == model.CoursePremiumPro) != pro {
+		return nil, notFound("video")
 	}
 	ok, err := s.mayPlay(ctx, schoolID, c, v, a)
 	if err != nil {

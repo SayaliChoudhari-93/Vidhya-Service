@@ -1889,6 +1889,10 @@ components:
           $ref: '#/components/schemas/LearningEnrol'
         gradeLevel:
           type: integer
+        gradeLevels:
+          items:
+            type: integer
+          type: array
         gradeName:
           type: string
         id:
@@ -1899,8 +1903,8 @@ components:
           items:
             $ref: '#/components/schemas/LearningLesson'
           type: array
-        payOnline:
-          type: boolean
+        payment:
+          $ref: '#/components/schemas/LearningProPayment'
         platform:
           type: boolean
         pricePaise:
@@ -1931,6 +1935,10 @@ components:
           type: string
         gradeLevel:
           type: integer
+        gradeLevels:
+          items:
+            type: integer
+          type: array
         kind:
           type: string
         pricePaise:
@@ -1939,12 +1947,9 @@ components:
           type: string
         subjectId:
           type: string
-        title:
+        subjectName:
           type: string
-      type: object
-    LearningDecideRequest:
-      properties:
-        reason:
+        title:
           type: string
       type: object
     LearningEnrol:
@@ -1956,19 +1961,14 @@ components:
           type: string
         id:
           type: string
-        paidAt:
+        paymentRef:
+          type: string
+        paymentSubmittedAt:
           format: date-time
           type: string
         reason:
           type: string
-        receiptNo:
-          type: string
         status:
-          type: string
-      type: object
-    LearningEnrolRequest:
-      properties:
-        note:
           type: string
       type: object
     LearningEnrolment:
@@ -2000,8 +2000,6 @@ components:
           type: string
         paidRecordedBy:
           type: string
-        payOnline:
-          type: boolean
         paymentDue:
           type: boolean
         paymentMode:
@@ -2060,6 +2058,118 @@ components:
           format: date-time
           type: string
       type: object
+    LearningPackage:
+      properties:
+        active:
+          type: boolean
+        note:
+          type: string
+        openOrder:
+          $ref: '#/components/schemas/LearningPackageOrderView'
+        ownPrices:
+          type: boolean
+        plans:
+          items:
+            $ref: '#/components/schemas/LearningPackagePlan'
+          type: array
+        priceReason:
+          type: string
+        schoolId:
+          type: string
+        schoolName:
+          type: string
+        until:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    LearningPackageOrderRequest:
+      properties:
+        note:
+          type: string
+        years:
+          type: integer
+      type: object
+    LearningPackageOrderView:
+      properties:
+        amount:
+          type: string
+        amountPaise:
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        decidedAt:
+          format: date-time
+          type: string
+        decidedBy:
+          type: string
+        decidedByName:
+          type: string
+        endsOn:
+          type: string
+        id:
+          type: string
+        listPrice:
+          type: string
+        listPricePaise:
+          type: integer
+        note:
+          type: string
+        orderedBy:
+          type: string
+        orderedByName:
+          type: string
+        payment:
+          $ref: '#/components/schemas/LearningProPayment'
+        paymentMode:
+          type: string
+        paymentRef:
+          type: string
+        paymentSubmittedAt:
+          format: date-time
+          type: string
+        paymentSubmittedBy:
+          type: string
+        reason:
+          type: string
+        schoolId:
+          type: string
+        schoolName:
+          type: string
+        startsOn:
+          type: string
+        status:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        years:
+          type: integer
+      type: object
+    LearningPackagePlan:
+      properties:
+        discounted:
+          type: boolean
+        listPrice:
+          type: string
+        listPricePaise:
+          type: integer
+        price:
+          type: string
+        pricePaise:
+          type: integer
+        years:
+          type: integer
+      type: object
+    LearningPackageRequest:
+      properties:
+        note:
+          type: string
+        until:
+          type: string
+      type: object
     LearningPlay:
       properties:
         expiresAt:
@@ -2074,6 +2184,107 @@ components:
         url:
           type: string
         videoId:
+          type: string
+      type: object
+    LearningPriceList:
+      properties:
+        plans:
+          items:
+            $ref: '#/components/schemas/LearningPackagePlan'
+          type: array
+      type: object
+    LearningPriceListRequest:
+      properties:
+        price1yPaise:
+          type: integer
+        price2yPaise:
+          type: integer
+        price3yPaise:
+          type: integer
+      type: object
+    LearningProDecideRequest:
+      properties:
+        reason:
+          type: string
+      type: object
+    LearningProEnrolRequest:
+      properties:
+        note:
+          type: string
+      type: object
+    LearningProEnrolmentView:
+      properties:
+        amount:
+          type: string
+        amountPaise:
+          type: integer
+        courseId:
+          type: string
+        courseTitle:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        decidedAt:
+          format: date-time
+          type: string
+        decidedBy:
+          type: string
+        decidedByName:
+          type: string
+        gradeName:
+          type: string
+        id:
+          type: string
+        note:
+          type: string
+        payment:
+          $ref: '#/components/schemas/LearningProPayment'
+        paymentMode:
+          type: string
+        paymentRef:
+          type: string
+        paymentSubmittedAt:
+          format: date-time
+          type: string
+        paymentSubmittedBy:
+          type: string
+        reason:
+          type: string
+        schoolId:
+          type: string
+        schoolName:
+          type: string
+        status:
+          type: string
+        studentId:
+          type: string
+        studentName:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    LearningProPayment:
+      properties:
+        amount:
+          type: string
+        amountPaise:
+          type: integer
+        demo:
+          type: boolean
+        link:
+          type: string
+        payee:
+          type: string
+        ready:
+          type: boolean
+        upiId:
+          type: string
+      type: object
+    LearningProPaymentRequest:
+      properties:
+        reference:
           type: string
       type: object
     LearningProgress:
@@ -2092,11 +2303,15 @@ components:
         positionSeconds:
           type: integer
       type: object
-    LearningRecordPaymentRequest:
+    LearningSchoolPriceRequest:
       properties:
-        mode:
-          type: string
-        reference:
+        price1yPaise:
+          type: integer
+        price2yPaise:
+          type: integer
+        price3yPaise:
+          type: integer
+        reason:
           type: string
       type: object
     LearningSyllabus:
@@ -6488,7 +6703,7 @@ paths:
       description: |-
         **Roles:** ADMIN.
 
-        The platform admin's GENERAL courses (first aid, fire safety), shown to every student of every school once published.
+        The platform admin's courses: GENERAL (first aid, fire safety) shown to every student and staff member of every school once published; PREMIUM for schools with an active Premium package; PREMIUM_PRO, paid by the student to the company.
       operationId: getLearningCourses
       responses:
         "200":
@@ -6526,7 +6741,7 @@ paths:
       description: |-
         **Roles:** ADMIN.
 
-        Admin only. Always GENERAL: no standard, no subject.
+        Admin only. GENERAL, PREMIUM or PREMIUM_PRO (never SYLLABUS); `gradeLevels`: one or more standards (none: every standard; never on GENERAL), the lowest deciding who sees it; `subjectName` (2 to 60 characters, e.g. English) for the subject filter, no `subjectId` (a school's subjects are its own); a standard (gradeLevel) is optional for PREMIUM and PREMIUM_PRO. Only PREMIUM_PRO has a price: `pricePaise` required, at least 100 (₹1).
       operationId: postLearningCourses
       requestBody:
         content:
@@ -6743,6 +6958,834 @@ paths:
         - Learning
       x-roles:
         - ADMIN
+  /v1/learning/premium-package-orders:
+    get:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only, newest first, with the school's name.
+      operationId: getLearningPremiumPackageOrders
+      parameters:
+        - description: AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED or CANCELLED
+          in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/LearningPackageOrderView'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Every school's Premium package orders
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/learning/premium-package-orders/{order_id}/approve:
+    post:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only, once the payment reference is given (409 otherwise): check the money arrived first. The school's package runs from today, or from the day after its current end while it is on, for the years ordered; it ends by itself after the last day. The principals are told in the app; the school's trail records it.
+      operationId: postLearningPremiumPackageOrdersOrderIdApprove
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningProDecideRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPackageOrderView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Approve a Premium package order
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/learning/premium-package-orders/{order_id}/reject:
+    post:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only, while waiting for payment or approval. `reason` is required and shown to the principal (for example: payment not received).
+      operationId: postLearningPremiumPackageOrdersOrderIdReject
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningProDecideRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPackageOrderView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Refuse a Premium package order
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/learning/premium-package-prices:
+    get:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only. The price of 1, 2 and 3 years for every school without its own prices; by default Rs. 20,000, 40,000 and 50,000.
+      operationId: getLearningPremiumPackagePrices
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPriceList'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: The Premium package price list
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+    put:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only. All three prices in paise, Rs. 1 up to Rs. 10 lakh a year of the plan. Orders already placed keep their amount. Audited as PREMIUM_PACKAGE_PRICE_LIST_SET.
+      operationId: putLearningPremiumPackagePrices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningPriceListRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPriceList'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Set the Premium package price list
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/learning/premium-packages:
+    get:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only. Each school with its plans (its own prices or the price list's) and, when it has its own prices, the reason.
+      operationId: getLearningPremiumPackages
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/LearningPackage'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Every school's Premium package
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/learning/pro-enrolments:
+    get:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only: with the student, school and course names, the fee and the payment reference to check against the company's account.
+      operationId: getLearningProEnrolments
+      parameters:
+        - description: AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED or REVOKED
+          in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/LearningProEnrolmentView'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Premium Pro enrolments of every school
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/learning/pro-enrolments/{enrolment_id}/approve:
+    post:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only, once the payment reference is given (409 otherwise): check the money arrived first. The course opens; the student and parents are told in the app (no email, which would sit in the school's outbox).
+      operationId: postLearningProEnrolmentsEnrolmentIdApprove
+      parameters:
+        - in: path
+          name: enrolment_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningProDecideRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningProEnrolmentView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Approve a Premium Pro enrolment
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/learning/pro-enrolments/{enrolment_id}/reject:
+    post:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only, while waiting for payment or approval. `reason` is required and shown to the student (for example: payment not received).
+      operationId: postLearningProEnrolmentsEnrolmentIdReject
+      parameters:
+        - in: path
+          name: enrolment_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningProDecideRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningProEnrolmentView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Refuse a Premium Pro enrolment
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/learning/pro-enrolments/{enrolment_id}/revoke:
+    post:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only, with a reason (for example: refunded). Playback stops at once, even on a link already handed out.
+      operationId: postLearningProEnrolmentsEnrolmentIdRevoke
+      parameters:
+        - in: path
+          name: enrolment_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningProDecideRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningProEnrolmentView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Withdraw an approved Premium Pro enrolment
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/learning/pro/courses/{course_id}/enrolments:
+    post:
+      description: |-
+        **Roles:** STUDENT.
+
+        A student, in a published PREMIUM_PRO course they can see (404 otherwise). The fee is fixed now at the course's price; `payment` says how to pay it (the company's UPI ID, a upi:// link). 409 when already enrolled; enrolling again after a refusal or withdrawal starts over. The school never sees it: no school in the path, audited in the platform's trail only (PRO_ENROLLED).
+      operationId: postLearningProCoursesCourseIdEnrolments
+      parameters:
+        - in: path
+          name: course_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningProEnrolRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningProEnrolmentView'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Enrol in a Premium Pro course
+      tags:
+        - Learning
+      x-roles:
+        - STUDENT
+  /v1/learning/pro/enrolments/{enrolment_id}/payment:
+    post:
+      description: |-
+        **Roles:** PARENT, STUDENT.
+
+        The student or their own parent (anyone else: 404), once, while AWAITING_PAYMENT. `reference` is the UPI transaction reference (UTR): 6 to 40 letters, digits or dashes, kept in capitals; 409 when another enrolment already gave it. With the demo gateway (LEARNING_PAYMENT_GATEWAY=demo) it may be empty: a test payment. 409 PAYMENT_NOT_SET_UP when no UPI ID is set (LEARNING_PRO_UPI_ID). The enrolment goes to the platform admin to approve.
+      operationId: postLearningProEnrolmentsEnrolmentIdPayment
+      parameters:
+        - in: path
+          name: enrolment_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningProPaymentRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningProEnrolmentView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Say the Premium Pro fee is paid
+      tags:
+        - Learning
+      x-roles:
+        - PARENT
+        - STUDENT
+  /v1/learning/pro/my-enrolments:
+    get:
+      description: |-
+        **Roles:** PARENT, STUDENT.
+
+        The student's own, or a parent's children's.
+      operationId: getLearningProMyEnrolments
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/LearningProEnrolmentView'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: My Premium Pro enrolments
+      tags:
+        - Learning
+      x-roles:
+        - PARENT
+        - STUDENT
+  /v1/learning/pro/videos/{video_id}/play:
+    post:
+      description: |-
+        **Roles:** STUDENT.
+
+        A student with an approved enrolment in the video's course (403 otherwise; 404 for a video that is not Premium Pro). As the school's play route otherwise.
+      operationId: postLearningProVideosVideoIdPlay
+      parameters:
+        - in: path
+          name: video_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPlay'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Get a link to play a Premium Pro lesson
+      tags:
+        - Learning
+      x-roles:
+        - STUDENT
+  /v1/learning/pro/videos/{video_id}/progress:
+    post:
+      description: |-
+        **Roles:** STUDENT.
+
+        As the school's progress route, for a Premium Pro video.
+      operationId: postLearningProVideosVideoIdProgress
+      parameters:
+        - in: path
+          name: video_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningProgressRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelLearningProgress'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Save how far I watched a Premium Pro lesson
+      tags:
+        - Learning
+      x-roles:
+        - STUDENT
   /v1/learning/videos/{video_id}:
     delete:
       description: '**Roles:** ADMIN.'
@@ -6948,7 +7991,7 @@ paths:
         - ADMIN
   /v1/media/videos/{token}:
     get:
-      description: 'No bearer token (a <video> element cannot send one): the link from .../play names one user and one video, expires in two hours, and the right to watch is checked again on every request. Supports Range for seeking. 404 for an expired, altered or revoked link.'
+      description: 'No bearer token (a <video> element cannot send one): the link from .../play names one user and one video, expires in two hours, and is bound to the browser that asked for it: .../play sets the httpOnly, SameSite=Strict `vidhya_play` cookie (sent only to this path) and the link carries a hash of it, so a link copied to another browser, device or person is 404. The right to watch (for Premium Pro: an approved enrolment) is checked again on every request. Supports Range for seeking. 404 for an expired, altered, revoked or copied link.'
       operationId: getMediaVideosToken
       parameters:
         - in: path
@@ -16212,7 +17255,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        The certificate as an A4 PDF, for whoever may see the student (anyone else: 404).
+        The certificate as an A4 PDF, for whoever may see the student (anyone else: 404). A Premium Pro certificate only for the student, their parents and the admin (404 for the school's staff).
       operationId: getSchoolsSchoolIdLearningCertificatesCertificateIdPdf
       parameters:
         - in: path
@@ -16271,7 +17314,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        What the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, PAYMENT_DUE, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a premium course's fee (₹10 = 1000); `payOnline` says the fee can be paid online.
+        What the caller may see: GENERAL courses of the school and of the platform (every school); courses with standards (SYLLABUS, PREMIUM, PREMIUM_PRO; `gradeLevels`, one or more) only when the lowest of them is the student's own standard or below, never higher (a course for Class 5 to 7 reaches Class 5 and up; a Class 5 student sees Nursery to Class 5; a parent: what their children see); `gradeLevel` filters to the courses tagged with that standard; the platform's PREMIUM courses while the school's Premium package lasts (for its staff too); the platform's PREMIUM_PRO courses for students and parents only (never the school's staff). Teachers see every published course of the school and their own drafts; the principal everything of the school. `access` says how the caller reaches each course (OPEN, ENROL, AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a Premium Pro course's fee (₹100 = 10000); while the fee is due, `payment` says how to pay it.
       operationId: getSchoolsSchoolIdLearningCourses
       parameters:
         - in: path
@@ -16279,7 +17322,7 @@ paths:
           required: true
           schema:
             type: string
-        - description: GENERAL, SYLLABUS or PREMIUM
+        - description: GENERAL, SYLLABUS, PREMIUM or PREMIUM_PRO
           in: query
           name: kind
           schema:
@@ -16341,7 +17384,7 @@ paths:
       description: |-
         **Roles:** PRINCIPAL, TEACHER.
 
-        A draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. A PREMIUM course costs ₹10 (`pricePaise` 1000) unless the principal sets another price (0 to 10000000); only the principal sends `pricePaise` (a teacher: 403), and other kinds are free. Publish it (status PUBLISHED) once a video is ready.
+        A draft course, always free: GENERAL (no standard) or SYLLABUS (gradeLevel). The principal makes either for any standard; a class teacher SYLLABUS courses only for the standard of their own division. PREMIUM and PREMIUM_PRO come from the platform only (403 here); `pricePaise` is refused. Publish it (status PUBLISHED) once a video is ready.
       operationId: postSchoolsSchoolIdLearningCourses
       parameters:
         - in: path
@@ -16466,7 +17509,7 @@ paths:
       description: |-
         **Roles:** PRINCIPAL, TEACHER.
 
-        Title, description, subject, status (DRAFT, PUBLISHED, ARCHIVED), and for PREMIUM the price `pricePaise` (the principal only; an approved enrolment keeps the fee fixed when it was approved). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.
+        Title, description, subject, status (DRAFT, PUBLISHED, ARCHIVED). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.
       operationId: putSchoolsSchoolIdLearningCoursesCourseId
       parameters:
         - in: path
@@ -16528,84 +17571,12 @@ paths:
       x-roles:
         - PRINCIPAL
         - TEACHER
-  /v1/schools/{school_id}/learning/courses/{course_id}/enrolments:
-    post:
-      description: |-
-        **Roles:** STUDENT.
-
-        A student of the course's standard asks; the principal and the student's class teacher are told. 409 when already asked or approved, or for a course that needs no enrolment. Asking again after a refusal or revoke reopens it.
-      operationId: postSchoolsSchoolIdLearningCoursesCourseIdEnrolments
-      parameters:
-        - in: path
-          name: school_id
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: course_id
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LearningEnrolRequest'
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LearningEnrolment'
-          description: Created
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Invalid request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Missing, invalid or revoked token
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Role not allowed, or another school
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Not found (also for IDs of another school)
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Conflicts with existing data
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Rate limit exceeded
-      summary: Ask to enrol in a premium course
-      tags:
-        - Learning
-      x-roles:
-        - STUDENT
   /v1/schools/{school_id}/learning/courses/{course_id}/videos:
     post:
       description: |-
         **Roles:** PRINCIPAL, TEACHER.
 
-        Title (3 to 200), description, position, length. Either a YouTube link (`youtubeUrl`, https; not for PREMIUM, since anyone with a link can watch) or upload the file next with PUT .../videos/{video_id}/file.
+        Title (3 to 200), description, position, length. Either a YouTube link (`youtubeUrl`, https; not for PREMIUM or PREMIUM_PRO, since anyone with a link can watch) or upload the file next with PUT .../videos/{video_id}/file.
       operationId: postSchoolsSchoolIdLearningCoursesCourseIdVideos
       parameters:
         - in: path
@@ -16678,7 +17649,7 @@ paths:
       description: |-
         **Roles:** ACCOUNTANT, ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        The principal, the accountant and the admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.
+        The enrolments and fees of the school's former paid courses, kept as history (schools no longer make paid courses; Premium Pro enrolments are never here). The principal, the accountant and the admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.
       operationId: getSchoolsSchoolIdLearningEnrolments
       parameters:
         - in: path
@@ -16730,7 +17701,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Rate limit exceeded
-      summary: Premium enrolments
+      summary: Former paid course enrolments (history)
       tags:
         - Learning
       x-roles:
@@ -16739,347 +17710,6 @@ paths:
         - PARENT
         - PRINCIPAL
         - STUDENT
-        - TEACHER
-  /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve:
-    post:
-      description: |-
-        **Roles:** PRINCIPAL, TEACHER.
-
-        The principal or the student's class teacher (another teacher: 404). 409 unless waiting. The fee is fixed at the course's price now; the student is told to pay it, or can watch at once for a free one.
-      operationId: postSchoolsSchoolIdLearningEnrolmentsEnrolmentIdApprove
-      parameters:
-        - in: path
-          name: school_id
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: enrolment_id
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LearningDecideRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LearningEnrolment'
-          description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Invalid request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Missing, invalid or revoked token
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Role not allowed, or another school
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Not found (also for IDs of another school)
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Conflicts with existing data
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Rate limit exceeded
-      summary: Approve an enrolment
-      tags:
-        - Learning
-      x-roles:
-        - PRINCIPAL
-        - TEACHER
-  /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay:
-    post:
-      description: |-
-        **Roles:** PARENT, STUDENT.
-
-        The student, or their own parent (404 for anyone else). 409 PAY_AT_OFFICE while no payment gateway is set up (LEARNING_PAYMENT_GATEWAY empty); 409 when already paid. Audited as COURSE_PAID_ONLINE.
-      operationId: postSchoolsSchoolIdLearningEnrolmentsEnrolmentIdPay
-      parameters:
-        - in: path
-          name: school_id
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: enrolment_id
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LearningEnrolment'
-          description: OK
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Missing, invalid or revoked token
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Role not allowed, or another school
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Not found (also for IDs of another school)
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Conflicts with existing data
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Rate limit exceeded
-      summary: Pay a course fee online
-      tags:
-        - Learning
-      x-roles:
-        - PARENT
-        - STUDENT
-  /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment:
-    post:
-      description: |-
-        **Roles:** ACCOUNTANT, PRINCIPAL.
-
-        The principal or the accountant: mode CASH, UPI, CARD, CHEQUE or BANK_TRANSFER, with a reference for anything but cash. 409 unless approved and unpaid. Issues a receipt number, opens the course and tells the student and parents. Audited as COURSE_PAYMENT_RECORDED.
-      operationId: postSchoolsSchoolIdLearningEnrolmentsEnrolmentIdPayment
-      parameters:
-        - in: path
-          name: school_id
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: enrolment_id
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LearningRecordPaymentRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LearningEnrolment'
-          description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Invalid request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Missing, invalid or revoked token
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Role not allowed, or another school
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Not found (also for IDs of another school)
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Conflicts with existing data
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Rate limit exceeded
-      summary: Record a course fee paid at the office
-      tags:
-        - Learning
-      x-roles:
-        - ACCOUNTANT
-        - PRINCIPAL
-  /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject:
-    post:
-      description: |-
-        **Roles:** PRINCIPAL, TEACHER.
-
-        As approve; the optional reason is shown to the student.
-      operationId: postSchoolsSchoolIdLearningEnrolmentsEnrolmentIdReject
-      parameters:
-        - in: path
-          name: school_id
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: enrolment_id
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LearningDecideRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LearningEnrolment'
-          description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Invalid request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Missing, invalid or revoked token
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Role not allowed, or another school
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Not found (also for IDs of another school)
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Rate limit exceeded
-      summary: Refuse an enrolment
-      tags:
-        - Learning
-      x-roles:
-        - PRINCIPAL
-        - TEACHER
-  /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke:
-    post:
-      description: |-
-        **Roles:** PRINCIPAL, TEACHER.
-
-        Playback stops at once, even on a link already handed out.
-      operationId: postSchoolsSchoolIdLearningEnrolmentsEnrolmentIdRevoke
-      parameters:
-        - in: path
-          name: school_id
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: enrolment_id
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LearningDecideRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LearningEnrolment'
-          description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Invalid request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Missing, invalid or revoked token
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Role not allowed, or another school
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Not found (also for IDs of another school)
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: Rate limit exceeded
-      summary: Withdraw an approved enrolment
-      tags:
-        - Learning
-      x-roles:
-        - PRINCIPAL
         - TEACHER
   /v1/schools/{school_id}/learning/videos/{video_id}:
     delete:
@@ -17276,7 +17906,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        For a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved and paid enrolment. A file kept in S3 (MEDIA_S3_URL set) is served by a redirect to a five-minute signed S3 address after the same checks.
+        For a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a PREMIUM course while the school has no Premium package. A PREMIUM_PRO video is played through POST /v1/learning/pro/videos/{video_id}/play (404 here). A file kept in S3 (MEDIA_S3_URL set) is served by a redirect to a five-minute signed S3 address after the same checks.
       operationId: postSchoolsSchoolIdLearningVideosVideoIdPlay
       parameters:
         - in: path
@@ -17334,7 +17964,7 @@ paths:
       description: |-
         **Roles:** STUDENT.
 
-        Students only, on a video they may play. Complete when played to the end: 95 per cent of the length (`completed` counts only for a lesson of unknown length, such as YouTube); completion stays when rewatching. When the last lesson of a course is completed, a certificate is issued at once and the student and parents are told.
+        Students only, on a video they may play (PREMIUM_PRO: POST /v1/learning/pro/videos/{video_id}/progress; 404 here). Complete when played to the end: 95 per cent of the length (`completed` counts only for a lesson of unknown length, such as YouTube); completion stays when rewatching. When the last lesson of a course is completed, a certificate is issued at once and the student and parents are told.
       operationId: postSchoolsSchoolIdLearningVideosVideoIdProgress
       parameters:
         - in: path
@@ -20182,6 +20812,430 @@ paths:
       x-roles:
         - ADMIN
         - PRINCIPAL
+  /v1/schools/{school_id}/premium-package:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        Whether the school's students (and staff) watch the platform's PREMIUM courses free, and until which day (the last day included; it switches itself off after it). The admin and the school's principal.
+      operationId: getSchoolsSchoolIdPremiumPackage
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPackage'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: The school's Premium package
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    put:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only. `until` YYYY-MM-DD, today to 5 years ahead, switches it on until that day; no `until` switches it off. Audited in the school's trail as PREMIUM_PACKAGE_SET.
+      operationId: putSchoolsSchoolIdPremiumPackage
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningPackageRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPackage'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Switch the Premium package on or off
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+  /v1/schools/{school_id}/premium-package/orders:
+    get:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        The principal (or the admin), newest first.
+      operationId: getSchoolsSchoolIdPremiumPackageOrders
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/LearningPackageOrderView'
+                type: array
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: The school's Premium package orders
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        The principal (or the admin). `years` is 1, 2 or 3; the amount is the school's price of that plan now, fixed. 409 while another order waits for payment or approval, or when the package would run more than 5 years ahead. The answer carries how to pay (`payment`).
+      operationId: postSchoolsSchoolIdPremiumPackageOrders
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningPackageOrderRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPackageOrderView'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Order the Premium package
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/premium-package/orders/{order_id}/cancel:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        The principal (or the admin), only before paying (409 after: the platform admin decides then).
+      operationId: postSchoolsSchoolIdPremiumPackageOrdersOrderIdCancel
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPackageOrderView'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Cancel a Premium package order
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/premium-package/orders/{order_id}/payment:
+    post:
+      description: |-
+        **Roles:** ADMIN, PRINCIPAL.
+
+        The principal (or the admin), once, while AWAITING_PAYMENT. `reference` is the UPI transaction reference (UTR): 6 to 40 letters, digits or dashes, kept in capitals; 409 when it was already given for any payment (a package order or a Premium Pro enrolment). With the demo gateway it may be empty. 409 PAYMENT_NOT_SET_UP when no UPI ID is set. The order goes to the platform admin to approve.
+      operationId: postSchoolsSchoolIdPremiumPackageOrdersOrderIdPayment
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningProPaymentRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPackageOrderView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Conflicts with existing data
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Give the payment reference of a Premium package order
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
+        - PRINCIPAL
+  /v1/schools/{school_id}/premium-package/prices:
+    put:
+      description: |-
+        **Roles:** ADMIN.
+
+        Admin only: a concession (for example for a government school). A missing price is the price list's; no price at all removes the school's own prices. `reason` is required when any is set and only the admin sees it; the principal sees the price and the list price. Orders already placed keep their amount. Audited in the school's trail.
+      operationId: putSchoolsSchoolIdPremiumPackagePrices
+      parameters:
+        - in: path
+          name: school_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningSchoolPriceRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPackage'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Missing, invalid or revoked token
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Role not allowed, or another school
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found (also for IDs of another school)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Rate limit exceeded
+      summary: Give a school its own Premium package prices
+      tags:
+        - Learning
+      x-roles:
+        - ADMIN
   /v1/schools/{school_id}/principals:
     post:
       description: '**Roles:** ADMIN.'
@@ -22702,7 +23756,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        Issued automatically when every lesson of a course is watched to the end: the student's name, the course and the date, kept as they were. For the student, their parents, the teachers of their division, the principal and the admin.
+        Issued automatically when every lesson of a course is watched to the end: the student's name, the course and the date, kept as they were. For the student, their parents, the teachers of their division, the principal and the admin; Premium Pro certificates are left out for the school's staff.
       operationId: getSchoolsSchoolIdStudentsStudentIdCertificates
       parameters:
         - in: path
@@ -23447,7 +24501,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        The courses as the student sees them, with progress. For the student, their parents, the teachers of their division, the principal and the admin.
+        The courses as the student sees them, with progress. For the student, their parents, the teachers of their division, the principal and the admin; Premium Pro courses are left out for the school's staff.
       operationId: getSchoolsSchoolIdStudentsStudentIdLearning
       parameters:
         - in: path
@@ -24947,7 +26001,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        The principal and every teacher read every standard's syllabus; a student reads only their own standard's; a parent only their children's; the admin reads. Another school's: never.
+        The syllabus is open to the whole school: the principal, every teacher, every student and every parent read every standard's syllabus (filter with gradeLevel); the admin reads. Another school's: never.
       operationId: getSchoolsSchoolIdSyllabi
       parameters:
         - in: path
@@ -25133,7 +26187,7 @@ paths:
       description: |-
         **Roles:** ADMIN, PARENT, PRINCIPAL, STUDENT, TEACHER.
 
-        404 for a standard the caller does not read.
+        Any standard, for whoever may read syllabi in the school; 404 for another school's.
       operationId: getSchoolsSchoolIdSyllabiSyllabusId
       parameters:
         - in: path

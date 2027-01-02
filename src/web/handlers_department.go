@@ -11,6 +11,7 @@ import (
 	"vidhya-service/src/app"
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
+	"vidhya-service/src/platform/daily"
 	"vidhya-service/src/repository"
 	"vidhya-service/src/services/department"
 	"vidhya-service/src/services/operations"
@@ -185,9 +186,9 @@ func handleDepartmentAttendance(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		now := time.Now().UTC()
-		from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
-		to := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+		// This month up to today, in India (how attendance dates are kept).
+		to := daily.Today(time.Now())
+		from := time.Date(to.Year(), to.Month(), 1, 0, 0, 0, 0, time.UTC)
 		q := r.URL.Query()
 		if v := q.Get("from"); v != "" {
 			if from, err = time.Parse("2006-01-02", v); err != nil {

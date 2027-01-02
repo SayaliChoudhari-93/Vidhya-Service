@@ -6387,7 +6387,7 @@
    "path": "/v1/learning/courses",
    "tag": "Learning",
    "summary": "Courses for every school",
-   "description": "The platform admin's GENERAL courses (first aid, fire safety), shown to every student of every school once published.",
+   "description": "The platform admin's courses: GENERAL (first aid, fire safety) shown to every student and staff member of every school once published; PREMIUM for schools with an active Premium package; PREMIUM_PRO, paid by the student to the company.",
    "roles": [
     "ADMIN"
    ],
@@ -6404,7 +6404,7 @@
    "path": "/v1/learning/courses",
    "tag": "Learning",
    "summary": "Make a course for every school",
-   "description": "Admin only. Always GENERAL: no standard, no subject.",
+   "description": "Admin only. GENERAL, PREMIUM or PREMIUM_PRO (never SYLLABUS); `gradeLevels`: one or more standards (none: every standard; never on GENERAL), the lowest deciding who sees it; `subjectName` (2 to 60 characters, e.g. English) for the subject filter, no `subjectId` (a school's subjects are its own); a standard (gradeLevel) is optional for PREMIUM and PREMIUM_PRO. Only PREMIUM_PRO has a price: `pricePaise` required, at least 100 (₹1).",
    "roles": [
     "ADMIN"
    ],
@@ -6492,6 +6492,360 @@
    "bodyRequired": true,
    "status": 201,
    "response": "LearningLesson"
+  },
+  {
+   "key": "GET /v1/learning/premium-package-orders",
+   "method": "GET",
+   "path": "/v1/learning/premium-package-orders",
+   "tag": "Learning",
+   "summary": "Every school's Premium package orders",
+   "description": "Admin only, newest first, with the school's name.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "status",
+     "in": "query",
+     "required": false,
+     "description": "AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED or CANCELLED",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningPackageOrderView[]"
+  },
+  {
+   "key": "POST /v1/learning/premium-package-orders/{order_id}/approve",
+   "method": "POST",
+   "path": "/v1/learning/premium-package-orders/{order_id}/approve",
+   "tag": "Learning",
+   "summary": "Approve a Premium package order",
+   "description": "Admin only, once the payment reference is given (409 otherwise): check the money arrived first. The school's package runs from today, or from the day after its current end while it is on, for the years ordered; it ends by itself after the last day. The principals are told in the app; the school's trail records it.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "order_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProDecideRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningPackageOrderView"
+  },
+  {
+   "key": "POST /v1/learning/premium-package-orders/{order_id}/reject",
+   "method": "POST",
+   "path": "/v1/learning/premium-package-orders/{order_id}/reject",
+   "tag": "Learning",
+   "summary": "Refuse a Premium package order",
+   "description": "Admin only, while waiting for payment or approval. `reason` is required and shown to the principal (for example: payment not received).",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "order_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProDecideRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningPackageOrderView"
+  },
+  {
+   "key": "GET /v1/learning/premium-package-prices",
+   "method": "GET",
+   "path": "/v1/learning/premium-package-prices",
+   "tag": "Learning",
+   "summary": "The Premium package price list",
+   "description": "Admin only. The price of 1, 2 and 3 years for every school without its own prices; by default Rs. 20,000, 40,000 and 50,000.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningPriceList"
+  },
+  {
+   "key": "PUT /v1/learning/premium-package-prices",
+   "method": "PUT",
+   "path": "/v1/learning/premium-package-prices",
+   "tag": "Learning",
+   "summary": "Set the Premium package price list",
+   "description": "Admin only. All three prices in paise, Rs. 1 up to Rs. 10 lakh a year of the plan. Orders already placed keep their amount. Audited as PREMIUM_PACKAGE_PRICE_LIST_SET.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [],
+   "body": "LearningPriceListRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningPriceList"
+  },
+  {
+   "key": "GET /v1/learning/premium-packages",
+   "method": "GET",
+   "path": "/v1/learning/premium-packages",
+   "tag": "Learning",
+   "summary": "Every school's Premium package",
+   "description": "Admin only. Each school with its plans (its own prices or the price list's) and, when it has its own prices, the reason.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningPackage[]"
+  },
+  {
+   "key": "GET /v1/learning/pro-enrolments",
+   "method": "GET",
+   "path": "/v1/learning/pro-enrolments",
+   "tag": "Learning",
+   "summary": "Premium Pro enrolments of every school",
+   "description": "Admin only: with the student, school and course names, the fee and the payment reference to check against the company's account.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "status",
+     "in": "query",
+     "required": false,
+     "description": "AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED or REVOKED",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningProEnrolmentView[]"
+  },
+  {
+   "key": "POST /v1/learning/pro-enrolments/{enrolment_id}/approve",
+   "method": "POST",
+   "path": "/v1/learning/pro-enrolments/{enrolment_id}/approve",
+   "tag": "Learning",
+   "summary": "Approve a Premium Pro enrolment",
+   "description": "Admin only, once the payment reference is given (409 otherwise): check the money arrived first. The course opens; the student and parents are told in the app (no email, which would sit in the school's outbox).",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "enrolment_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProDecideRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningProEnrolmentView"
+  },
+  {
+   "key": "POST /v1/learning/pro-enrolments/{enrolment_id}/reject",
+   "method": "POST",
+   "path": "/v1/learning/pro-enrolments/{enrolment_id}/reject",
+   "tag": "Learning",
+   "summary": "Refuse a Premium Pro enrolment",
+   "description": "Admin only, while waiting for payment or approval. `reason` is required and shown to the student (for example: payment not received).",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "enrolment_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProDecideRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningProEnrolmentView"
+  },
+  {
+   "key": "POST /v1/learning/pro-enrolments/{enrolment_id}/revoke",
+   "method": "POST",
+   "path": "/v1/learning/pro-enrolments/{enrolment_id}/revoke",
+   "tag": "Learning",
+   "summary": "Withdraw an approved Premium Pro enrolment",
+   "description": "Admin only, with a reason (for example: refunded). Playback stops at once, even on a link already handed out.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "enrolment_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProDecideRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningProEnrolmentView"
+  },
+  {
+   "key": "POST /v1/learning/pro/courses/{course_id}/enrolments",
+   "method": "POST",
+   "path": "/v1/learning/pro/courses/{course_id}/enrolments",
+   "tag": "Learning",
+   "summary": "Enrol in a Premium Pro course",
+   "description": "A student, in a published PREMIUM_PRO course they can see (404 otherwise). The fee is fixed now at the course's price; `payment` says how to pay it (the company's UPI ID, a upi:// link). 409 when already enrolled; enrolling again after a refusal or withdrawal starts over. The school never sees it: no school in the path, audited in the platform's trail only (PRO_ENROLLED).",
+   "roles": [
+    "STUDENT"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "course_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProEnrolRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "LearningProEnrolmentView"
+  },
+  {
+   "key": "POST /v1/learning/pro/enrolments/{enrolment_id}/payment",
+   "method": "POST",
+   "path": "/v1/learning/pro/enrolments/{enrolment_id}/payment",
+   "tag": "Learning",
+   "summary": "Say the Premium Pro fee is paid",
+   "description": "The student or their own parent (anyone else: 404), once, while AWAITING_PAYMENT. `reference` is the UPI transaction reference (UTR): 6 to 40 letters, digits or dashes, kept in capitals; 409 when another enrolment already gave it. With the demo gateway (LEARNING_PAYMENT_GATEWAY=demo) it may be empty: a test payment. 409 PAYMENT_NOT_SET_UP when no UPI ID is set (LEARNING_PRO_UPI_ID). The enrolment goes to the platform admin to approve.",
+   "roles": [
+    "PARENT",
+    "STUDENT"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "enrolment_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProPaymentRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningProEnrolmentView"
+  },
+  {
+   "key": "GET /v1/learning/pro/my-enrolments",
+   "method": "GET",
+   "path": "/v1/learning/pro/my-enrolments",
+   "tag": "Learning",
+   "summary": "My Premium Pro enrolments",
+   "description": "The student's own, or a parent's children's.",
+   "roles": [
+    "PARENT",
+    "STUDENT"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningProEnrolmentView[]"
+  },
+  {
+   "key": "POST /v1/learning/pro/videos/{video_id}/play",
+   "method": "POST",
+   "path": "/v1/learning/pro/videos/{video_id}/play",
+   "tag": "Learning",
+   "summary": "Get a link to play a Premium Pro lesson",
+   "description": "A student with an approved enrolment in the video's course (403 otherwise; 404 for a video that is not Premium Pro). As the school's play route otherwise.",
+   "roles": [
+    "STUDENT"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningPlay"
+  },
+  {
+   "key": "POST /v1/learning/pro/videos/{video_id}/progress",
+   "method": "POST",
+   "path": "/v1/learning/pro/videos/{video_id}/progress",
+   "tag": "Learning",
+   "summary": "Save how far I watched a Premium Pro lesson",
+   "description": "As the school's progress route, for a Premium Pro video.",
+   "roles": [
+    "STUDENT"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "video_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProgressRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "ModelLearningProgress"
   },
   {
    "key": "DELETE /v1/learning/videos/{video_id}",
@@ -6599,7 +6953,7 @@
    "path": "/v1/media/videos/{token}",
    "tag": "Learning",
    "summary": "Video bytes behind a play link",
-   "description": "No bearer token (a <video> element cannot send one): the link from .../play names one user and one video, expires in two hours, and the right to watch is checked again on every request. Supports Range for seeking. 404 for an expired, altered or revoked link.",
+   "description": "No bearer token (a <video> element cannot send one): the link from .../play names one user and one video, expires in two hours, and is bound to the browser that asked for it: .../play sets the httpOnly, SameSite=Strict `vidhya_play` cookie (sent only to this path) and the link carries a hash of it, so a link copied to another browser, device or person is 404. The right to watch (for Premium Pro: an approved enrolment) is checked again on every request. Supports Range for seeking. 404 for an expired, altered, revoked or copied link.",
    "roles": [],
    "staffPermission": null,
    "public": true,
@@ -6622,7 +6976,7 @@
    "path": "/v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf",
    "tag": "Learning",
    "summary": "Download a course certificate",
-   "description": "The certificate as an A4 PDF, for whoever may see the student (anyone else: 404).",
+   "description": "The certificate as an A4 PDF, for whoever may see the student (anyone else: 404). A Premium Pro certificate only for the student, their parents and the admin (404 for the school's staff).",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -6658,7 +7012,7 @@
    "path": "/v1/schools/{school_id}/learning/courses",
    "tag": "Learning",
    "summary": "Courses",
-   "description": "What the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS and PREMIUM courses of the student's own standard (a parent: their children's). Teachers see every published course of the school and their own drafts; the principal everything. `access` says how the caller reaches each course (OPEN, ENROL, REQUESTED, PAYMENT_DUE, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a premium course's fee (₹10 = 1000); `payOnline` says the fee can be paid online.",
+   "description": "What the caller may see: GENERAL courses of the school and of the platform (every school); courses with standards (SYLLABUS, PREMIUM, PREMIUM_PRO; `gradeLevels`, one or more) only when the lowest of them is the student's own standard or below, never higher (a course for Class 5 to 7 reaches Class 5 and up; a Class 5 student sees Nursery to Class 5; a parent: what their children see); `gradeLevel` filters to the courses tagged with that standard; the platform's PREMIUM courses while the school's Premium package lasts (for its staff too); the platform's PREMIUM_PRO courses for students and parents only (never the school's staff). Teachers see every published course of the school and their own drafts; the principal everything of the school. `access` says how the caller reaches each course (OPEN, ENROL, AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a Premium Pro course's fee (₹100 = 10000); while the fee is due, `payment` says how to pay it.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -6680,7 +7034,7 @@
      "name": "kind",
      "in": "query",
      "required": false,
-     "description": "GENERAL, SYLLABUS or PREMIUM",
+     "description": "GENERAL, SYLLABUS, PREMIUM or PREMIUM_PRO",
      "type": "string"
     },
     {
@@ -6701,7 +7055,7 @@
    "path": "/v1/schools/{school_id}/learning/courses",
    "tag": "Learning",
    "summary": "Make a course",
-   "description": "A draft course. The principal makes any kind for any standard; a class teacher makes SYLLABUS or PREMIUM courses only for the standard of their own division. GENERAL has no standard; the others need gradeLevel. A PREMIUM course costs ₹10 (`pricePaise` 1000) unless the principal sets another price (0 to 10000000); only the principal sends `pricePaise` (a teacher: 403), and other kinds are free. Publish it (status PUBLISHED) once a video is ready.",
+   "description": "A draft course, always free: GENERAL (no standard) or SYLLABUS (gradeLevel). The principal makes either for any standard; a class teacher SYLLABUS courses only for the standard of their own division. PREMIUM and PREMIUM_PRO come from the platform only (403 here); `pricePaise` is refused. Publish it (status PUBLISHED) once a video is ready.",
    "roles": [
     "PRINCIPAL",
     "TEACHER"
@@ -6764,7 +7118,7 @@
    "path": "/v1/schools/{school_id}/learning/courses/{course_id}",
    "tag": "Learning",
    "summary": "Change a course",
-   "description": "Title, description, subject, status (DRAFT, PUBLISHED, ARCHIVED), and for PREMIUM the price `pricePaise` (the principal only; an approved enrolment keeps the fee fixed when it was approved). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
+   "description": "Title, description, subject, status (DRAFT, PUBLISHED, ARCHIVED). The principal, or the class teacher who made it while still class teacher of that standard. The kind and standard never change. A platform course is the admin's.",
    "roles": [
     "PRINCIPAL",
     "TEACHER"
@@ -6793,45 +7147,12 @@
    "response": "LearningCourse"
   },
   {
-   "key": "POST /v1/schools/{school_id}/learning/courses/{course_id}/enrolments",
-   "method": "POST",
-   "path": "/v1/schools/{school_id}/learning/courses/{course_id}/enrolments",
-   "tag": "Learning",
-   "summary": "Ask to enrol in a premium course",
-   "description": "A student of the course's standard asks; the principal and the student's class teacher are told. 409 when already asked or approved, or for a course that needs no enrolment. Asking again after a refusal or revoke reopens it.",
-   "roles": [
-    "STUDENT"
-   ],
-   "staffPermission": null,
-   "public": false,
-   "params": [
-    {
-     "name": "school_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    },
-    {
-     "name": "course_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    }
-   ],
-   "body": "LearningEnrolRequest",
-   "bodyRequired": true,
-   "status": 201,
-   "response": "LearningEnrolment"
-  },
-  {
    "key": "POST /v1/schools/{school_id}/learning/courses/{course_id}/videos",
    "method": "POST",
    "path": "/v1/schools/{school_id}/learning/courses/{course_id}/videos",
    "tag": "Learning",
    "summary": "Add a lesson",
-   "description": "Title (3 to 200), description, position, length. Either a YouTube link (`youtubeUrl`, https; not for PREMIUM, since anyone with a link can watch) or upload the file next with PUT .../videos/{video_id}/file.",
+   "description": "Title (3 to 200), description, position, length. Either a YouTube link (`youtubeUrl`, https; not for PREMIUM or PREMIUM_PRO, since anyone with a link can watch) or upload the file next with PUT .../videos/{video_id}/file.",
    "roles": [
     "PRINCIPAL",
     "TEACHER"
@@ -6864,8 +7185,8 @@
    "method": "GET",
    "path": "/v1/schools/{school_id}/learning/enrolments",
    "tag": "Learning",
-   "summary": "Premium enrolments",
-   "description": "The principal, the accountant and the admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
+   "summary": "Former paid course enrolments (history)",
+   "description": "The enrolments and fees of the school's former paid courses, kept as history (schools no longer make paid courses; Premium Pro enrolments are never here). The principal, the accountant and the admin see all; a teacher those of the divisions they are class teacher of; a student their own; a parent their children's.",
    "roles": [
     "ACCOUNTANT",
     "ADMIN",
@@ -6895,175 +7216,6 @@
    "bodyRequired": false,
    "status": 200,
    "response": "LearningEnrolment[]"
-  },
-  {
-   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve",
-   "method": "POST",
-   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/approve",
-   "tag": "Learning",
-   "summary": "Approve an enrolment",
-   "description": "The principal or the student's class teacher (another teacher: 404). 409 unless waiting. The fee is fixed at the course's price now; the student is told to pay it, or can watch at once for a free one.",
-   "roles": [
-    "PRINCIPAL",
-    "TEACHER"
-   ],
-   "staffPermission": null,
-   "public": false,
-   "params": [
-    {
-     "name": "school_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    },
-    {
-     "name": "enrolment_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    }
-   ],
-   "body": "LearningDecideRequest",
-   "bodyRequired": true,
-   "status": 200,
-   "response": "LearningEnrolment"
-  },
-  {
-   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay",
-   "method": "POST",
-   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/pay",
-   "tag": "Learning",
-   "summary": "Pay a course fee online",
-   "description": "The student, or their own parent (404 for anyone else). 409 PAY_AT_OFFICE while no payment gateway is set up (LEARNING_PAYMENT_GATEWAY empty); 409 when already paid. Audited as COURSE_PAID_ONLINE.",
-   "roles": [
-    "PARENT",
-    "STUDENT"
-   ],
-   "staffPermission": null,
-   "public": false,
-   "params": [
-    {
-     "name": "school_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    },
-    {
-     "name": "enrolment_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    }
-   ],
-   "bodyRequired": false,
-   "status": 200,
-   "response": "LearningEnrolment"
-  },
-  {
-   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment",
-   "method": "POST",
-   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/payment",
-   "tag": "Learning",
-   "summary": "Record a course fee paid at the office",
-   "description": "The principal or the accountant: mode CASH, UPI, CARD, CHEQUE or BANK_TRANSFER, with a reference for anything but cash. 409 unless approved and unpaid. Issues a receipt number, opens the course and tells the student and parents. Audited as COURSE_PAYMENT_RECORDED.",
-   "roles": [
-    "ACCOUNTANT",
-    "PRINCIPAL"
-   ],
-   "staffPermission": null,
-   "public": false,
-   "params": [
-    {
-     "name": "school_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    },
-    {
-     "name": "enrolment_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    }
-   ],
-   "body": "LearningRecordPaymentRequest",
-   "bodyRequired": true,
-   "status": 200,
-   "response": "LearningEnrolment"
-  },
-  {
-   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject",
-   "method": "POST",
-   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/reject",
-   "tag": "Learning",
-   "summary": "Refuse an enrolment",
-   "description": "As approve; the optional reason is shown to the student.",
-   "roles": [
-    "PRINCIPAL",
-    "TEACHER"
-   ],
-   "staffPermission": null,
-   "public": false,
-   "params": [
-    {
-     "name": "school_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    },
-    {
-     "name": "enrolment_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    }
-   ],
-   "body": "LearningDecideRequest",
-   "bodyRequired": true,
-   "status": 200,
-   "response": "LearningEnrolment"
-  },
-  {
-   "key": "POST /v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke",
-   "method": "POST",
-   "path": "/v1/schools/{school_id}/learning/enrolments/{enrolment_id}/revoke",
-   "tag": "Learning",
-   "summary": "Withdraw an approved enrolment",
-   "description": "Playback stops at once, even on a link already handed out.",
-   "roles": [
-    "PRINCIPAL",
-    "TEACHER"
-   ],
-   "staffPermission": null,
-   "public": false,
-   "params": [
-    {
-     "name": "school_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    },
-    {
-     "name": "enrolment_id",
-     "in": "path",
-     "required": true,
-     "description": "",
-     "type": "string"
-    }
-   ],
-   "body": "LearningDecideRequest",
-   "bodyRequired": true,
-   "status": 200,
-   "response": "LearningEnrolment"
   },
   {
    "key": "DELETE /v1/schools/{school_id}/learning/videos/{video_id}",
@@ -7170,7 +7322,7 @@
    "path": "/v1/schools/{school_id}/learning/videos/{video_id}/play",
    "tag": "Learning",
    "summary": "Get a link to play a lesson",
-   "description": "For a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a premium course without an approved and paid enrolment. A file kept in S3 (MEDIA_S3_URL set) is served by a redirect to a five-minute signed S3 address after the same checks.",
+   "description": "For a caller who may watch: an uploaded video gets a link signed for this user and video, valid two hours, re-checked on every request; a YouTube lesson gets its privacy-enhanced embed URL. 403 for a PREMIUM course while the school has no Premium package. A PREMIUM_PRO video is played through POST /v1/learning/pro/videos/{video_id}/play (404 here). A file kept in S3 (MEDIA_S3_URL set) is served by a redirect to a five-minute signed S3 address after the same checks.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -7206,7 +7358,7 @@
    "path": "/v1/schools/{school_id}/learning/videos/{video_id}/progress",
    "tag": "Learning",
    "summary": "Save how far I watched",
-   "description": "Students only, on a video they may play. Complete when played to the end: 95 per cent of the length (`completed` counts only for a lesson of unknown length, such as YouTube); completion stays when rewatching. When the last lesson of a course is completed, a certificate is issued at once and the student and parents are told.",
+   "description": "Students only, on a video they may play (PREMIUM_PRO: POST /v1/learning/pro/videos/{video_id}/progress; 404 here). Complete when played to the end: 95 per cent of the length (`completed` counts only for a lesson of unknown length, such as YouTube); completion stays when rewatching. When the last lesson of a course is completed, a certificate is issued at once and the student and parents are told.",
    "roles": [
     "STUDENT"
    ],
@@ -7234,12 +7386,210 @@
    "response": "ModelLearningProgress"
   },
   {
+   "key": "GET /v1/schools/{school_id}/premium-package",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/premium-package",
+   "tag": "Learning",
+   "summary": "The school's Premium package",
+   "description": "Whether the school's students (and staff) watch the platform's PREMIUM courses free, and until which day (the last day included; it switches itself off after it). The admin and the school's principal.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningPackage"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/premium-package",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/premium-package",
+   "tag": "Learning",
+   "summary": "Switch the Premium package on or off",
+   "description": "Admin only. `until` YYYY-MM-DD, today to 5 years ahead, switches it on until that day; no `until` switches it off. Audited in the school's trail as PREMIUM_PACKAGE_SET.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningPackageRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningPackage"
+  },
+  {
+   "key": "GET /v1/schools/{school_id}/premium-package/orders",
+   "method": "GET",
+   "path": "/v1/schools/{school_id}/premium-package/orders",
+   "tag": "Learning",
+   "summary": "The school's Premium package orders",
+   "description": "The principal (or the admin), newest first.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningPackageOrderView[]"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/premium-package/orders",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/premium-package/orders",
+   "tag": "Learning",
+   "summary": "Order the Premium package",
+   "description": "The principal (or the admin). `years` is 1, 2 or 3; the amount is the school's price of that plan now, fixed. 409 while another order waits for payment or approval, or when the package would run more than 5 years ahead. The answer carries how to pay (`payment`).",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningPackageOrderRequest",
+   "bodyRequired": true,
+   "status": 201,
+   "response": "LearningPackageOrderView"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/premium-package/orders/{order_id}/cancel",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/premium-package/orders/{order_id}/cancel",
+   "tag": "Learning",
+   "summary": "Cancel a Premium package order",
+   "description": "The principal (or the admin), only before paying (409 after: the platform admin decides then).",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "order_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "bodyRequired": false,
+   "status": 200,
+   "response": "LearningPackageOrderView"
+  },
+  {
+   "key": "POST /v1/schools/{school_id}/premium-package/orders/{order_id}/payment",
+   "method": "POST",
+   "path": "/v1/schools/{school_id}/premium-package/orders/{order_id}/payment",
+   "tag": "Learning",
+   "summary": "Give the payment reference of a Premium package order",
+   "description": "The principal (or the admin), once, while AWAITING_PAYMENT. `reference` is the UPI transaction reference (UTR): 6 to 40 letters, digits or dashes, kept in capitals; 409 when it was already given for any payment (a package order or a Premium Pro enrolment). With the demo gateway it may be empty. 409 PAYMENT_NOT_SET_UP when no UPI ID is set. The order goes to the platform admin to approve.",
+   "roles": [
+    "ADMIN",
+    "PRINCIPAL"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    },
+    {
+     "name": "order_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningProPaymentRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningPackageOrderView"
+  },
+  {
+   "key": "PUT /v1/schools/{school_id}/premium-package/prices",
+   "method": "PUT",
+   "path": "/v1/schools/{school_id}/premium-package/prices",
+   "tag": "Learning",
+   "summary": "Give a school its own Premium package prices",
+   "description": "Admin only: a concession (for example for a government school). A missing price is the price list's; no price at all removes the school's own prices. `reason` is required when any is set and only the admin sees it; the principal sees the price and the list price. Orders already placed keep their amount. Audited in the school's trail.",
+   "roles": [
+    "ADMIN"
+   ],
+   "staffPermission": null,
+   "public": false,
+   "params": [
+    {
+     "name": "school_id",
+     "in": "path",
+     "required": true,
+     "description": "",
+     "type": "string"
+    }
+   ],
+   "body": "LearningSchoolPriceRequest",
+   "bodyRequired": true,
+   "status": 200,
+   "response": "LearningPackage"
+  },
+  {
    "key": "GET /v1/schools/{school_id}/students/{student_id}/certificates",
    "method": "GET",
    "path": "/v1/schools/{school_id}/students/{student_id}/certificates",
    "tag": "Learning",
    "summary": "A student's course certificates",
-   "description": "Issued automatically when every lesson of a course is watched to the end: the student's name, the course and the date, kept as they were. For the student, their parents, the teachers of their division, the principal and the admin.",
+   "description": "Issued automatically when every lesson of a course is watched to the end: the student's name, the course and the date, kept as they were. For the student, their parents, the teachers of their division, the principal and the admin; Premium Pro certificates are left out for the school's staff.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -7275,7 +7625,7 @@
    "path": "/v1/schools/{school_id}/students/{student_id}/learning",
    "tag": "Learning",
    "summary": "A student's courses and progress",
-   "description": "The courses as the student sees them, with progress. For the student, their parents, the teachers of their division, the principal and the admin.",
+   "description": "The courses as the student sees them, with progress. For the student, their parents, the teachers of their division, the principal and the admin; Premium Pro courses are left out for the school's staff.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -7311,7 +7661,7 @@
    "path": "/v1/schools/{school_id}/syllabi",
    "tag": "Learning",
    "summary": "Syllabi",
-   "description": "The principal and every teacher read every standard's syllabus; a student reads only their own standard's; a parent only their children's; the admin reads. Another school's: never.",
+   "description": "The syllabus is open to the whole school: the principal, every teacher, every student and every parent read every standard's syllabus (filter with gradeLevel); the admin reads. Another school's: never.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -7411,7 +7761,7 @@
    "path": "/v1/schools/{school_id}/syllabi/{syllabus_id}",
    "tag": "Learning",
    "summary": "One syllabus",
-   "description": "404 for a standard the caller does not read.",
+   "description": "Any standard, for whoever may read syllabi in the school; 404 for another school's.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -14068,6 +14418,10 @@
     "gradeLevel": {
      "type": "integer"
     },
+    "gradeLevels": {
+     "type": "array",
+     "items": "integer"
+    },
     "gradeName": {
      "type": "string"
     },
@@ -14081,8 +14435,9 @@
      "type": "array",
      "ref": "LearningLesson"
     },
-    "payOnline": {
-     "type": "boolean"
+    "payment": {
+     "type": "object",
+     "ref": "LearningProPayment"
     },
     "platform": {
      "type": "boolean"
@@ -14130,6 +14485,10 @@
     "gradeLevel": {
      "type": "integer"
     },
+    "gradeLevels": {
+     "type": "array",
+     "items": "integer"
+    },
     "kind": {
      "type": "string"
     },
@@ -14142,15 +14501,10 @@
     "subjectId": {
      "type": "string"
     },
-    "title": {
+    "subjectName": {
      "type": "string"
-    }
-   }
-  },
-  "LearningDecideRequest": {
-   "required": [],
-   "properties": {
-    "reason": {
+    },
+    "title": {
      "type": "string"
     }
    }
@@ -14168,25 +14522,17 @@
     "id": {
      "type": "string"
     },
-    "paidAt": {
+    "paymentRef": {
+     "type": "string"
+    },
+    "paymentSubmittedAt": {
      "type": "string",
      "format": "date-time"
     },
     "reason": {
      "type": "string"
     },
-    "receiptNo": {
-     "type": "string"
-    },
     "status": {
-     "type": "string"
-    }
-   }
-  },
-  "LearningEnrolRequest": {
-   "required": [],
-   "properties": {
-    "note": {
      "type": "string"
     }
    }
@@ -14232,9 +14578,6 @@
     },
     "paidRecordedBy": {
      "type": "string"
-    },
-    "payOnline": {
-     "type": "boolean"
     },
     "paymentDue": {
      "type": "boolean"
@@ -14322,6 +14665,174 @@
     }
    }
   },
+  "LearningPackage": {
+   "required": [],
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "note": {
+     "type": "string"
+    },
+    "openOrder": {
+     "type": "object",
+     "ref": "LearningPackageOrderView"
+    },
+    "ownPrices": {
+     "type": "boolean"
+    },
+    "plans": {
+     "type": "array",
+     "ref": "LearningPackagePlan"
+    },
+    "priceReason": {
+     "type": "string"
+    },
+    "schoolId": {
+     "type": "string"
+    },
+    "schoolName": {
+     "type": "string"
+    },
+    "until": {
+     "type": "string"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
+  },
+  "LearningPackageOrderRequest": {
+   "required": [],
+   "properties": {
+    "note": {
+     "type": "string"
+    },
+    "years": {
+     "type": "integer"
+    }
+   }
+  },
+  "LearningPackageOrderView": {
+   "required": [],
+   "properties": {
+    "amount": {
+     "type": "string"
+    },
+    "amountPaise": {
+     "type": "integer"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "decidedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "decidedBy": {
+     "type": "string"
+    },
+    "decidedByName": {
+     "type": "string"
+    },
+    "endsOn": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "listPrice": {
+     "type": "string"
+    },
+    "listPricePaise": {
+     "type": "integer"
+    },
+    "note": {
+     "type": "string"
+    },
+    "orderedBy": {
+     "type": "string"
+    },
+    "orderedByName": {
+     "type": "string"
+    },
+    "payment": {
+     "type": "object",
+     "ref": "LearningProPayment"
+    },
+    "paymentMode": {
+     "type": "string"
+    },
+    "paymentRef": {
+     "type": "string"
+    },
+    "paymentSubmittedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "paymentSubmittedBy": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "schoolId": {
+     "type": "string"
+    },
+    "schoolName": {
+     "type": "string"
+    },
+    "startsOn": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "years": {
+     "type": "integer"
+    }
+   }
+  },
+  "LearningPackagePlan": {
+   "required": [],
+   "properties": {
+    "discounted": {
+     "type": "boolean"
+    },
+    "listPrice": {
+     "type": "string"
+    },
+    "listPricePaise": {
+     "type": "integer"
+    },
+    "price": {
+     "type": "string"
+    },
+    "pricePaise": {
+     "type": "integer"
+    },
+    "years": {
+     "type": "integer"
+    }
+   }
+  },
+  "LearningPackageRequest": {
+   "required": [],
+   "properties": {
+    "note": {
+     "type": "string"
+    },
+    "until": {
+     "type": "string"
+    }
+   }
+  },
   "LearningPlay": {
    "required": [],
    "properties": {
@@ -14342,6 +14853,158 @@
      "type": "string"
     },
     "videoId": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningPriceList": {
+   "required": [],
+   "properties": {
+    "plans": {
+     "type": "array",
+     "ref": "LearningPackagePlan"
+    }
+   }
+  },
+  "LearningPriceListRequest": {
+   "required": [],
+   "properties": {
+    "price1yPaise": {
+     "type": "integer"
+    },
+    "price2yPaise": {
+     "type": "integer"
+    },
+    "price3yPaise": {
+     "type": "integer"
+    }
+   }
+  },
+  "LearningProDecideRequest": {
+   "required": [],
+   "properties": {
+    "reason": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningProEnrolRequest": {
+   "required": [],
+   "properties": {
+    "note": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningProEnrolmentView": {
+   "required": [],
+   "properties": {
+    "amount": {
+     "type": "string"
+    },
+    "amountPaise": {
+     "type": "integer"
+    },
+    "courseId": {
+     "type": "string"
+    },
+    "courseTitle": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "decidedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "decidedBy": {
+     "type": "string"
+    },
+    "decidedByName": {
+     "type": "string"
+    },
+    "gradeName": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "payment": {
+     "type": "object",
+     "ref": "LearningProPayment"
+    },
+    "paymentMode": {
+     "type": "string"
+    },
+    "paymentRef": {
+     "type": "string"
+    },
+    "paymentSubmittedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "paymentSubmittedBy": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "schoolId": {
+     "type": "string"
+    },
+    "schoolName": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "studentId": {
+     "type": "string"
+    },
+    "studentName": {
+     "type": "string"
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
+  },
+  "LearningProPayment": {
+   "required": [],
+   "properties": {
+    "amount": {
+     "type": "string"
+    },
+    "amountPaise": {
+     "type": "integer"
+    },
+    "demo": {
+     "type": "boolean"
+    },
+    "link": {
+     "type": "string"
+    },
+    "payee": {
+     "type": "string"
+    },
+    "ready": {
+     "type": "boolean"
+    },
+    "upiId": {
+     "type": "string"
+    }
+   }
+  },
+  "LearningProPaymentRequest": {
+   "required": [],
+   "properties": {
+    "reference": {
      "type": "string"
     }
    }
@@ -14371,13 +15034,19 @@
     }
    }
   },
-  "LearningRecordPaymentRequest": {
+  "LearningSchoolPriceRequest": {
    "required": [],
    "properties": {
-    "mode": {
-     "type": "string"
+    "price1yPaise": {
+     "type": "integer"
     },
-    "reference": {
+    "price2yPaise": {
+     "type": "integer"
+    },
+    "price3yPaise": {
+     "type": "integer"
+    },
+    "reason": {
      "type": "string"
     }
    }

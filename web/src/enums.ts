@@ -49,7 +49,6 @@ export const ENUMS: Record<string, string[]> = {
   "AcademicUpdateClassRequest.name": STANDARD_NAMES,
   "AcademicCreateDivisionsRequest.name": STANDARD_NAMES,
   "*.section": SECTIONS,
-  "LearningRecordPaymentRequest.mode": ["CASH", "UPI", "CARD", "CHEQUE", "BANK_TRANSFER"],
   "CalendarCreateYearRequest.name": academicYears(),
 };
 

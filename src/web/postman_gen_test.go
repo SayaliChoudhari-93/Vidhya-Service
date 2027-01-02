@@ -336,19 +336,23 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/security-incidents":          {"severity": "LOW", "dataCategories": "contact details", "detectedAt": "{{now}}"},
 	sp + "/classes":                     {"name": "Class 6", "section": "A", "gradeLevel": 6},
 	sp + "/classes/divisions":           {"name": "Class 6", "gradeLevel": 6, "divisions": []interface{}{map[string]interface{}{"section": "B"}, map[string]interface{}{"section": "C"}}},
-	sp + "/exams":                       {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_week}}"},
+	sp + "/exams":                       {"examType": string(model.ExamTypeUnitTest), "examDate": "{{today}}"}, // marks go in only once the exam has taken place
 	sp + "/fee-plans":                   {"frequency": "ANNUAL", "gradeLevels": nil},
 	sp + "/leave-requests":              {"userId": "{{teacher_id}}", "userType": "TEACHER", "toDate": "{{next_week}}"},
 	sp + "/students":                    {"parentId": nil, "dobProof": model.DOBProofBirthCertificate},
-	sp + "/staff/{user_id}/assignments": {"validFrom": "{{today}}", "allDivisions": true, "classIds": nil},
+	sp + "/staff/{user_id}/assignments": {"validFrom": "{{next_week}}", "allDivisions": true, "classIds": nil}, // today in India can already be tomorrow in UTC
 	sp + "/activities": {"category": model.ActivitySports, "capacity": 30, "registrationOpens": "{{today}}", "registrationCloses": "{{next_week}}",
 		"startDate": "{{next_week}}", "endDate": "{{next_month}}", "audience": map[string]interface{}{"gradeLevels": []int{6}},
 		"inCharges": []interface{}{map[string]interface{}{"userId": "{{teacher_id}}", "duty": "Coach"}}},
 	sp + "/announcements":                                             {"gradeLevel": nil},
-	"POST /v1/learning/courses":                                       {"kind": nil, "gradeLevel": nil, "subjectId": nil, "status": "DRAFT", "pricePaise": nil},
-	"PUT /v1/learning/courses/{course_id}":                            {"status": nil, "subjectId": nil, "kind": nil, "gradeLevel": nil, "pricePaise": nil},
-	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":        {"status": nil, "kind": nil, "gradeLevel": nil, "pricePaise": nil},
-	sp + "/learning/courses":                                          {"kind": "SYLLABUS", "gradeLevel": 6, "status": "DRAFT", "pricePaise": nil},
+	"POST /v1/learning/courses":                                       {"kind": nil, "gradeLevel": nil, "gradeLevels": nil, "subjectName": "English", "subjectId": nil, "status": "DRAFT", "pricePaise": nil},
+	"PUT /v1/learning/courses/{course_id}":                            {"status": nil, "subjectId": nil, "kind": nil, "gradeLevel": nil, "gradeLevels": nil, "subjectName": nil, "pricePaise": nil},
+	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":        {"status": nil, "kind": nil, "gradeLevel": nil, "gradeLevels": nil, "subjectName": nil, "pricePaise": nil},
+	sp + "/learning/courses":                                          {"kind": "SYLLABUS", "gradeLevel": 6, "gradeLevels": nil, "subjectName": nil, "status": "DRAFT", "pricePaise": nil},
+	"PUT /v1/learning/premium-package-prices":                         {"price1yPaise": 2000000, "price2yPaise": 4000000, "price3yPaise": 5000000},
+	"PUT /v1/schools/{school_id}/premium-package/prices":              {"price1yPaise": 1500000, "price2yPaise": nil, "price3yPaise": nil, "reason": "Government school"},
+	sp + "/premium-package/orders":                                    {"years": 1},
+	sp + "/premium-package/orders/{order_id}/payment":                 {"reference": "UTR-POSTMAN-0001"},
 	sp + "/syllabi":                                                   {"gradeLevel": 6, "academicYear": "2026-27"},
 	"POST /v1/learning/courses/{course_id}/videos":                    {"youtubeUrl": nil},
 	"PUT /v1/learning/videos/{video_id}":                              {"youtubeUrl": nil},
@@ -360,7 +364,7 @@ var pmOverrides = map[string]map[string]interface{}{
 	sp + "/students/{student_id}/parent-blocks":                       {"orderReference": "Family court order 12/2026"},
 	"PUT /v1/schools/{school_id}/classes/{class_id}":                  {"name": "Class 6", "section": "A", "gradeLevel": 6},
 	"PUT /v1/schools/{school_id}/students/{student_id}":               {"dobProof": model.DOBProofBirthCertificate, "parentId": nil},
-	"PUT /v1/schools/{school_id}/exams/{exam_id}":                     {"examType": string(model.ExamTypeUnitTest), "examDate": "{{next_week}}"},
+	"PUT /v1/schools/{school_id}/exams/{exam_id}":                     {"examType": string(model.ExamTypeUnitTest), "examDate": "{{today}}"},
 	sp + "/fee-plans/{fee_plan_id}/classes":                           {"gradeLevels": []int{6}, "classIds": nil},
 	sp + "/student-fees/{student_fee_id}/waive":                       {"amount": nil},
 	sp + "/leave-requests/{leave_id}/review":                          {"status": "APPROVED"},
@@ -488,20 +492,31 @@ var pmExpect = map[string][]int{
 	sp + "/learning/courses":                                      {201, 403},
 	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":    {200, 403, 404},
 	sp + "/learning/courses/{course_id}/videos":                   {201, 403, 404},
-	sp + "/learning/courses/{course_id}/enrolments":               {201, 403, 404},
 	"PUT /v1/schools/{school_id}/learning/videos/{video_id}":      {200, 403, 404},
 	"DELETE /v1/schools/{school_id}/learning/videos/{video_id}":   {204, 403, 404},
 	"PUT /v1/schools/{school_id}/learning/videos/{video_id}/file": {200, 403, 404, 415},
 	sp + "/learning/videos/{video_id}/play":                       {200, 403, 404, 409},
 	sp + "/learning/videos/{video_id}/progress":                   {200, 403, 404},
-	sp + "/learning/enrolments/{enrolment_id}/approve":            {200, 403, 404},
-	sp + "/learning/enrolments/{enrolment_id}/reject":             {200, 403, 404},
-	sp + "/learning/enrolments/{enrolment_id}/revoke":             {200, 403, 404},
-	// A course fee is due only after approval, and online payment needs a
-	// gateway; a certificate exists only after a course is completed.
-	sp + "/learning/enrolments/{enrolment_id}/payment":                       {200, 403, 404, 409},
-	sp + "/learning/enrolments/{enrolment_id}/pay":                           {200, 403, 404, 409},
+	// A certificate exists only after a course is completed.
+	// Premium Pro enrolments are made by students (the run signs in as the
+	// admin, 403 on the family's routes): the admin's decisions find none.
+	"POST /v1/learning/pro/courses/{course_id}/enrolments":                   {201, 403},
+	"POST /v1/learning/pro/enrolments/{enrolment_id}/payment":                {200, 403},
+	"POST /v1/learning/pro/videos/{video_id}/play":                           {200, 403},
+	"POST /v1/learning/pro/videos/{video_id}/progress":                       {200, 403},
+	"GET /v1/learning/pro/my-enrolments":                                     {200, 403},
+	"POST /v1/learning/pro-enrolments/{enrolment_id}/approve":                {200, 404, 409},
+	"POST /v1/learning/pro-enrolments/{enrolment_id}/reject":                 {200, 404, 409},
+	"POST /v1/learning/pro-enrolments/{enrolment_id}/revoke":                 {200, 404, 409},
 	"GET /v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf": {200, 404},
+	// The sample school's Premium package order: the run pays it with a
+	// reference, the admin may approve or refuse it first (whichever runs
+	// first wins; the other finds it decided), and cancelling needs an
+	// order not paid yet.
+	sp + "/premium-package/orders/{order_id}/payment":             {200, 409},
+	sp + "/premium-package/orders/{order_id}/cancel":              {200, 409},
+	"POST /v1/learning/premium-package-orders/{order_id}/approve": {200, 409},
+	"POST /v1/learning/premium-package-orders/{order_id}/reject":  {200, 409},
 	// A lesson plays only once its video file is uploaded (a raw MP4 body,
 	// which the collection does not carry), so the sample lesson has no
 	// file: play and stream say 409 or 404.

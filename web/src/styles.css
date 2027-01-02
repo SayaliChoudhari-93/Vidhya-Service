@@ -516,6 +516,12 @@ a.btn { text-decoration: none; }
 .course-art { display: grid; place-items: center; height: 92px; background: var(--teal-50); color: var(--teal-dark); }
 .course-card.kind-general .course-art { background: var(--saffron-50); color: var(--saffron-dark); }
 .course-card.kind-premium .course-art { background: var(--violet-50); color: var(--violet); }
+.course-card.kind-premium-pro .course-art { background: linear-gradient(135deg, var(--violet-50), var(--saffron-50)); color: var(--violet); }
+.pay-box { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); }
+.pay-box .section-title { margin-top: 0; }
+.pay-box .steps { margin: 0 0 10px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.pro-enrolment { padding: 12px 0; border-top: 1px solid var(--line); }
+.pro-enrolment:first-of-type { border-top: 0; }
 .course-body { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; flex: 1; }
 .course-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .course-title { font-size: 15px; line-height: 1.3; }
@@ -542,3 +548,15 @@ a.btn { text-decoration: none; }
 .syllabus-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .syllabus-text { margin-top: 8px; padding: 12px; background: var(--ground); border-radius: var(--radius-sm); }
 .field.small { min-width: 160px; }
+/* Attendance by standard: the standard and division pickers. */
+.att-pick { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.att-pick h3 { font-size: 14px; margin: 0 0 10px; }
+.att-pick .filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.att-pick .filters select { min-width: 200px; }
+.stats.compact { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 4px 0 12px; }
+
+/* Premium package plans */
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 8px 0 4px; }
+.plan-grid .plan { border: 1px solid var(--border, #e3e5ea); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.plan-grid .plan strong { font-size: 1.35rem; }
+.plan-grid .plan.discounted { border-color: var(--good, #1f8a5b); }

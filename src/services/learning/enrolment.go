@@ -2,28 +2,15 @@ package learning
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strings"
-
-	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"vidhya-service/src/apperrors"
 	"vidhya-service/src/model"
-	"vidhya-service/src/repository"
-	"vidhya-service/src/services/familynotify"
 )
 
-// EnrolRequest asks to join a premium course.
-type EnrolRequest struct {
-	Note string `json:"note,omitempty"`
-}
-
-// DecideRequest approves, refuses or revokes an enrolment.
-type DecideRequest struct {
-	Reason string `json:"reason,omitempty"`
-}
+// The school's own paid courses (kind PREMIUM with a school) were replaced
+// by the platform's Premium package and Premium Pro (pro.go). Their
+// enrolments and the fees recorded for them stay readable as history.
 
 // Enrolment is an enrolment as the school sees it.
 type Enrolment struct {
@@ -32,64 +19,8 @@ type Enrolment struct {
 	CourseTitle   string `json:"courseTitle"`
 	GradeName     string `json:"gradeName,omitempty"`
 	DecidedByName string `json:"decidedByName,omitempty"`
-	// PaymentDue: approved, fee unpaid. PayOnline: it can be paid online.
+	// PaymentDue: approved, fee unpaid (history).
 	PaymentDue bool `json:"paymentDue"`
-	PayOnline  bool `json:"payOnline,omitempty"`
-}
-
-// Enrol asks to join a premium course of the student's own standard. The
-// principal and the student's class teacher are told. Asking again after a
-// refusal or a revoke reopens the request.
-func (s *Service) Enrol(ctx context.Context, schoolID, courseID string, v Viewer, req EnrolRequest) (*Enrolment, error) {
-	if v.Role != model.RoleStudent {
-		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "only a student enrols")
-	}
-	c, a, err := s.loadCourse(ctx, schoolID, courseID, v)
-	if err != nil {
-		return nil, err
-	}
-	if c.Kind != model.CoursePremium {
-		return nil, conflict("this course needs no enrolment: just watch it")
-	}
-	if a.student == nil {
-		return nil, notFound("course")
-	}
-	note, err := text(req.Note, "note", 0, 400)
-	if err != nil {
-		return nil, err
-	}
-	e, err := s.repo.EnrolmentOf(ctx, schoolID, c.ID, v.UserID)
-	if err != nil {
-		return nil, err
-	}
-	now := s.now().UTC()
-	switch {
-	case e == nil:
-		e = &model.LearningEnrolment{ID: uuid.NewString(), SchoolID: schoolID, CourseID: c.ID, StudentID: v.UserID, CreatedAt: now}
-	case e.Status == model.EnrolmentRequested || e.Status == model.EnrolmentApproved:
-		return nil, conflict("you have already asked for this course")
-	}
-	// A fee already paid (before a withdrawal) is kept: no second charge.
-	e.Status, e.Note, e.Reason, e.DecidedBy, e.DecidedAt, e.UpdatedAt = model.EnrolmentRequested, note, "", nil, nil, now
-	if err := s.repo.SaveEnrolment(ctx, e); err != nil {
-		return nil, err
-	}
-	to, err := s.repo.Deciders(ctx, schoolID, v.UserID)
-	if err != nil {
-		return nil, err
-	}
-	names, err := s.repo.Names(ctx, []string{v.UserID})
-	if err != nil {
-		return nil, err
-	}
-	if s.notify != nil {
-		_, _ = s.notify.People(ctx, schoolID, to, familynotify.Notice{Kind: model.NotifyEnrolmentRequested,
-			Title: "Enrolment request: " + c.Title,
-			Body: fmt.Sprintf("%s (%s) asks to join the premium course \"%s\". Approve or refuse it under Learning, Enrolment requests.",
-				names[v.UserID], GradeName(*c.GradeLevel), c.Title),
-			LinkType: "LEARNING_ENROLMENT", LinkID: e.ID, InAppOnly: true})
-	}
-	return s.enrolmentView(ctx, schoolID, e)
 }
 
 func (s *Service) enrolmentView(ctx context.Context, schoolID string, e *model.LearningEnrolment) (*Enrolment, error) {
@@ -125,10 +56,7 @@ func (s *Service) enrolmentViews(ctx context.Context, schoolID string, rows []mo
 		c := courses[e.CourseID]
 		view := Enrolment{LearningEnrolment: e, StudentName: names[e.StudentID], CourseTitle: c.Title}
 		view.PaymentDue = e.Status == model.EnrolmentApproved && !e.Paid()
-		view.PayOnline = view.PaymentDue && s.PaysOnline()
-		if c.GradeLevel != nil {
-			view.GradeName = GradeName(*c.GradeLevel)
-		}
+		view.GradeName = GradesName(CourseGrades(c))
 		if e.DecidedBy != nil {
 			view.DecidedByName = names[*e.DecidedBy]
 		}
@@ -176,90 +104,10 @@ func (s *Service) ListEnrolments(ctx context.Context, schoolID string, v Viewer,
 	return s.enrolmentViews(ctx, schoolID, rows)
 }
 
-// mayDecide reports whether v decides e: the principal, or the class
-// teacher of the student's division.
-func (s *Service) mayDecide(ctx context.Context, schoolID string, e *model.LearningEnrolment, v Viewer) (bool, error) {
-	switch v.Role {
-	case model.RolePrincipal:
-		return true, nil
-	case model.RoleTeacher:
-		return s.repo.IsClassTeacherOf(ctx, schoolID, v.UserID, e.StudentID)
-	}
-	return false, nil
-}
-
-// Decide approves (to APPROVED), refuses (REJECTED) or revokes (REVOKED)
-// an enrolment. The student is told.
-func (s *Service) Decide(ctx context.Context, schoolID, id string, v Viewer, to string, req DecideRequest) (*Enrolment, error) {
-	e, err := s.repo.Enrolment(ctx, schoolID, id)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, notFound("enrolment")
-	}
-	if err != nil {
-		return nil, err
-	}
-	ok, err := s.mayDecide(ctx, schoolID, e, v)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		if v.Role == model.RoleTeacher {
-			return nil, notFound("enrolment")
-		}
-		return nil, apperrors.WithMessage(apperrors.ErrForbidden, "the principal or the student's class teacher decides")
-	}
-	reason, err := text(req.Reason, "reason", 0, 400)
-	if err != nil {
-		return nil, err
-	}
-	switch to {
-	case model.EnrolmentApproved, model.EnrolmentRejected:
-		if e.Status != model.EnrolmentRequested {
-			return nil, conflict("only a waiting request can be approved or refused")
-		}
-	case model.EnrolmentRevoked:
-		if e.Status != model.EnrolmentApproved {
-			return nil, conflict("only an approved enrolment can be revoked")
-		}
-	default:
-		return nil, bad("unknown decision")
-	}
-	now := s.now().UTC()
-	by := v.UserID
-	e.Status, e.Reason, e.DecidedBy, e.DecidedAt, e.UpdatedAt = to, reason, &by, &now, now
-	if to == model.EnrolmentApproved && e.PaidAt == nil {
-		// The fee is fixed at approval, at the course's price then.
-		c, err := s.repo.Course(ctx, e.CourseID)
-		if err != nil {
-			return nil, err
-		}
-		e.AmountPaise = c.PricePaise
-	}
-	if err := s.repo.SaveEnrolment(ctx, e); err != nil {
-		return nil, err
-	}
-	view, err := s.enrolmentView(ctx, schoolID, e)
-	if err != nil {
-		return nil, err
-	}
-	if st, err := s.repo.Recipient(ctx, schoolID, e.StudentID); err == nil && st != nil && s.notify != nil {
-		word := map[string]string{model.EnrolmentApproved: "approved: you can watch it now",
-			model.EnrolmentRejected: "not approved", model.EnrolmentRevoked: "withdrawn"}[to]
-		if to == model.EnrolmentApproved && !e.Paid() {
-			word = fmt.Sprintf("approved. Pay the course fee of %s to start watching (online, or at the school office)", Rupees(e.AmountPaise))
-		}
-		body := fmt.Sprintf("Your enrolment in \"%s\" was %s.", view.CourseTitle, word)
-		if reason != "" {
-			body += "\n\nReason: " + reason
-		}
-		_, _ = s.notify.People(ctx, schoolID, []repository.Recipient{*st}, familynotify.Notice{Kind: model.NotifyEnrolmentDecided,
-			Title: "Course enrolment: " + view.CourseTitle, Body: body, LinkType: "LEARNING_COURSE", LinkID: e.CourseID, InAppOnly: true})
-	}
-	return view, nil
-}
-
 // StudentLearning is a student's courses and progress, for the student's
-// parents, teachers, the principal and the admin.
+// parents, teachers, the principal and the admin. Premium Pro courses are
+// the student's own business with the company: teachers and the principal
+// do not see them.
 func (s *Service) StudentLearning(ctx context.Context, schoolID, studentID string, v Viewer) ([]Course, error) {
 	switch v.Role {
 	case model.RoleAdmin, model.RolePrincipal, model.RoleTeacher:
@@ -291,5 +139,23 @@ func (s *Service) StudentLearning(ctx context.Context, schoolID, studentID strin
 	}
 	// The list is built as the student sees it.
 	sv := Viewer{UserID: studentID, Role: model.RoleStudent}
-	return s.ListCourses(ctx, schoolID, sv, ListFilter{})
+	rows, err := s.ListCourses(ctx, schoolID, sv, ListFilter{})
+	if err != nil {
+		return nil, err
+	}
+	if v.Role == model.RolePrincipal || v.Role == model.RoleTeacher {
+		rows = withoutPro(rows)
+	}
+	return rows, nil
+}
+
+// withoutPro drops Premium Pro courses from a list (for school staff).
+func withoutPro(rows []Course) []Course {
+	out := rows[:0]
+	for _, c := range rows {
+		if c.Kind != model.CoursePremiumPro {
+			out = append(out, c)
+		}
+	}
+	return out
 }

@@ -35,16 +35,12 @@ type Syllabus struct {
 	HasFile     bool   `json:"hasFile"`
 }
 
-// syllabusGrades returns which standards the viewer reads; all for staff.
+// syllabusGrades returns which standards the viewer reads: every one. The
+// syllabus is open to everyone in the school who may read syllabi (the
+// route decides who): staff, every student and every parent read every
+// standard's syllabus and its PDF. Only the videos follow the standard.
 func (s *Service) syllabusGrades(ctx context.Context, schoolID string, v Viewer) (all bool, grades []int, err error) {
-	a, err := s.audienceOf(ctx, schoolID, v)
-	if err != nil {
-		return false, nil, err
-	}
-	if a.staff {
-		return true, nil, nil
-	}
-	return false, a.grades, nil
+	return true, nil, nil
 }
 
 // ListSyllabi lists the syllabi the viewer may read, optionally of one
