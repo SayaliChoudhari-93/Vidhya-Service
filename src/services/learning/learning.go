@@ -2,12 +2,15 @@
 // (docs/product/learning.md).
 //
 // Who sees what, in one place:
-//   - Syllabus: the principal and every teacher read every standard; a
-//     student reads their own standard; a parent their children's; the
+//   - Syllabus: open to the school: the principal, every teacher, every
+//     student and every parent read every standard's syllabus and PDF; the
 //     admin reads. Only the principal writes.
+//   - Courses with a standard (SYLLABUS, PREMIUM, PREMIUM_PRO): a student
+//     sees their own standard and every standard below it, never a higher
+//     one; a parent what their children see.
 //   - GENERAL courses: every student of the school; a platform course (no
 //     school) every student of every school.
-//   - SYLLABUS courses: the students of that standard, no enrolment.
+//   - SYLLABUS courses: no enrolment.
 //   - PREMIUM courses are the platform's: every student (and staff member)
 //     of a school whose Premium package is active watches them free; other
 //     schools do not see them at all.
@@ -184,25 +187,43 @@ func (s *Service) audienceOf(ctx context.Context, schoolID string, v Viewer) (*a
 // learner reports whether the viewer is a student or a parent.
 func (a *audience) learner() bool { return a.student != nil || len(a.children) > 0 }
 
+// maxGrade is the highest standard of the student (or of a parent's
+// children); ok is false when there is none.
+func (a *audience) maxGrade() (int, bool) {
+	if len(a.grades) == 0 {
+		return 0, false
+	}
+	m := a.grades[0]
+	for _, x := range a.grades[1:] {
+		if x > m {
+			m = x
+		}
+	}
+	return m, true
+}
+
+// reachesGrade reports whether the viewer sees courses of standard g: the
+// school's staff every standard; a student their own standard and every
+// standard below it (a Class 5 student: Nursery to Class 5, never Class 6);
+// a parent what their children see.
 func (a *audience) reachesGrade(g int) bool {
 	if a.staff {
 		return true
 	}
-	for _, x := range a.grades {
-		if x == g {
-			return true
-		}
-	}
-	return false
+	m, ok := a.maxGrade()
+	return ok && g <= m
 }
 
 // ---------------------------------------------------------------- courses ---
 
 // CourseRequest creates or changes a course. On update, nil leaves a field.
 type CourseRequest struct {
-	Kind        string  `json:"kind"`
-	GradeLevel  *int    `json:"gradeLevel,omitempty"`
-	SubjectID   *string `json:"subjectId,omitempty"`
+	Kind       string  `json:"kind"`
+	GradeLevel *int    `json:"gradeLevel,omitempty"`
+	SubjectID  *string `json:"subjectId,omitempty"`
+	// SubjectName is a platform course's subject (English, Mathematics…);
+	// "" clears it. A school's course uses subjectId.
+	SubjectName *string `json:"subjectName,omitempty"`
 	Title       *string `json:"title,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Status      *string `json:"status,omitempty"`
@@ -391,7 +412,7 @@ func (s *Service) CreateCourse(ctx context.Context, schoolID string, v Viewer, r
 			return nil, bad("a syllabus course belongs to a school; the platform makes GENERAL, PREMIUM and PREMIUM_PRO courses")
 		}
 		if req.SubjectID != nil {
-			return nil, bad("a platform course has no subject (subjects belong to a school)")
+			return nil, bad("a platform course takes subjectName (subjects of a school are its own)")
 		}
 	} else {
 		if c.Kind == model.CoursePremium || c.Kind == model.CoursePremiumPro {
@@ -485,6 +506,20 @@ func (s *Service) applyCourse(ctx context.Context, schoolID string, c *model.Lea
 	} else if req.GradeLevel != nil {
 		return bad("the standard of a course cannot change; make a new course")
 	}
+	if req.SubjectName != nil {
+		if c.SchoolID != nil {
+			return bad("a school's course takes subjectId (one of the school's subjects)")
+		}
+		name := strings.Join(strings.Fields(*req.SubjectName), " ")
+		switch n := len([]rune(name)); {
+		case n == 0:
+			c.PlatformSubject = nil
+		case n < 2 || n > 60:
+			return bad("subjectName is 2 to 60 characters")
+		default:
+			c.PlatformSubject = &name
+		}
+	}
 	if req.SubjectID != nil {
 		sub := strings.TrimSpace(*req.SubjectID)
 		if sub == "" {
@@ -544,7 +579,7 @@ func (s *Service) UpdateCourse(ctx context.Context, schoolID, id string, v Viewe
 		return nil, bad("the kind of a course cannot change; make a new course")
 	}
 	if c.SchoolID == nil && req.SubjectID != nil {
-		return nil, bad("a course for every school has no subject")
+		return nil, bad("a course for every school takes subjectName, not subjectId")
 	}
 	if req.PricePaise != nil && *req.PricePaise != c.PricePaise && (c.Kind != model.CoursePremiumPro || v.Role != model.RoleAdmin) {
 		return nil, bad("only a Premium Pro course has a price, set by the platform admin")
@@ -594,7 +629,9 @@ func (s *Service) ListCourses(ctx context.Context, schoolID string, v Viewer, f 
 			rf.OrOwnDrafts = v.UserID
 		case a.student != nil || len(a.children) > 0:
 			rf.Statuses = []string{model.CoursePublished}
-			rf.Grades = a.grades
+			if m, ok := a.maxGrade(); ok {
+				rf.MaxGrade = &m
+			}
 		default:
 			return []Course{}, nil
 		}
@@ -695,6 +732,8 @@ func (s *Service) views(ctx context.Context, schoolID string, v Viewer, a *audie
 		}
 		if c.SubjectID != nil {
 			view.SubjectName = subj[*c.SubjectID]
+		} else if c.PlatformSubject != nil {
+			view.SubjectName = *c.PlatformSubject
 		}
 		var e *model.ProEnrolment
 		if x, ok := enrol[c.ID]; ok && c.Kind == model.CoursePremiumPro {

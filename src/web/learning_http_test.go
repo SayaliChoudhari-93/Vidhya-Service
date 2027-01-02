@@ -51,9 +51,9 @@ func ids(rows []map[string]interface{}) []string {
 	return out
 }
 
-// The syllabus of each standard: the principal writes; every teacher reads
-// every standard; a student reads only their own; a parent only their
-// children's; nobody reads another school's.
+// The syllabus of each standard: the principal writes; it is open to the
+// whole school: every teacher, student and parent reads every standard's
+// syllabus and PDF; nobody reads another school's.
 func TestLearning_SyllabusPerStandard(t *testing.T) {
 	e := newTestEnv(t, nil)
 	w := e.seedLearning("LSY")
@@ -79,14 +79,17 @@ func TestLearning_SyllabusPerStandard(t *testing.T) {
 	require.ElementsMatch(t, all, ids(e.must(200, "GET", base+"/syllabi", w.PrincipalTok, nil).list()))
 	require.ElementsMatch(t, all, ids(e.must(200, "GET", base+"/syllabi", w.Teacher1Tok, nil).list()), "any teacher reads every standard")
 	require.ElementsMatch(t, all, ids(e.must(200, "GET", base+"/syllabi", e.admin, nil).list()))
-	require.ElementsMatch(t, []string{s10}, ids(e.must(200, "GET", base+"/syllabi", w.Student1Tok, nil).list()), "a Class 10 student reads Class 10 only")
-	require.ElementsMatch(t, []string{s7}, ids(e.must(200, "GET", base+"/syllabi", w.Student7Tok, nil).list()))
-	require.ElementsMatch(t, []string{s10}, ids(e.must(200, "GET", base+"/syllabi", w.Parent1Tok, nil).list()), "a parent reads their child's standard")
-	require.Empty(t, e.must(200, "GET", base+"/syllabi?gradeLevel=7", w.Student1Tok, nil).list())
+	// The syllabus is open: every student and parent of the school reads
+	// every standard's syllabus (only the videos follow the standard).
+	require.ElementsMatch(t, all, ids(e.must(200, "GET", base+"/syllabi", w.Student1Tok, nil).list()), "a Class 10 student reads every standard")
+	require.ElementsMatch(t, all, ids(e.must(200, "GET", base+"/syllabi", w.Student7Tok, nil).list()), "a Class 7 student reads Class 10 too")
+	require.ElementsMatch(t, all, ids(e.must(200, "GET", base+"/syllabi", w.Parent1Tok, nil).list()))
+	require.ElementsMatch(t, []string{s7}, ids(e.must(200, "GET", base+"/syllabi?gradeLevel=7", w.Student1Tok, nil).list()), "filter by standard")
 	require.True(t, forbiddenByRole(e.req("GET", base+"/syllabi", w.AccountantTok, nil)))
 	e.must(200, "GET", base+"/syllabi/"+s7, w.Teacher1Tok, nil)
-	e.must(404, "GET", base+"/syllabi/"+s7, w.Student1Tok, nil)
-	e.must(404, "GET", base+"/syllabi/"+s7, w.Parent1Tok, nil)
+	e.must(200, "GET", base+"/syllabi/"+s7, w.Student1Tok, nil)
+	e.must(200, "GET", base+"/syllabi/"+s7, w.Parent1Tok, nil)
+	require.Contains(t, []int{403, 404}, e.req("GET", base+"/syllabi/"+s7, other.Student1Tok, nil).Code, "never another school's students")
 	require.Contains(t, []int{403, 404}, e.req("GET", base+"/syllabi/"+s10, other.PrincipalTok, nil).Code)
 	require.Contains(t, []int{403, 404}, e.req("GET", "/v1/schools/"+other.SchoolID+"/syllabi/"+s10, other.PrincipalTok, nil).Code)
 	require.Empty(t, e.must(200, "GET", "/v1/schools/"+other.SchoolID+"/syllabi", other.Teacher1Tok, nil).list())
@@ -100,7 +103,8 @@ func TestLearning_SyllabusPerStandard(t *testing.T) {
 	got := e.must(200, "GET", base+"/syllabi/"+s10+"/file", w.Student1Tok, nil)
 	require.Equal(t, "application/pdf", got.Header().Get("Content-Type"))
 	require.Equal(t, fakePDF, got.Body.String())
-	e.must(404, "GET", base+"/syllabi/"+s10+"/file", w.Student7Tok, nil)
+	e.must(200, "GET", base+"/syllabi/"+s10+"/file", w.Student7Tok, nil)
+	require.Contains(t, []int{403, 404}, e.req("GET", base+"/syllabi/"+s10+"/file", other.Student1Tok, nil).Code)
 	require.True(t, forbiddenByRole(e.req("PUT", base+"/syllabi/"+s10+"/file", w.Teacher1Tok, fakePDF)))
 	big := e.req("PUT", base+"/syllabi/"+s10+"/file", w.PrincipalTok, "%PDF-"+strings.Repeat("x", 21<<20))
 	require.Equal(t, http.StatusRequestEntityTooLarge, big.Code)
@@ -175,9 +179,9 @@ func TestLearning_FourKindsOfCourse(t *testing.T) {
 
 	// The catalogue each one sees, first without the Premium package.
 	list := func(tok string) []string { return ids(e.must(200, "GET", base+"/learning/courses", tok, nil).list()) }
-	require.ElementsMatch(t, []string{platform, general, syl10}, list(w.Student1Tok), "Class 10 student, no package")
-	require.ElementsMatch(t, []string{platform, general, syl7}, list(w.Student7Tok), "Class 7 student")
-	require.ElementsMatch(t, []string{platform, general, syl10}, list(w.Parent1Tok))
+	require.ElementsMatch(t, []string{platform, general, syl10, syl7}, list(w.Student1Tok), "Class 10 student, no package: own standard and below")
+	require.ElementsMatch(t, []string{platform, general, syl7}, list(w.Student7Tok), "Class 7 student: never a higher standard")
+	require.ElementsMatch(t, []string{platform, general, syl10, syl7}, list(w.Parent1Tok))
 	require.ElementsMatch(t, []string{platform, general, syl10, syl7}, list(w.Teacher2Tok), "teachers: every published course")
 	require.ElementsMatch(t, []string{platform, general, syl10, syl7, draft}, list(w.PrincipalTok))
 	e.must(404, "GET", base+"/learning/courses/"+prem, w.Student1Tok, nil)
@@ -204,10 +208,10 @@ func TestLearning_FourKindsOfCourse(t *testing.T) {
 	require.GreaterOrEqual(t, len(all), 2)
 	require.True(t, forbiddenByRole(e.req("GET", "/v1/learning/premium-packages", w.PrincipalTok, nil)))
 
-	require.ElementsMatch(t, []string{platform, general, syl10, prem, premAll}, list(w.Student1Tok), "Class 10 student, with the package")
-	require.ElementsMatch(t, []string{platform, general, syl10, prem, premAll}, list(w.Student2Tok), "Class 10 student, other division")
+	require.ElementsMatch(t, []string{platform, general, syl10, syl7, prem, premAll}, list(w.Student1Tok), "Class 10 student, with the package")
+	require.ElementsMatch(t, []string{platform, general, syl10, syl7, prem, premAll}, list(w.Student2Tok), "Class 10 student, other division")
 	require.ElementsMatch(t, []string{platform, general, syl7, premAll}, list(w.Student7Tok), "Class 7: premium of every standard only")
-	require.ElementsMatch(t, []string{platform, general, syl10, prem, premAll}, list(w.Parent1Tok))
+	require.ElementsMatch(t, []string{platform, general, syl10, syl7, prem, premAll}, list(w.Parent1Tok))
 	require.ElementsMatch(t, []string{platform, general, syl10, syl7, prem, premAll}, list(w.Teacher2Tok))
 	require.ElementsMatch(t, []string{platform, general, syl10, syl7, prem, premAll, draft}, list(w.PrincipalTok))
 	otherList := ids(e.must(200, "GET", "/v1/schools/"+other.SchoolID+"/learning/courses", other.Student1Tok, nil).list())
@@ -218,7 +222,8 @@ func TestLearning_FourKindsOfCourse(t *testing.T) {
 	require.True(t, forbiddenByRole(e.req("GET", base+"/learning/courses", w.AccountantTok, nil)))
 
 	// Detail: another standard's course, a draft, another school's: 404.
-	e.must(404, "GET", base+"/learning/courses/"+syl7, w.Student1Tok, nil)
+	e.must(200, "GET", base+"/learning/courses/"+syl7, w.Student1Tok, nil)  // a lower standard
+	e.must(404, "GET", base+"/learning/courses/"+syl10, w.Student7Tok, nil) // never a higher one
 	e.must(404, "GET", base+"/learning/courses/"+prem, w.Student7Tok, nil)
 	e.must(404, "GET", base+"/learning/courses/"+draft, w.Student1Tok, nil)
 	e.must(404, "GET", base+"/learning/courses/"+draft, w.Teacher1Tok, nil)
@@ -325,4 +330,60 @@ func TestLearning_DeactivatedAccountStopsPlayback(t *testing.T) {
 	require.Equal(t, 200, e.req("GET", link, "", nil).Code)
 	require.NoError(t, e.a.DB.Model(&model.User{}).Where("id = ?", w.Student1).Update("is_active", false).Error)
 	require.Equal(t, 404, e.req("GET", link, "", nil).Code)
+}
+
+// Videos follow the standard, for every kind of course: a student sees
+// the courses of their own standard and every standard below it (Nursery
+// up), never a higher one, and cannot play one either; a platform course
+// carries a subject name for the subject filter.
+func TestLearning_OwnStandardAndBelow(t *testing.T) {
+	e := newTestEnv(t, nil)
+	w := e.seedLearning("LGB")
+	base := "/v1/schools/" + w.SchoolID
+	e.must(200, "PUT", base+"/premium-package", e.admin, map[string]string{"until": time.Now().AddDate(0, 2, 0).Format("2006-01-02")})
+
+	nursery, _ := e.course(base, w.PrincipalTok, map[string]interface{}{"kind": "SYLLABUS", "gradeLevel": -3, "title": "Nursery rhymes"})
+	c6, c6vid := e.course(base, w.PrincipalTok, map[string]interface{}{"kind": "SYLLABUS", "gradeLevel": 6, "title": "Class 6 Science"})
+	c8, c8vid := e.course(base, w.PrincipalTok, map[string]interface{}{"kind": "SYLLABUS", "gradeLevel": 8, "title": "Class 8 English"})
+	p5, _ := e.course("/v1", e.admin, map[string]interface{}{"kind": "PREMIUM", "gradeLevel": 5, "title": "Class 5 English grammar", "subjectName": " English "})
+	p8, p8vid := e.course("/v1", e.admin, map[string]interface{}{"kind": "PREMIUM", "gradeLevel": 8, "title": "Class 8 English poems", "subjectName": "English"})
+	pro6, _ := e.course("/v1", e.admin, map[string]interface{}{"kind": "PREMIUM_PRO", "gradeLevel": 6, "title": "Class 6 robotics", "pricePaise": 10000, "subjectName": "Computer science"})
+	pro9, _ := e.course("/v1", e.admin, map[string]interface{}{"kind": "PREMIUM_PRO", "gradeLevel": 9, "title": "Class 9 coding", "pricePaise": 10000})
+
+	list := func(tok string) []string { return ids(e.must(200, "GET", base+"/learning/courses", tok, nil).list()) }
+	// Class 7: Nursery, 5 and 6 of every kind; never 8 or 9.
+	got := list(w.Student7Tok)
+	require.Subset(t, got, []string{nursery, c6, p5, pro6})
+	for _, id := range []string{c8, p8, pro9} {
+		require.NotContains(t, got, id)
+		e.must(404, "GET", base+"/learning/courses/"+id, w.Student7Tok, nil)
+	}
+	play := func(vid, tok string) int {
+		return e.req("POST", base+"/learning/videos/"+vid+"/play", tok, map[string]string{}).Code
+	}
+	require.Equal(t, 200, play(c6vid, w.Student7Tok), "a lower standard plays")
+	require.Equal(t, 404, play(c8vid, w.Student7Tok), "a higher standard never plays")
+	require.Equal(t, 404, play(p8vid, w.Student7Tok))
+	// Class 10: everything up to 10.
+	require.Subset(t, list(w.Student1Tok), []string{nursery, c6, c8, p5, p8, pro6, pro9})
+	require.Equal(t, 200, play(c8vid, w.Student1Tok))
+	// The filter by standard returns just that standard.
+	only := ids(e.must(200, "GET", base+"/learning/courses?gradeLevel=8", w.Student1Tok, nil).list())
+	require.ElementsMatch(t, []string{c8, p8}, only)
+	require.Empty(t, e.must(200, "GET", base+"/learning/courses?gradeLevel=8", w.Student7Tok, nil).list(), "no way round it with the filter")
+
+	// A platform course's subject name; school courses keep subjectId.
+	var c struct {
+		SubjectName string `json:"subjectName"`
+	}
+	e.must(200, "GET", base+"/learning/courses/"+p5, w.Student7Tok, nil).json(&c)
+	require.Equal(t, "English", c.SubjectName)
+	e.must(400, "POST", "/v1/learning/courses", e.admin, map[string]interface{}{"kind": "PREMIUM", "title": "Bad", "subjectName": "x"})
+	e.must(400, "POST", base+"/learning/courses", w.PrincipalTok, map[string]interface{}{"kind": "GENERAL", "title": "Bad", "subjectName": "English"})
+	e.must(200, "PUT", "/v1/learning/courses/"+p5, e.admin, map[string]interface{}{"subjectName": ""})
+	c = struct {
+		SubjectName string `json:"subjectName"`
+	}{}
+	e.must(200, "GET", base+"/learning/courses/"+p5, w.Student7Tok, nil).json(&c)
+	require.Empty(t, c.SubjectName)
 }

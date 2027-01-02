@@ -6404,7 +6404,7 @@
    "path": "/v1/learning/courses",
    "tag": "Learning",
    "summary": "Make a course for every school",
-   "description": "Admin only. GENERAL, PREMIUM or PREMIUM_PRO (never SYLLABUS), no subject; a standard (gradeLevel) is optional for PREMIUM and PREMIUM_PRO. Only PREMIUM_PRO has a price: `pricePaise` required, at least 100 (₹1).",
+   "description": "Admin only. GENERAL, PREMIUM or PREMIUM_PRO (never SYLLABUS); `subjectName` (2 to 60 characters, e.g. English) for the subject filter, no `subjectId` (a school's subjects are its own); a standard (gradeLevel) is optional for PREMIUM and PREMIUM_PRO. Only PREMIUM_PRO has a price: `pricePaise` required, at least 100 (₹1).",
    "roles": [
     "ADMIN"
    ],
@@ -7012,7 +7012,7 @@
    "path": "/v1/schools/{school_id}/learning/courses",
    "tag": "Learning",
    "summary": "Courses",
-   "description": "What the caller may see: GENERAL courses of the school and of the platform (every school); SYLLABUS courses of the student's own standard (a parent: their children's); the platform's PREMIUM courses while the school's Premium package lasts (for its staff too); the platform's PREMIUM_PRO courses for students and parents only (never the school's staff). Teachers see every published course of the school and their own drafts; the principal everything of the school. `access` says how the caller reaches each course (OPEN, ENROL, AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a Premium Pro course's fee (₹100 = 10000); while the fee is due, `payment` says how to pay it.",
+   "description": "What the caller may see: GENERAL courses of the school and of the platform (every school); courses with a standard (SYLLABUS, PREMIUM, PREMIUM_PRO) only of the student's own standard and every standard below it, never a higher one (a Class 5 student: Nursery to Class 5; a parent: what their children see); the platform's PREMIUM courses while the school's Premium package lasts (for its staff too); the platform's PREMIUM_PRO courses for students and parents only (never the school's staff). Teachers see every published course of the school and their own drafts; the principal everything of the school. `access` says how the caller reaches each course (OPEN, ENROL, AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a Premium Pro course's fee (₹100 = 10000); while the fee is due, `payment` says how to pay it.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -7661,7 +7661,7 @@
    "path": "/v1/schools/{school_id}/syllabi",
    "tag": "Learning",
    "summary": "Syllabi",
-   "description": "The principal and every teacher read every standard's syllabus; a student reads only their own standard's; a parent only their children's; the admin reads. Another school's: never.",
+   "description": "The syllabus is open to the whole school: the principal, every teacher, every student and every parent read every standard's syllabus (filter with gradeLevel); the admin reads. Another school's: never.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -7761,7 +7761,7 @@
    "path": "/v1/schools/{school_id}/syllabi/{syllabus_id}",
    "tag": "Learning",
    "summary": "One syllabus",
-   "description": "404 for a standard the caller does not read.",
+   "description": "Any standard, for whoever may read syllabi in the school; 404 for another school's.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -14491,6 +14491,9 @@
      "type": "string"
     },
     "subjectId": {
+     "type": "string"
+    },
+    "subjectName": {
      "type": "string"
     },
     "title": {

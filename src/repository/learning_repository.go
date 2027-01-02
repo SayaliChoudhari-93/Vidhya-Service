@@ -242,7 +242,7 @@ type CourseFilter struct {
 	WithPlatform bool // add the platform's published courses
 	Statuses     []string
 	OrOwnDrafts  string // a teacher also sees drafts they made
-	Grades       []int  // SYLLABUS/PREMIUM only for these grades
+	MaxGrade     *int   // courses with a standard only up to this one
 	AllGrades    bool
 	Kind         string
 	GradeLevel   *int
@@ -260,10 +260,10 @@ func (r *LearningRepository) ListCourses(ctx context.Context, f CourseFilter) ([
 		}
 	}
 	if !f.AllGrades {
-		if len(f.Grades) == 0 {
+		if f.MaxGrade == nil {
 			school = school.Where("kind = ?", model.CourseGeneral)
 		} else {
-			school = school.Where(r.db.Where("kind = ?", model.CourseGeneral).Or("grade_level IN ?", f.Grades))
+			school = school.Where(r.db.Where("kind = ?", model.CourseGeneral).Or("grade_level <= ?", *f.MaxGrade))
 		}
 	}
 	platform := r.db.Where("school_id IS NULL")

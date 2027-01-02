@@ -164,23 +164,37 @@ function Catalogue({ platform, onOpen }: { platform: boolean; onOpen: (id: strin
   const [kind, setKind] = useState("");
   const [grade, setGrade] = useState("");
   const [subject, setSubject] = useState("");
-  const list = useLoad<Course[]>(`GET ${base}/courses`, platform ? undefined : { kind: kind || undefined, gradeLevel: grade || undefined });
+  // Staff filter on the server; a student or parent loads what they may
+  // see (their own standard and every one below it) and filters here, so
+  // the Standard list offers only the standards they have courses of.
+  const list = useLoad<Course[]>(`GET ${base}/courses`, platform || learner ? undefined : { kind: kind || undefined, gradeLevel: grade || undefined });
   const [making, setMaking] = useState(false);
   const mayMake = can(key("POST", "/courses"));
-  const loaded = list.data ?? [];
-  // The subject filter works on what the standard (and kind) filter
-  // loaded, so it only offers subjects that have courses there.
-  const subjects = [...new Map(loaded.filter((c) => c.subjectId).map((c) => [c.subjectId!, c.subjectName || "Subject"])).entries()]
+  const all = list.data ?? [];
+  const learnerGrades = [...new Set(all.map((c) => c.gradeLevel).filter((g): g is number => g != null))].sort((a, b) => a - b);
+  const gradeShown = learner && grade && !learnerGrades.includes(Number(grade)) ? "" : grade;
+  const loaded = learner && gradeShown ? all.filter((c) => c.gradeLevel === Number(gradeShown)) : all;
+  // The subject filter works by subject name, so a school's English and
+  // the platform's English courses sit together; it offers only subjects
+  // that have courses in what the standard (and kind) filter left.
+  const subjectKey = (c: Course) => (c.subjectName || "").trim().toLowerCase();
+  const subjects = [...new Map(loaded.filter(subjectKey).map((c) => [subjectKey(c), c.subjectName!.trim()])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1]));
-  const general = loaded.some((c) => !c.subjectId);
+  const general = loaded.some((c) => !subjectKey(c));
   const shown = subject && (subject === NO_SUBJECT ? general : subjects.some(([id]) => id === subject)) ? subject : "";
-  const rows = !shown ? loaded : loaded.filter((c) => (shown === NO_SUBJECT ? !c.subjectId : c.subjectId === shown));
-  const subjectFilter = !platform && (subjects.length > 0 || general) && (
+  const rows = !shown ? loaded : loaded.filter((c) => (shown === NO_SUBJECT ? !subjectKey(c) : subjectKey(c) === shown));
+  const subjectFilter = (subjects.length > 0 || general) && (
     <label className="field small"><span>Subject</span>
       <select aria-label="Subject" value={shown} onChange={(e) => setSubject(e.target.value)}>
         <option value="">All subjects</option>
         {subjects.map(([id, nm]) => <option key={id} value={id}>{nm}</option>)}
         {general && subjects.length > 0 && <option value={NO_SUBJECT}>No subject (safety, life skills)</option>}
+      </select></label>
+  );
+  const learnerGradeFilter = learner && learnerGrades.length > 0 && (
+    <label className="field small"><span>Standard</span>
+      <select aria-label="Standard" value={gradeShown} onChange={(e) => setGrade(e.target.value)}>
+        <option value="">All my standards</option>{learnerGrades.map((g) => <option key={g} value={g}>{gradeName(g)}</option>)}
       </select></label>
   );
   // The school's staff never see Premium Pro (the admin does).
@@ -217,7 +231,8 @@ function Catalogue({ platform, onOpen }: { platform: boolean; onOpen: (id: strin
         </div>
       )}
       {!platform && !learner && <PackageNote />}
-      {learner && !mayMake && subjectFilter && <div className="toolbar"><div className="filters">{subjectFilter}</div></div>}
+      {learner && !mayMake && (learnerGradeFilter || subjectFilter) && <div className="toolbar"><div className="filters">{learnerGradeFilter}{subjectFilter}</div></div>}
+      {platform && subjectFilter && <div className="toolbar"><div className="filters">{subjectFilter}</div></div>}
       {platform && mayMake && <div className="toolbar"><Note>Published courses here reach every school: For everyone, to all; Premium, to schools with the Premium package; Premium Pro, to students who pay for it.</Note><div className="grow" /><Button kind="primary" icon={Plus} onClick={() => setMaking(true)}>New course</Button></div>}
       <ErrorNote error={list.error} />
       {list.loading && !list.data && <Card><div className="muted">Loading courses…</div></Card>}
@@ -263,6 +278,9 @@ function CourseCard({ c, onOpen }: { c: Course; onOpen: () => void }) {
  * courses (a teacher, syllabus ones for their own division's standard);
  * the platform admin makes GENERAL, PREMIUM and PREMIUM_PRO ones, and
  * sets a Premium Pro course's fee. The server checks it all. */
+/** Subjects offered for a platform course; any other name may be typed. */
+const PLATFORM_SUBJECTS = ["English", "Hindi", "Marathi", "Mathematics", "Science", "Physics", "Chemistry", "Biology", "Social studies", "History", "Geography", "Computer science", "General knowledge", "Art", "Music"];
+
 function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean; course?: Course; onClose: () => void; onSaved: (c: Course) => void }) {
   const s = useSession();
   const { path } = useLearningPaths(platform);
@@ -272,6 +290,7 @@ function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean;
   const [kind, setKind] = useState(course?.kind ?? kinds[0]);
   const [grade, setGrade] = useState(course?.gradeLevel !== undefined ? String(course.gradeLevel) : "");
   const [subject, setSubject] = useState(course?.subjectId ?? "");
+  const [subjectName, setSubjectName] = useState(platform ? course?.subjectName ?? "" : "");
   const [title, setTitle] = useState(course?.title ?? "");
   const [desc, setDesc] = useState(course?.description ?? "");
   const [price, setPrice] = useState(course?.pricePaise ? String(course.pricePaise / 100) : "");
@@ -285,6 +304,7 @@ function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean;
     try {
       const body: Record<string, unknown> = { title: title.trim(), description: desc.trim() };
       if (!platform && k === "SYLLABUS") body.subjectId = subject || undefined;
+      if (platform && (subjectName.trim() || course?.subjectName)) body.subjectName = subjectName.trim();
       if (mayPrice) body.pricePaise = Math.round(Number(price) * 100);
       const c = course
         ? await api<Course>("PUT", path("/courses/{course_id}", { course_id: course.id }), { body })
@@ -309,6 +329,12 @@ function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean;
             </select></label>
         )}
         {!platform && k === "SYLLABUS" && <IdPicker param="subject_id" label="Subject (optional)" value={subject} onChange={(id) => setSubject(id)} />}
+        {platform && (
+          <label className="field"><span>Subject (optional)</span>
+            <input aria-label="Subject" list="platform-subjects" value={subjectName} onChange={(e) => setSubjectName(e.target.value)} maxLength={60} placeholder="English" />
+            <datalist id="platform-subjects">{PLATFORM_SUBJECTS.map((x) => <option key={x} value={x} />)}</datalist>
+            <span className="caption">Students filter by subject; this matches a school's subject of the same name.</span></label>
+        )}
         <label className="field wide"><span>Title<span className="req">*</span></span><input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} minLength={3} maxLength={200} required placeholder={k === "GENERAL" ? "Fire safety at school" : k === PRO ? "AI and robotics" : "Class 10 Science: Light"} /></label>
         {mayPrice && (
           <label className="field"><span>Fee in rupees<span className="req">*</span></span>
@@ -1172,23 +1198,31 @@ export function LearningProgressView() {
  * every standard, a student their own, a parent their children's. */
 export function SyllabusView() {
   const can = useCan();
-  const s = useSession();
   const [grade, setGrade] = useState("");
   const list = useLoad<Syllabus[]>("GET ~/syllabi", { gradeLevel: grade || undefined });
   const [editing, setEditing] = useState<Syllabus | "new" | null>(null);
   const mayWrite = can("POST ~/syllabi");
-  const staff = !["STUDENT", "PARENT"].includes(s.user?.role ?? "");
+  // The syllabus is open to the whole school, every standard: everyone
+  // filters by standard, then by subject.
+  const [subject, setSubject] = useState("");
+  const subjects = [...new Set((list.data ?? []).map((x) => x.subjectName).filter((n): n is string => !!n))].sort();
+  const shownSubject = subjects.includes(subject) ? subject : "";
+  const rows = (list.data ?? []).filter((x) => !shownSubject || x.subjectName === shownSubject);
   const groups = useMemo(() => {
     const m = new Map<string, Syllabus[]>();
-    for (const x of list.data ?? []) m.set(x.gradeName, [...(m.get(x.gradeName) ?? []), x]);
+    for (const x of rows) m.set(x.gradeName, [...(m.get(x.gradeName) ?? []), x]);
     return [...m.entries()];
-  }, [list.data]);
+  }, [rows]);
   return (
     <div>
       <div className="toolbar">
-        {staff && <label className="field small"><span>Standard</span>
+        <label className="field small"><span>Standard</span>
           <select aria-label="Standard" value={grade} onChange={(e) => setGrade(e.target.value)}>
             <option value="">All standards</option>{GRADES.map((g) => <option key={g} value={g}>{gradeName(g)}</option>)}
+          </select></label>
+        {subjects.length > 0 && <label className="field small"><span>Subject</span>
+          <select aria-label="Subject" value={shownSubject} onChange={(e) => setSubject(e.target.value)}>
+            <option value="">All subjects</option>{subjects.map((n) => <option key={n} value={n}>{n}</option>)}
           </select></label>}
         <div className="grow" />
         {mayWrite && <Button kind="primary" icon={Plus} onClick={() => setEditing("new")}>Publish a syllabus</Button>}

@@ -93,7 +93,7 @@ describe("learning", () => {
     await screen.findByText("Fire safety");
     const subj = screen.getByLabelText("Subject") as HTMLSelectElement;
     expect(Array.from(subj.options).map((o) => o.text)).toEqual(["All subjects", "English", "Mathematics", "No subject (safety, life skills)"]);
-    fireEvent.change(subj, { target: { value: "math" } });
+    fireEvent.change(subj, { target: { value: "mathematics" } });
     expect(screen.getByText("Class 7 Fractions")).toBeInTheDocument();
     expect(screen.getByText("Board practice")).toBeInTheDocument();
     expect(screen.queryByText("Class 7 Grammar")).toBeNull();
@@ -105,7 +105,7 @@ describe("learning", () => {
     await waitFor(() => expect(screen.queryByText("Board practice")).toBeNull());
     expect(screen.getByText("Class 7 Fractions")).toBeInTheDocument();
     expect(Array.from((screen.getByLabelText("Subject") as HTMLSelectElement).options).map((o) => o.text)).toEqual(["All subjects", "English", "Mathematics"]);
-    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "eng" } });
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "english" } });
     expect(screen.getByText("Class 7 Grammar")).toBeInTheDocument();
     expect(screen.queryByText("Class 7 Fractions")).toBeNull();
   });
@@ -117,11 +117,35 @@ describe("learning", () => {
     }));
     renderAt("/learning/courses/courses");
     await screen.findByText("Fractions");
-    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "sci" } });
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "science" } });
     expect(screen.getByText("Heat and light")).toBeInTheDocument();
     expect(screen.queryByText("Fractions")).toBeNull();
     // Shelves with nothing of that subject are hidden.
     expect(screen.queryByRole("heading", { name: "For everyone" })).toBeNull();
+  });
+
+  it("lets a student filter by standard (own and below), then subject, across every kind", async () => {
+    fakeApi(base("STUDENT", {
+      [`GET ${S}/learning/courses`]: [
+        course("e5", "SYLLABUS", { gradeLevel: 5, gradeName: "Class 5", subjectId: "eng", subjectName: "English", title: "Class 5 Reading" }),
+        course("p8", "PREMIUM", { gradeLevel: 8, gradeName: "Class 8", subjectName: "English", title: "Class 8 Poems" }),
+        course("s8", "SYLLABUS", { gradeLevel: 8, gradeName: "Class 8", subjectId: "eng", subjectName: "English", title: "Class 8 Grammar" }),
+        course("m8", "SYLLABUS", { gradeLevel: 8, gradeName: "Class 8", subjectId: "math", subjectName: "Mathematics", title: "Class 8 Algebra" }),
+        course("g", "GENERAL", { title: "Road safety" })],
+    }));
+    renderAt("/learning/courses/courses");
+    await screen.findByText("Class 8 Poems");
+    const std = screen.getByLabelText("Standard") as HTMLSelectElement;
+    // Only the standards they have courses of, never a higher one.
+    expect(Array.from(std.options).map((o) => o.text)).toEqual(["All my standards", "Class 5", "Class 8"]);
+    fireEvent.change(std, { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "english" } });
+    // The school's English and the platform's English sit together.
+    expect(screen.getByText("Class 8 Poems")).toBeInTheDocument();
+    expect(screen.getByText("Class 8 Grammar")).toBeInTheDocument();
+    expect(screen.queryByText("Class 8 Algebra")).toBeNull();
+    expect(screen.queryByText("Class 5 Reading")).toBeNull();
+    expect(screen.queryByText("Road safety")).toBeNull();
   });
 
   it("lets a teacher make a syllabus course for a standard", async () => {
@@ -415,7 +439,7 @@ describe("learning", () => {
     expect(await screen.findByRole("button", { name: "Download certificate" })).toBeInTheDocument();
   });
 
-  it("shows a student the syllabus of their standard without editing buttons", async () => {
+  it("shows a student a syllabus without editing buttons", async () => {
     fakeApi(base("STUDENT", { [`GET ${S}/syllabi`]: [{ id: "sy1", gradeLevel: 7, academicYear: "2026-27", title: "Class 7 Mathematics", content: "Unit 1: Integers", createdAt: "", gradeName: "Class 7", hasFile: true, fileName: "maths.pdf" }] }));
     renderAt("/learning/syllabus/syllabus");
     expect(await screen.findByText("Class 7 Mathematics")).toBeInTheDocument();
@@ -424,6 +448,20 @@ describe("learning", () => {
     expect(screen.queryByRole("button", { name: /Attach PDF|Replace PDF/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Read" }));
     expect(screen.getByText("Unit 1: Integers")).toBeInTheDocument();
+  });
+
+  it("opens every standard's syllabus to a student, filtered by standard and subject", async () => {
+    const sy = (id: string, g: number, subj: string, title: string) => ({ id, gradeLevel: g, academicYear: "2026-27", title, content: "", createdAt: "", gradeName: `Class ${g}`, subjectName: subj, hasFile: false });
+    const all = [sy("a", 5, "English", "Class 5 English"), sy("b", 9, "English", "Class 9 English"), sy("c", 9, "Science", "Class 9 Science")];
+    fakeApi(base("STUDENT", { [`GET ${S}/syllabi`]: (_b: unknown, u: URL) => { const g = u.searchParams.get("gradeLevel"); return g ? all.filter((x) => x.gradeLevel === Number(g)) : all; } }));
+    renderAt("/learning/syllabus/syllabus");
+    // A Class 5 student also reads Class 9's syllabus: it is open.
+    expect(await screen.findByText("Class 9 Science")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Standard"), { target: { value: "9" } });
+    await waitFor(() => expect(screen.queryByText("Class 5 English")).toBeNull());
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "English" } });
+    expect(screen.getByText("Class 9 English")).toBeInTheDocument();
+    expect(screen.queryByText("Class 9 Science")).toBeNull();
   });
 
   it("formats lesson lengths", () => {

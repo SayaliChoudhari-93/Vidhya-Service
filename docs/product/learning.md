@@ -17,12 +17,29 @@ the brief left a choice. Open questions are at the end.
   |------|-------------------|
   | Principal | every standard of the school |
   | Teacher (any teacher, any subject) | every standard of the school |
-  | Student | only the standard they study in |
-  | Parent | only the standards their own children study in |
+  | Student | every standard of the school (the syllabus is open) |
+  | Parent | every standard of the school |
   | Platform admin | read-only, any school |
   | Accountant, custom staff | none |
 
 - Nobody sees another school's syllabus.
+
+## Videos follow the standard; the syllabus is open
+
+- **Videos** (every kind of course that has a standard: Syllabus, Premium,
+  Premium Pro) follow the student's standard: a student sees the courses of
+  their own standard and **every standard below it**, never a higher one. A
+  Class 5 student sees Nursery, LKG, UKG and Classes 1 to 5; Class 6 and up
+  are "not found", in the list, when opened and when played. A parent sees
+  what their children see. Courses with no standard (For everyone, or a
+  premium course for every standard) reach every student.
+- **The syllabus and its PDF are open** to everyone in the school who reads
+  syllabi: every student and parent reads every standard's syllabus, like a
+  published standard text. Another school's: never.
+- **Filters, for every kind**: by standard, then by subject. A platform
+  course carries a subject name (English, Mathematics…), set by the platform
+  admin; the subject filter goes by name, so the school's English courses
+  and the platform's English courses appear together.
 
 ## Step 2: four kinds of course
 
@@ -33,7 +50,7 @@ for a course. Kinds 3 and 4 come from the platform (Vidhya, the company).
 | Kind | Example | Who sees it | How they get in |
 |------|---------|-------------|-----------------|
 | **1. For everyone** (`GENERAL`) | Fire safety, first aid, road safety | All students and staff of the school. If the platform admin made it, those of **every** school. | Free, no enrolment |
-| **2. Syllabus** (`SYLLABUS`) | NCERT Class 7 Science, chapter by chapter | Students of that one standard, and the school's staff | Free, no enrolment |
+| **2. Syllabus** (`SYLLABUS`) | NCERT Class 7 Science, chapter by chapter | Students of that standard and of every higher standard (never a lower one), and the school's staff | Free, no enrolment |
 | **3. Premium** (`PREMIUM`) | Vidhya's spoken English series | Only in schools that have the **Premium package** from the platform admin, while it lasts: all their students (of the course's standard, if it has one) and staff. Otherwise no one in the school sees it. | Free for the school's students while the package is on |
 | **4. Premium Pro** (`PREMIUM_PRO`) | "AI and robotics", ₹100 | Students (of the course's standard, if it has one) and their parents, in every school. **Never the school's staff.** | The student enrols and the family pays the fee to the company; the **platform admin** checks the payment and approves. Then the videos play. |
 
@@ -170,14 +187,14 @@ the reference; the platform admin checks it against the company's account.
    already open. After a refusal or a withdrawal the student may enrol again,
    at the course's current fee, and pays again.
 5. A parent sees their children's Premium Pro courses and enrolments and
-   pays for them, but does not play the videos. A student of another
-   standard does not see a course made for one standard.
+   pays for them, but does not play the videos. A student of a lower
+   standard does not see a course made for a higher one.
 
 ## Step 7: parents and teachers
 
 - **Parents** see, per child: the child's courses and lesson progress, and
   on **Learning > Premium Pro** the child's Premium Pro enrolments, with the
-  fee to pay. They can play kind 1, 2 and 3 videos of the child's standard
+  fee to pay. They can play kind 1, 2 and 3 videos the child may see
   (to help with homework), not Premium Pro.
 - **Teachers and the principal** see every kind 1 and 2 course of the school
   (and kind 3 with the package) and can play every video, to check the
@@ -192,7 +209,9 @@ the reference; the platform admin checks it against the company's account.
   progress bar. A course opens to the player and its lesson list; a locked
   lesson shows a lock. On a Premium Pro course the student enrols, then pays
   in the box shown on the course. A parent sees the same shelves for the
-  child chosen in the top bar. Staff filter by kind and standard, make a
+  child chosen in the top bar, and filters by standard (only their own
+  standard and those below it are offered), then by subject. Staff filter
+  by kind and standard, then by subject, make a
   course (a teacher is offered only Syllabus), add lessons by upload
   (progress bar, the length read from the file) or YouTube link, replace a
   video, reorder, publish, unpublish and archive. The principal sees the
