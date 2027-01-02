@@ -666,12 +666,166 @@ func (r *LearningRepository) SaveProEnrolment(ctx context.Context, e *model.ProE
 	return nil
 }
 
-// ProRefUsed reports whether another enrolment already gave this payment
-// reference.
-func (r *LearningRepository) ProRefUsed(ctx context.Context, ref, exceptID string) (bool, error) {
-	var n int64
-	if err := r.db.WithContext(ctx).Model(&model.ProEnrolment{}).Where("payment_ref = ? AND id <> ?", ref, exceptID).Count(&n).Error; err != nil {
-		return false, fmt.Errorf("LearningRepository.ProRefUsed: %w", err)
+// ------------------------------------------------ Premium package orders ---
+
+// ErrStale: the row changed since it was read (another request won).
+var ErrStale = errors.New("stale")
+
+// PackagePriceList is the platform's price list (the defaults when the
+// row is missing).
+func (r *LearningRepository) PackagePriceList(ctx context.Context) ([3]int, error) {
+	var p model.PackagePriceList
+	err := r.db.WithContext(ctx).Where("id = ?", "platform").First(&p).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.DefaultPackagePrices, nil
 	}
-	return n > 0, nil
+	if err != nil {
+		return [3]int{}, fmt.Errorf("LearningRepository.PackagePriceList: %w", err)
+	}
+	return [3]int{p.Price1Y, p.Price2Y, p.Price3Y}, nil
+}
+
+// SavePackagePriceList sets the platform's price list.
+func (r *LearningRepository) SavePackagePriceList(ctx context.Context, prices [3]int, by string, at time.Time) error {
+	row := &model.PackagePriceList{ID: "platform", Price1Y: prices[0], Price2Y: prices[1], Price3Y: prices[2], UpdatedBy: &by, UpdatedAt: at}
+	if err := r.db.WithContext(ctx).Save(row).Error; err != nil {
+		return fmt.Errorf("LearningRepository.SavePackagePriceList: %w", err)
+	}
+	return nil
+}
+
+// SchoolPackagePrice is a school's own prices, or nil.
+func (r *LearningRepository) SchoolPackagePrice(ctx context.Context, schoolID string) (*model.SchoolPackagePrice, error) {
+	var p model.SchoolPackagePrice
+	err := r.db.WithContext(ctx).Where("school_id = ?", schoolID).First(&p).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("LearningRepository.SchoolPackagePrice: %w", err)
+	}
+	return &p, nil
+}
+
+// SchoolPackagePrices is every school's own prices, by school.
+func (r *LearningRepository) SchoolPackagePrices(ctx context.Context) (map[string]model.SchoolPackagePrice, error) {
+	var rows []model.SchoolPackagePrice
+	if err := r.db.WithContext(ctx).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("LearningRepository.SchoolPackagePrices: %w", err)
+	}
+	out := make(map[string]model.SchoolPackagePrice, len(rows))
+	for _, p := range rows {
+		out[p.SchoolID] = p
+	}
+	return out, nil
+}
+
+// SaveSchoolPackagePrice sets a school's own prices; nil removes them.
+func (r *LearningRepository) SaveSchoolPackagePrice(ctx context.Context, schoolID string, p *model.SchoolPackagePrice) error {
+	db := r.db.WithContext(ctx)
+	var err error
+	if p == nil {
+		err = db.Where("school_id = ?", schoolID).Delete(&model.SchoolPackagePrice{}).Error
+	} else {
+		err = db.Save(p).Error
+	}
+	if err != nil {
+		return fmt.Errorf("LearningRepository.SaveSchoolPackagePrice: %w", err)
+	}
+	return nil
+}
+
+// PackageOrder is one order by id.
+func (r *LearningRepository) PackageOrder(ctx context.Context, id string) (*model.PackageOrder, error) {
+	var o model.PackageOrder
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&o).Error; err != nil {
+		return nil, err
+	}
+	return &o, nil
+}
+
+// PackageOrders lists orders, newest first: one school's (schoolID set)
+// or every school's, optionally of one status.
+func (r *LearningRepository) PackageOrders(ctx context.Context, schoolID, status string) ([]model.PackageOrder, error) {
+	q := r.db.WithContext(ctx).Model(&model.PackageOrder{})
+	if schoolID != "" {
+		q = q.Where("school_id = ?", schoolID)
+	}
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	var out []model.PackageOrder
+	if err := q.Order("updated_at DESC, id").Limit(1000).Find(&out).Error; err != nil {
+		return nil, fmt.Errorf("LearningRepository.PackageOrders: %w", err)
+	}
+	return out, nil
+}
+
+// OpenPackageOrder is the school's order waiting for payment or approval,
+// or nil.
+func (r *LearningRepository) OpenPackageOrder(ctx context.Context, schoolID string) (*model.PackageOrder, error) {
+	var o model.PackageOrder
+	err := r.db.WithContext(ctx).Where("school_id = ? AND status IN ?", schoolID,
+		[]string{model.OrderAwaitingPayment, model.OrderPaymentSubmitted}).First(&o).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("LearningRepository.OpenPackageOrder: %w", err)
+	}
+	return &o, nil
+}
+
+// CreatePackageOrder inserts a new order.
+func (r *LearningRepository) CreatePackageOrder(ctx context.Context, o *model.PackageOrder) error {
+	if err := r.db.WithContext(ctx).Create(o).Error; err != nil {
+		return fmt.Errorf("LearningRepository.CreatePackageOrder: %w", err)
+	}
+	return nil
+}
+
+// MovePackageOrder writes o only if its stored status is still from
+// (ErrStale otherwise). With pkg set (an approval) the school's package is
+// written in the same transaction.
+func (r *LearningRepository) MovePackageOrder(ctx context.Context, o *model.PackageOrder, from string, pkg *model.PremiumPackage) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&model.PackageOrder{}).Where("id = ? AND status = ?", o.ID, from).Select("*").Updates(o)
+		if res.Error != nil {
+			return fmt.Errorf("LearningRepository.MovePackageOrder: %w", res.Error)
+		}
+		if res.RowsAffected != 1 {
+			return ErrStale
+		}
+		if pkg != nil {
+			if err := tx.Save(pkg).Error; err != nil {
+				return fmt.Errorf("LearningRepository.MovePackageOrder package: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// PaymentRefUsed reports whether a payment reference was already given,
+// for a Premium Pro enrolment or a Premium package order, other than the
+// row exceptID.
+func (r *LearningRepository) PaymentRefUsed(ctx context.Context, ref, exceptID string) (bool, error) {
+	var n, m int64
+	if err := r.db.WithContext(ctx).Model(&model.ProEnrolment{}).Where("payment_ref = ? AND id <> ?", ref, exceptID).Count(&n).Error; err != nil {
+		return false, fmt.Errorf("LearningRepository.PaymentRefUsed: %w", err)
+	}
+	if err := r.db.WithContext(ctx).Model(&model.PackageOrder{}).Where("payment_ref = ? AND id <> ?", ref, exceptID).Count(&m).Error; err != nil {
+		return false, fmt.Errorf("LearningRepository.PaymentRefUsed: %w", err)
+	}
+	return n+m > 0, nil
+}
+
+// Principals lists the school's active principals.
+func (r *LearningRepository) Principals(ctx context.Context, schoolID string) ([]Recipient, error) {
+	var out []Recipient
+	err := r.db.WithContext(ctx).Model(&model.User{}).Select("id AS user_id, first_name, email, role").
+		Where("school_id = ? AND is_active = ? AND role = ?", schoolID, true, model.RolePrincipal).Scan(&out).Error
+	if err != nil {
+		return nil, fmt.Errorf("LearningRepository.Principals: %w", err)
+	}
+	return out, nil
 }

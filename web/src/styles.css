@@ -554,3 +554,9 @@ a.btn { text-decoration: none; }
 .att-pick .filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .att-pick .filters select { min-width: 200px; }
 .stats.compact { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 4px 0 12px; }
+
+/* Premium package plans */
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 8px 0 4px; }
+.plan-grid .plan { border: 1px solid var(--border, #e3e5ea); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.plan-grid .plan strong { font-size: 1.35rem; }
+.plan-grid .plan.discounted { border-color: var(--good, #1f8a5b); }

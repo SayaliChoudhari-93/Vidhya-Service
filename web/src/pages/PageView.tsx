@@ -25,7 +25,7 @@ import { Profile, TwoFactor } from "./Account";
 import { MyClassesView } from "./Academics";
 import { DepartmentsView, InsightsView, OrgChartView } from "./Organisation";
 import { RolePermissionsView } from "./RolePermissions";
-import { EnrolmentsView, LearningProgressView, LearningView, PlatformLearningView, PremiumPackagesView, ProAdminView, ProMineView, SyllabusView } from "./Learning";
+import { EnrolmentsView, LearningProgressView, LearningView, PlatformLearningView, PackageBuyView, PackageOrdersView, PremiumPackagesView, ProAdminView, ProMineView, SyllabusView } from "./Learning";
 import { ClassTimetable, ExamCalendar, MonthlyRegister, SchoolTimetable, TrendsView } from "./SchoolViews";
 
 const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
@@ -60,7 +60,12 @@ const VIEWS: Record<View, { C: () => JSX.Element; covers: string[] }> = {
   promine: { C: ProMineView, covers: ["GET /v1/learning/pro/my-enrolments", "POST /v1/learning/pro/enrolments/{enrolment_id}/payment"] },
   proadmin: { C: ProAdminView, covers: ["GET /v1/learning/pro-enrolments", "POST /v1/learning/pro-enrolments/{enrolment_id}/approve",
     "POST /v1/learning/pro-enrolments/{enrolment_id}/reject", "POST /v1/learning/pro-enrolments/{enrolment_id}/revoke"] },
-  premiumpackages: { C: PremiumPackagesView, covers: ["GET /v1/learning/premium-packages", "PUT ~/premium-package"] },
+  premiumpackages: { C: PremiumPackagesView, covers: ["GET /v1/learning/premium-packages", "PUT ~/premium-package",
+    "GET /v1/learning/premium-package-prices", "PUT /v1/learning/premium-package-prices", "PUT ~/premium-package/prices"] },
+  packageorders: { C: PackageOrdersView, covers: ["GET /v1/learning/premium-package-orders",
+    "POST /v1/learning/premium-package-orders/{order_id}/approve", "POST /v1/learning/premium-package-orders/{order_id}/reject"] },
+  packagebuy: { C: PackageBuyView, covers: ["GET ~/premium-package/orders", "POST ~/premium-package/orders",
+    "POST ~/premium-package/orders/{order_id}/payment", "POST ~/premium-package/orders/{order_id}/cancel"] },
   learningprogress: { C: LearningProgressView, covers: ["GET ~/students/{student_id}/learning", "GET ~/students/{student_id}/certificates", "GET ~/learning/certificates/{certificate_id}/pdf"] },
   syllabus: { C: SyllabusView, covers: ["GET ~/syllabi", "POST ~/syllabi", "GET ~/syllabi/{syllabus_id}", "PUT ~/syllabi/{syllabus_id}", "DELETE ~/syllabi/{syllabus_id}", "GET ~/syllabi/{syllabus_id}/file", "PUT ~/syllabi/{syllabus_id}/file"] },
   departments: { C: DepartmentsView, covers: ["GET ~/departments", "PUT ~/subjects/{subject_id}/hod", "GET ~/departments/{subject_id}/teacher-attendance",

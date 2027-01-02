@@ -104,7 +104,7 @@ func handleGetPremiumPackage(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		out, err := a.LearningService.PremiumPackage(r.Context(), schoolID)
+		out, err := a.LearningService.PremiumPackage(r.Context(), schoolID, learningViewer(r))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -128,7 +128,7 @@ func handleSetPremiumPackage(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		before, err := a.LearningService.PremiumPackage(r.Context(), schoolID)
+		before, err := a.LearningService.PremiumPackage(r.Context(), schoolID, learningViewer(r))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return

@@ -349,6 +349,10 @@ var pmOverrides = map[string]map[string]interface{}{
 	"PUT /v1/learning/courses/{course_id}":                            {"status": nil, "subjectId": nil, "kind": nil, "gradeLevel": nil, "pricePaise": nil},
 	"PUT /v1/schools/{school_id}/learning/courses/{course_id}":        {"status": nil, "kind": nil, "gradeLevel": nil, "pricePaise": nil},
 	sp + "/learning/courses":                                          {"kind": "SYLLABUS", "gradeLevel": 6, "status": "DRAFT", "pricePaise": nil},
+	"PUT /v1/learning/premium-package-prices":                         {"price1yPaise": 2000000, "price2yPaise": 4000000, "price3yPaise": 5000000},
+	"PUT /v1/schools/{school_id}/premium-package/prices":              {"price1yPaise": 1500000, "price2yPaise": nil, "price3yPaise": nil, "reason": "Government school"},
+	sp + "/premium-package/orders":                                    {"years": 1},
+	sp + "/premium-package/orders/{order_id}/payment":                 {"reference": "UTR-POSTMAN-0001"},
 	sp + "/syllabi":                                                   {"gradeLevel": 6, "academicYear": "2026-27"},
 	"POST /v1/learning/courses/{course_id}/videos":                    {"youtubeUrl": nil},
 	"PUT /v1/learning/videos/{video_id}":                              {"youtubeUrl": nil},
@@ -505,6 +509,14 @@ var pmExpect = map[string][]int{
 	"POST /v1/learning/pro-enrolments/{enrolment_id}/reject":                 {200, 404, 409},
 	"POST /v1/learning/pro-enrolments/{enrolment_id}/revoke":                 {200, 404, 409},
 	"GET /v1/schools/{school_id}/learning/certificates/{certificate_id}/pdf": {200, 404},
+	// The sample school's Premium package order: the run pays it with a
+	// reference, the admin may approve or refuse it first (whichever runs
+	// first wins; the other finds it decided), and cancelling needs an
+	// order not paid yet.
+	sp + "/premium-package/orders/{order_id}/payment":             {200, 409},
+	sp + "/premium-package/orders/{order_id}/cancel":              {200, 409},
+	"POST /v1/learning/premium-package-orders/{order_id}/approve": {200, 409},
+	"POST /v1/learning/premium-package-orders/{order_id}/reject":  {200, 409},
 	// A lesson plays only once its video file is uploaded (a raw MP4 body,
 	// which the collection does not carry), so the sample lesson has no
 	// file: play and stream say 409 or 404.

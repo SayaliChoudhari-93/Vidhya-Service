@@ -69,7 +69,8 @@ type ProPayment struct {
 	Ready bool `json:"ready"`
 }
 
-func (s *Service) proPayment(amount int, title string) *ProPayment {
+// proPayment says how to pay amount; note goes in the UPI link.
+func (s *Service) proPayment(amount int, note string) *ProPayment {
 	p := &ProPayment{AmountPaise: amount, Amount: Rupees(amount), Demo: s.gateway == GatewayDemo}
 	if s.proUPI != "" {
 		p.UPIID, p.Payee = s.proUPI, s.proPayee
@@ -80,11 +81,29 @@ func (s *Service) proPayment(amount int, title string) *ProPayment {
 		}
 		q.Set("am", fmt.Sprintf("%d.%02d", amount/100, amount%100))
 		q.Set("cu", "INR")
-		q.Set("tn", clipRunes("Vidhya course: "+title, 60))
+		q.Set("tn", clipRunes(note, 60))
 		p.Link = "upi://pay?" + q.Encode()
 	}
 	p.Ready = p.UPIID != "" || p.Demo
 	return p
+}
+
+// paymentRef checks a payment reference (UPI UTR) and gives the mode it
+// was paid by. With the demo gateway an empty one is a test payment.
+func (s *Service) paymentRef(reference, what string) (mode, ref string, err error) {
+	ref = strings.ToUpper(strings.Join(strings.Fields(reference), ""))
+	mode = "UPI"
+	switch {
+	case ref == "" && s.gateway == GatewayDemo:
+		return "DEMO", "DEMO-" + strings.TrimPrefix(s.receiptNo(), "LC-"), nil
+	case ref == "":
+		return "", "", bad("give the UPI transaction reference (UTR, 12 digits) of your payment")
+	case !paymentRefPat.MatchString(ref):
+		return "", "", bad("the payment reference is 6 to 40 letters, digits or dashes (a UPI UTR is 12 digits)")
+	case s.proUPI == "" && s.gateway != GatewayDemo:
+		return "", "", apperrors.New(409, "PAYMENT_NOT_SET_UP", "payments for "+what+" are not set up yet; please try again later")
+	}
+	return mode, ref, nil
 }
 
 func clipRunes(s string, n int) string {
@@ -105,6 +124,15 @@ type Package struct {
 	Active     bool       `json:"active"`
 	Note       string     `json:"note,omitempty"`
 	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	// Plans: what the school pays now for 1, 2 or 3 years (its own price
+	// where the admin gave one, else the price list's).
+	Plans []PackagePlan `json:"plans,omitempty"`
+	// OwnPrices: the admin gave the school its own prices. PriceReason is
+	// why; only the platform admin sees it.
+	OwnPrices   bool   `json:"ownPrices,omitempty"`
+	PriceReason string `json:"priceReason,omitempty"`
+	// OpenOrder: the school's order waiting for payment or approval.
+	OpenOrder *PackageOrderView `json:"openOrder,omitempty"`
 }
 
 func (s *Service) packageView(schoolID, name string, p *model.PremiumPackage) Package {
@@ -124,8 +152,9 @@ func (s *Service) packageView(schoolID, name string, p *model.PremiumPackage) Pa
 	return out
 }
 
-// PremiumPackage is a school's package (the admin, or the school's principal).
-func (s *Service) PremiumPackage(ctx context.Context, schoolID string) (*Package, error) {
+// PremiumPackage is a school's package with its prices and open order
+// (the admin, or the school's principal).
+func (s *Service) PremiumPackage(ctx context.Context, schoolID string, v Viewer) (*Package, error) {
 	p, err := s.repo.PremiumPackage(ctx, schoolID)
 	if err != nil {
 		return nil, err
@@ -134,8 +163,23 @@ func (s *Service) PremiumPackage(ctx context.Context, schoolID string) (*Package
 	if err != nil {
 		return nil, err
 	}
-	v := s.packageView(schoolID, name, p)
-	return &v, nil
+	out := s.packageView(schoolID, name, p)
+	plans, own, err := s.schoolPlans(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	out.Plans, out.OwnPrices = plans, own != nil
+	if own != nil && v.Role == model.RoleAdmin {
+		out.PriceReason = own.Reason
+	}
+	if o, err := s.repo.OpenPackageOrder(ctx, schoolID); err != nil {
+		return nil, err
+	} else if o != nil {
+		if out.OpenOrder, err = s.orderView(ctx, o, false); err != nil {
+			return nil, err
+		}
+	}
+	return &out, nil
 }
 
 // PackageRequest sets a school's Premium package. Until "" (or absent)
@@ -174,10 +218,11 @@ func (s *Service) SetPremiumPackage(ctx context.Context, schoolID string, v View
 	if err := s.repo.SavePremiumPackage(ctx, p); err != nil {
 		return nil, err
 	}
-	return s.PremiumPackage(ctx, schoolID)
+	return s.PremiumPackage(ctx, schoolID, v)
 }
 
-// PremiumPackages lists every school with its package (the admin).
+// PremiumPackages lists every school with its package and prices (the
+// admin).
 func (s *Service) PremiumPackages(ctx context.Context) ([]Package, error) {
 	schools, err := s.repo.SchoolNames(ctx)
 	if err != nil {
@@ -187,13 +232,28 @@ func (s *Service) PremiumPackages(ctx context.Context) ([]Package, error) {
 	if err != nil {
 		return nil, err
 	}
+	list, err := s.repo.PackagePriceList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	own, err := s.repo.SchoolPackagePrices(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Package, 0, len(schools))
 	for _, sc := range schools {
 		var p *model.PremiumPackage
 		if x, ok := pkgs[sc.ID]; ok {
 			p = &x
 		}
-		out = append(out, s.packageView(sc.ID, sc.Name, p))
+		v := s.packageView(sc.ID, sc.Name, p)
+		var mine *model.SchoolPackagePrice
+		if x, ok := own[sc.ID]; ok {
+			mine = &x
+			v.OwnPrices, v.PriceReason = true, x.Reason
+		}
+		v.Plans = plans(list, mine)
+		out = append(out, v)
 	}
 	return out, nil
 }
@@ -314,25 +374,16 @@ func (s *Service) SubmitProPayment(ctx context.Context, schoolID, id string, v V
 	if e.Status != model.ProAwaitingPayment {
 		return nil, conflict("the fee is paid once, after enrolling; this enrolment is " + strings.ToLower(strings.ReplaceAll(e.Status, "_", " ")))
 	}
-	ref := strings.ToUpper(strings.Join(strings.Fields(req.Reference), ""))
-	mode := "UPI"
-	switch {
-	case ref == "" && s.gateway == GatewayDemo:
-		mode = "DEMO"
-		ref = "DEMO-" + strings.TrimPrefix(s.receiptNo(), "LC-")
-	case ref == "":
-		return nil, bad("give the UPI transaction reference (UTR, 12 digits) of your payment")
-	case !paymentRefPat.MatchString(ref):
-		return nil, bad("the payment reference is 6 to 40 letters, digits or dashes (a UPI UTR is 12 digits)")
-	case s.proUPI == "" && s.gateway != GatewayDemo:
-		return nil, apperrors.New(409, "PAYMENT_NOT_SET_UP", "payments for Premium Pro courses are not set up yet; please try again later")
+	mode, ref, err := s.paymentRef(req.Reference, "Premium Pro courses")
+	if err != nil {
+		return nil, err
 	}
-	used, err := s.repo.ProRefUsed(ctx, ref, e.ID)
+	used, err := s.repo.PaymentRefUsed(ctx, ref, e.ID)
 	if err != nil {
 		return nil, err
 	}
 	if used {
-		return nil, conflict("this payment reference was already given for another enrolment")
+		return nil, conflict("this payment reference was already given for another payment")
 	}
 	now := s.now().UTC()
 	by := v.UserID
@@ -511,7 +562,7 @@ func (s *Service) proViews(ctx context.Context, rows []model.ProEnrolment, withS
 			view.DecidedByName = names[*e.DecidedBy]
 		}
 		if e.Status == model.ProAwaitingPayment {
-			view.Payment = s.proPayment(e.AmountPaise, c.Title)
+			view.Payment = s.proPayment(e.AmountPaise, "Vidhya course: "+c.Title)
 		}
 		out = append(out, view)
 	}

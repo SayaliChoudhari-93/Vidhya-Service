@@ -670,6 +670,19 @@ func NewRouter(a *app.App) *mux.Router { //nolint:funlen // route table is inten
 	route("/v1/schools/{school_id}/premium-package", handleGetPremiumPackage(a), http.MethodGet, staff...)
 	route("/v1/schools/{school_id}/premium-package", handleSetPremiumPackage(a), http.MethodPut, adminOnly...)
 	route("/v1/learning/premium-packages", handlePremiumPackages(a), http.MethodGet, adminOnly...)
+	// Buying the package: the platform admin alone sets prices (the price
+	// list, and a school's own prices) and decides orders; the principal
+	// orders, pays and may cancel before paying.
+	route("/v1/learning/premium-package-prices", handlePackagePriceList(a), http.MethodGet, adminOnly...)
+	route("/v1/learning/premium-package-prices", handleSetPackagePriceList(a), http.MethodPut, adminOnly...)
+	route("/v1/schools/{school_id}/premium-package/prices", handleSetSchoolPackagePrice(a), http.MethodPut, adminOnly...)
+	route("/v1/schools/{school_id}/premium-package/orders", handleSchoolPackageOrders(a), http.MethodGet, staff...)
+	route("/v1/schools/{school_id}/premium-package/orders", handleOrderPackage(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/premium-package/orders/{order_id}/payment", handlePackagePayment(a), http.MethodPost, staff...)
+	route("/v1/schools/{school_id}/premium-package/orders/{order_id}/cancel", handleCancelPackageOrder(a), http.MethodPost, staff...)
+	route("/v1/learning/premium-package-orders", handleAdminPackageOrders(a), http.MethodGet, adminOnly...)
+	route("/v1/learning/premium-package-orders/{order_id}/approve", handleDecidePackageOrder(a, model.OrderApproved), http.MethodPost, adminOnly...)
+	route("/v1/learning/premium-package-orders/{order_id}/reject", handleDecidePackageOrder(a, model.OrderRejected), http.MethodPost, adminOnly...)
 	// Premium Pro: the company's paid courses. The student's and parent's
 	// routes carry no school, so their audit entries stay out of the
 	// school's trail; the school's staff have no route to any of it.

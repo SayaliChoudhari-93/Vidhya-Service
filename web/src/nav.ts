@@ -12,7 +12,7 @@ export type View =
   | "dashboard" | "register" | "marks" | "counter" | "inbox" | "concerns" | "complaints" | "emergency"
   | "mfa" | "profile" | "myclasses" | "timetable" | "schooltimetable" | "monthly" | "examcalendar" | "trends"
   | "insights" | "orgchart" | "departments" | "rolepermissions"
-  | "learning" | "learningplatform" | "enrolments" | "learningprogress" | "syllabus" | "promine" | "proadmin" | "premiumpackages";
+  | "learning" | "learningplatform" | "enrolments" | "learningprogress" | "syllabus" | "promine" | "proadmin" | "premiumpackages" | "packagebuy" | "packageorders";
 
 // pickers: which list fills a record on this tab, when not the usual one
 // (the staff tab picks from STAFF users, not every account).
@@ -99,6 +99,11 @@ export const SECTIONS: Section[] = [
       // no route to it, so the tab never shows for them).
       { id: "premium-pro", label: "Premium Pro", view: "promine", ops: [
         "GET /v1/learning/pro/my-enrolments", "POST /v1/learning/pro/enrolments/{enrolment_id}/payment"] },
+      // The principal (or the admin for the school) orders and pays for
+      // the school's Premium package.
+      { id: "premium-package", label: "Premium package", view: "packagebuy", ops: [
+        "GET ~/premium-package/orders", "POST ~/premium-package/orders", "POST ~/premium-package/orders/{order_id}/payment",
+        "POST ~/premium-package/orders/{order_id}/cancel"] },
       { id: "enrolments", label: "Former paid courses", view: "enrolments", ops: ["GET ~/learning/enrolments"] },
     ] },
     { id: "syllabus", label: "Syllabus", module: "LEARNING", tabs: [
@@ -114,7 +119,10 @@ export const SECTIONS: Section[] = [
       { id: "premium-pro", label: "Premium Pro enrolments", view: "proadmin", ops: [
         "GET /v1/learning/pro-enrolments", "POST /v1/learning/pro-enrolments/{enrolment_id}/approve",
         "POST /v1/learning/pro-enrolments/{enrolment_id}/reject", "POST /v1/learning/pro-enrolments/{enrolment_id}/revoke"] },
-      { id: "packages", label: "Premium package", view: "premiumpackages", ops: ["GET /v1/learning/premium-packages", "PUT ~/premium-package"] },
+      { id: "packages", label: "Premium package", view: "premiumpackages", ops: ["GET /v1/learning/premium-packages", "PUT ~/premium-package",
+        "GET /v1/learning/premium-package-prices", "PUT /v1/learning/premium-package-prices", "PUT ~/premium-package/prices"] },
+      { id: "package-orders", label: "Package orders", view: "packageorders", ops: ["GET /v1/learning/premium-package-orders",
+        "POST /v1/learning/premium-package-orders/{order_id}/approve", "POST /v1/learning/premium-package-orders/{order_id}/reject"] },
     ] },
   ] },
   { id: "people", label: "People", pages: [

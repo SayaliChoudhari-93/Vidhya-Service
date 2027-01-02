@@ -95,13 +95,54 @@ and has at least one video ready.
 
 ## Step 5: the Premium package (kind 3)
 
-- The platform admin switches it on for a school **until a day** (the last
-  day included, at most five years ahead), with an optional note such as the
-  invoice number, or switches it off. It ends by itself after that day (IST).
-- The principal sees whether the school has it and until when.
-- While it is on, Premium courses appear for the school's students and staff
-  and play free. After it ends they disappear again; progress and
-  certificates already earned stay.
+While a school has the package, its students and staff watch the Premium
+courses free. It always has a **last day** (IST) and ends by itself after
+it: every request checks the day, so no job has to switch it off. Progress
+and certificates already earned stay.
+
+### Prices (the platform admin only)
+
+- **Price list.** One price for each plan, for every school: by default
+  **₹20,000 for 1 year, ₹40,000 for 2 years and ₹50,000 for 3 years**. The
+  admin changes it under *Courses for every school > Premium package > Price
+  list*.
+- **A school's own prices (concession).** For a school that asks (a
+  government school, a small private school…), the admin sets its own
+  price for any of the three plans, with a **reason**. A plan left empty
+  costs the price list's amount. "Use the price list" removes them.
+- The principal sees the school's price of each plan and, when it is lower,
+  the list price struck through ("special price for your school"). The
+  principal never sees the admin's reason, and no school role can change a
+  price (403).
+- An order keeps the amount it was placed at: changing a price later does
+  not change an order already placed.
+
+### Buying it (phase 1: UPI and reference; a merchant gateway is phase 2)
+
+1. **The principal orders** under *Learning > Courses and videos > Premium
+   package*: picks 1, 2 or 3 years. The amount is fixed then (the school's
+   price of that plan). One order at a time may wait for payment or
+   approval; a package may not run more than 5 years ahead.
+2. **The principal pays** Vidhya's UPI ID (or opens a UPI app from the
+   link) and types the UPI transaction reference (UTR). A reference is used
+   once across all payments (package orders and Premium Pro). Before paying
+   the principal may cancel the order.
+3. **The platform admin checks** that the money arrived (*Courses for every
+   school > Package orders*, "To check") and **approves**, or **refuses**
+   with a reason the principal sees.
+4. **On approval** the package runs from today, or from the day after its
+   current end while it is still on (buying more years early loses nothing),
+   for the years ordered. Approving twice is refused; the order and the
+   package change in one transaction. The principals are told in the app.
+5. **After the last day** the package ends by itself and the Premium
+   courses disappear for the school.
+
+The admin can still switch a school's package on until a day, or off, by
+hand (for a trial, or a payment made outside the app).
+
+Unlike Premium Pro, the package is the school's own business with Vidhya,
+so every step (order, payment reference, cancel, the admin's approval or
+refusal, the school's own prices) is in **the school's audit trail**.
 
 ## Step 6: Premium Pro enrolment and payment (kind 4)
 
@@ -156,6 +197,12 @@ the reference; the platform admin checks it against the company's account.
   (progress bar, the length read from the file) or YouTube link, replace a
   video, reorder, publish, unpublish and archive. The principal sees the
   Premium package status.
+- **Learning > Courses and videos > Premium package** (the principal, or
+  the admin for the school). Whether the school has it and until when; the
+  three plans at the school's price (a concession shown against the list
+  price); the open order with the payment box and Cancel; every order with
+  its status, reference and the days it covers, or the reason it was
+  refused.
 - **Learning > Courses and videos > Premium Pro** (students and parents).
   Their own enrolments: fee to pay (with the payment box), waiting, approved,
   refused or withdrawn with the reason.
@@ -170,7 +217,10 @@ the reference; the platform admin checks it against the company's account.
 - **Learning > Courses for every school** (platform admin only): *Courses*
   (General, Premium and Premium Pro, with the fee), *Premium Pro enrolments*
   (to check, not paid yet, approved, refused, withdrawn; Approve, Refuse and
-  Withdraw) and *Premium package* (each school: on until a day, or off).
+  Withdraw), *Premium package* (the price list; each school with its prices,
+  *Prices* for its own prices with a reason, and on until a day or off) and
+  *Package orders* (to check, not paid yet, approved, refused, cancelled;
+  Approve and Refuse).
 
 ## Security rules (all tested)
 
@@ -196,6 +246,11 @@ the reference; the platform admin checks it against the company's account.
   reference is accepted once across all enrolments. Only the platform admin
   approves, refuses or withdraws, only from the right state (409 otherwise),
   and a refusal or withdrawal needs a reason.
+- Only the platform admin sets Premium package prices (the price list and
+  a school's own prices) and approves or refuses an order; only the
+  principal (or the admin) orders, pays or cancels for their own school.
+  Another school's order is 404; a teacher, accountant, student or parent
+  gets 403. A package order is approved only once paid, and once.
 - Only the platform admin sets a Premium package or a Premium Pro fee. A
   school course cannot have a price, and a school cannot make a Premium or
   Premium Pro course, and only Premium Pro has a price (database
@@ -214,7 +269,8 @@ the reference; the platform admin checks it against the company's account.
 
 1. **Online payment gateway: phase 2 (decided).** Phase 1 is what is built:
    the student enrols, pays by UPI and gives the reference, the admin
-   approves and the course opens. The payment screens are ready; a real
+   approves and the course opens; the principal does the same for the
+   school's Premium package. The payment screens are ready; a real
    gateway (the company's merchant UPI account, Razorpay, PayU…) and its
    webhook come in phase 2.
 2. **Keeping payment records (decided: no).** A Premium Pro enrolment,

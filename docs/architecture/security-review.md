@@ -335,6 +335,35 @@ reference or Premium Pro action appears. By the owner's decision, payment
 records are deleted with the student's data after the retention period,
 and no parent consent is needed to enrol.
 
+
+## 17. The school buys the Premium package (January 2027)
+
+- **Who may do what.** Prices (the price list and a school's own prices)
+  and decisions on orders are the platform admin's alone (`adminOnly`). The
+  school's orders are under `/v1/schools/{school_id}/premium-package/orders`
+  for ADMIN and PRINCIPAL only: `resolveSchoolID` pins the school and the
+  order id is proved to belong to it (`own(ResPackageOrder)`), so another
+  school's principal gets 403 and another school's order 404. Teachers, the
+  accountant, students and parents get 403 on every package route.
+- **Money.** The amount is copied onto the order when it is placed, from
+  the school's price then, so changing a price cannot change what an open
+  order asks for. A payment reference is normalised and accepted once across
+  package orders and Premium Pro enrolments (checked in code, and a unique
+  index on each table). Approval needs a submitted payment; the order moves
+  with a conditional update (`WHERE status = from`) and the package is
+  extended in the same transaction, so two approvals cannot extend twice.
+  The database also constrains years (1 to 3), the amount, the status and
+  that an approved order has its dates.
+- **Length.** A package may not run more than 5 years ahead; it ends by
+  itself after its last day because access is checked against the day on
+  every request.
+- **What the school sees.** Its own prices and the list price, its orders
+  and their references; never the admin's reason for a concession nor
+  another school's prices or orders. The package is the school's business,
+  so every step is in the school's audit trail, the admin's decision
+  included; notices to the principals are in-app only.
+- **Left for phase 2.** A merchant gateway with a signed webhook, so no one
+  types a reference, and refunds recorded in the app.
 ## Remaining recommendations (not yet done)
 
 1. Put WAF or a Redis-backed rate limit in front of the ALB; turn on RDS

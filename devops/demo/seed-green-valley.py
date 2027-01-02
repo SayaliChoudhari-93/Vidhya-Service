@@ -644,10 +644,22 @@ robotics = course("PREMIUM_PRO", "AI and robotics", "Build and program simple ro
                   [("What is a robot?", "Sensors, motors and a brain."), ("Your first program", "Move forward, turn, stop.")], A, "/v1", price=10000)
 course("PREMIUM_PRO", "Board exam practice: Mathematics", "Timed practice papers with worked answers.",
        [("Paper 1 walkthrough", "Section A to E."), ("Common mistakes", "And how to avoid them.")], A, "/v1", 10, price=4900)
+# The Premium package, bought the way a school buys it: the admin gives
+# Green Valley its own 1-year price (a concession), the principal orders a
+# year and pays by UPI with the reference, and the admin approves.
 pkg = call("GET", S + "/premium-package", None, A) or {}
 if not pkg.get("active"):
-    until = (datetime.date.today() + datetime.timedelta(days=365)).isoformat()
-    call("PUT", S + "/premium-package", {"until": until, "note": "Demo: one year"}, A)
+    call("PUT", S + "/premium-package/prices", {"price1yPaise": 1500000, "reason": "Demo: concession for a new school"}, A)
+    order = pkg.get("openOrder") or call("POST", S + "/premium-package/orders", {"years": 1, "note": "Demo: one year"}, P) or {}
+    if order.get("status") == "AWAITING_PAYMENT":
+        ref = "UTR-GV-" + datetime.date.today().strftime("%Y%m%d")
+        order = call("POST", S + f"/premium-package/orders/{order['id']}/payment", {"reference": ref}, P, quiet=(409,)) or order
+    if order.get("status") == "PAYMENT_SUBMITTED":
+        call("POST", f"/v1/learning/premium-package-orders/{order['id']}/approve", {}, A)
+    if not (call("GET", S + "/premium-package", None, A) or {}).get("active"):
+        # Payments not set up on this server: switch it on by hand.
+        until = (datetime.date.today() + datetime.timedelta(days=365)).isoformat()
+        call("PUT", S + "/premium-package", {"until": until, "note": "Demo: one year"}, A)
 
 say("Premium Pro enrolments, and a certificate")
 five_a = next(c for std, level, sec, c in divs if std == "5" and sec == "A")

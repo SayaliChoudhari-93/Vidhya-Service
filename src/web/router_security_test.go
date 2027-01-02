@@ -226,9 +226,19 @@ var expectedRBAC = map[string]string{
 	"PUT /v1/learning/videos/{video_id}/file":                                "ADMIN",
 	"POST /v1/learning/videos/{video_id}/play":                               "ADMIN",
 	// The Premium package: the admin sets it, the principal reads it.
-	"GET /v1/schools/{school_id}/premium-package": "ADMIN,PRINCIPAL",
-	"PUT /v1/schools/{school_id}/premium-package": "ADMIN",
-	"GET /v1/learning/premium-packages":           "ADMIN",
+	"GET /v1/schools/{school_id}/premium-package":                            "ADMIN,PRINCIPAL",
+	"PUT /v1/schools/{school_id}/premium-package":                            "ADMIN",
+	"GET /v1/learning/premium-packages":                                      "ADMIN",
+	"GET /v1/learning/premium-package-prices":                                "ADMIN",
+	"PUT /v1/learning/premium-package-prices":                                "ADMIN",
+	"PUT /v1/schools/{school_id}/premium-package/prices":                     "ADMIN",
+	"GET /v1/schools/{school_id}/premium-package/orders":                     "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/premium-package/orders":                    "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/premium-package/orders/{order_id}/payment": "ADMIN,PRINCIPAL",
+	"POST /v1/schools/{school_id}/premium-package/orders/{order_id}/cancel":  "ADMIN,PRINCIPAL",
+	"GET /v1/learning/premium-package-orders":                                "ADMIN",
+	"POST /v1/learning/premium-package-orders/{order_id}/approve":            "ADMIN",
+	"POST /v1/learning/premium-package-orders/{order_id}/reject":             "ADMIN",
 	// Premium Pro: the student (and parent) with the company; only the
 	// platform admin decides. No school staff role on any of it.
 	"POST /v1/learning/pro/courses/{course_id}/enrolments":                                          "STUDENT",

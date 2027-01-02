@@ -323,6 +323,88 @@ describe("learning", () => {
     await waitFor(() => expect(fake.calls.find((c) => c.method === "PUT")).toMatchObject({ path: "/v1/schools/s2/premium-package", body: { until: "2027-12-31" } }));
   });
 
+  it("the principal sees the school's prices and orders a plan", async () => {
+    const plans = [
+      { years: 1, pricePaise: 1000000, price: "", listPricePaise: 2000000, listPrice: "", discounted: true },
+      { years: 2, pricePaise: 4000000, price: "", listPricePaise: 4000000, listPrice: "", discounted: false },
+      { years: 3, pricePaise: 5000000, price: "", listPricePaise: 5000000, listPrice: "", discounted: false },
+    ];
+    const fake = fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/premium-package`]: { schoolId: "s1", active: false, plans, ownPrices: true },
+      [`GET ${S}/premium-package/orders`]: [],
+      [`POST ${S}/premium-package/orders`]: { id: "o1", status: "AWAITING_PAYMENT" },
+    }));
+    renderAt("/learning/courses/premium-package");
+    expect(await screen.findByText("Choose a plan")).toBeInTheDocument();
+    expect(screen.getByText("₹10,000")).toBeInTheDocument();
+    expect(screen.getByText("₹20,000").tagName).toBe("S");
+    expect(screen.getByText(/special price for your school/)).toBeInTheDocument();
+    expect(screen.getByText("₹20,000 a year")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Order 3 years" }));
+    const dlg = await screen.findByRole("dialog");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Place order" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.method === "POST")).toMatchObject({ path: `${S}/premium-package/orders`, body: { years: 3 } }));
+  });
+
+  it("the principal pays an open order with the UPI reference, or cancels it", async () => {
+    const payment = { amountPaise: 2000000, amount: "", upiId: "vidhya@okbank", payee: "Vidhya Learning", ready: true };
+    const open = { id: "o1", schoolId: "s1", years: 1, amountPaise: 2000000, listPricePaise: 2000000, status: "AWAITING_PAYMENT", createdAt: "2027-01-02T00:00:00Z", updatedAt: "", payment };
+    const fake = fakeApi(base("PRINCIPAL", {
+      [`GET ${S}/premium-package`]: { schoolId: "s1", active: false, plans: [], openOrder: open },
+      [`GET ${S}/premium-package/orders`]: [open],
+      [`POST ${S}/premium-package/orders/o1/payment`]: { ...open, status: "PAYMENT_SUBMITTED" },
+      [`POST ${S}/premium-package/orders/o1/cancel`]: { ...open, status: "CANCELLED" },
+    }));
+    renderAt("/learning/courses/premium-package");
+    expect(await screen.findByText("Your order: 1 year, ₹20,000")).toBeInTheDocument();
+    expect(screen.queryByText("Choose a plan")).toBeNull();
+    fireEvent.change(screen.getByLabelText("UPI transaction reference"), { target: { value: "412345678901" } });
+    fireEvent.click(screen.getByRole("button", { name: "I have paid" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.path === `${S}/premium-package/orders/o1/payment`)?.body).toEqual({ reference: "412345678901" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
+    await waitFor(() => expect(fake.calls.some((c) => c.path === `${S}/premium-package/orders/o1/cancel`)).toBe(true));
+  });
+
+  it("the admin gives a school its own prices, with a reason", async () => {
+    const plans = [1, 2, 3].map((y) => ({ years: y, pricePaise: [2000000, 4000000, 5000000][y - 1], price: "", listPricePaise: [2000000, 4000000, 5000000][y - 1], listPrice: "", discounted: false }));
+    const fake = fakeApi(base("ADMIN", {
+      "GET /v1/learning/premium-packages": [{ schoolId: "s2", schoolName: "Hill View", active: false, plans }],
+      "GET /v1/learning/premium-package-prices": { plans },
+      "PUT /v1/schools/s2/premium-package/prices": {},
+      "PUT /v1/learning/premium-package-prices": { plans },
+    }));
+    renderAt("/learning/all-schools/packages");
+    fireEvent.click(await screen.findByRole("button", { name: "Prices" }));
+    let dlg = await screen.findByRole("dialog");
+    fireEvent.change(within(dlg).getByLabelText("Price for 1 year"), { target: { value: "12000" } });
+    expect(within(dlg).getByLabelText("Reason")).toBeRequired();
+    fireEvent.change(within(dlg).getByLabelText("Reason"), { target: { value: "Government school" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.path === "/v1/schools/s2/premium-package/prices")?.body).toEqual({ price1yPaise: 1200000, reason: "Government school" }));
+    // The price list for every school.
+    fireEvent.click(await screen.findByRole("button", { name: "Change prices" }));
+    dlg = await screen.findByRole("dialog");
+    fireEvent.change(within(dlg).getByLabelText("Price for 3 years"), { target: { value: "45000" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.path === "/v1/learning/premium-package-prices" && c.method === "PUT")?.body).toEqual({ price1yPaise: 2000000, price2yPaise: 4000000, price3yPaise: 4500000 }));
+  });
+
+  it("the admin approves a school's paid order", async () => {
+    const row = { id: "o1", schoolId: "s2", years: 2, amountPaise: 3000000, listPricePaise: 4000000, status: "PAYMENT_SUBMITTED", paymentMode: "UPI", paymentRef: "412345678901",
+      createdAt: "2027-01-02T00:00:00Z", updatedAt: "", schoolName: "Hill View", orderedByName: "Anita" };
+    const fake = fakeApi(base("ADMIN", {
+      "GET /v1/learning/premium-package-orders": [row],
+      "POST /v1/learning/premium-package-orders/o1/approve": { ...row, status: "APPROVED", endsOn: "2029-01-01" },
+    }));
+    renderAt("/learning/all-schools/package-orders");
+    expect(await screen.findByText("412345678901")).toBeInTheDocument();
+    expect(screen.getByText("list ₹40,000")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    const dlg = await screen.findByRole("dialog");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Yes, approve" }));
+    await waitFor(() => expect(fake.calls.some((c) => c.path === "/v1/learning/premium-package-orders/o1/approve")).toBe(true));
+  });
+
   it("a finished course offers its certificate", async () => {
     const done = { ...course("c1", "GENERAL", { certificateId: "cert1", progress: { done: 2, total: 2 } }), lessons: [] };
     fakeApi(base("STUDENT", { [`GET ${S}/learning/courses`]: [done], [`GET ${S}/learning/courses/c1`]: done }));

@@ -31,6 +31,7 @@ var moduleByKey = map[string]string{
 	"class-leave-requests": model.ModuleLeave,
 	"activities":           model.ModuleActivities,
 	"learning":             model.ModuleLearning,
+	"premium-package":      model.ModuleLearning,
 	"syllabi":              model.ModuleLearning,
 	"certificates":         model.ModuleLearning,
 }

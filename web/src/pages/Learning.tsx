@@ -47,7 +47,19 @@ type ProEnrolment = {
   paymentMode?: string; paymentRef?: string; paymentSubmittedAt?: string; decidedAt?: string; decidedByName?: string; createdAt: string; updatedAt: string;
   studentName: string; schoolName?: string; gradeName?: string; courseTitle: string; payment?: ProPayment;
 };
-type Package = { schoolId: string; schoolName?: string; until?: string; active: boolean; note?: string; updatedAt?: string };
+/** A plan of the Premium package at the school's price (listPricePaise: the
+ * price list's, to show a concession). */
+type Plan = { years: number; pricePaise: number; price: string; listPricePaise: number; listPrice: string; discounted: boolean };
+/** A school's order for the Premium package. */
+type PackageOrder = {
+  id: string; schoolId: string; years: number; amountPaise: number; listPricePaise: number; status: string; note?: string; reason?: string;
+  paymentMode?: string; paymentRef?: string; paymentSubmittedAt?: string; decidedAt?: string; createdAt: string; updatedAt: string;
+  schoolName?: string; orderedByName?: string; decidedByName?: string; startsOn?: string; endsOn?: string; payment?: ProPayment;
+};
+type Package = {
+  schoolId: string; schoolName?: string; until?: string; active: boolean; note?: string; updatedAt?: string;
+  plans?: Plan[]; ownPrices?: boolean; priceReason?: string; openOrder?: PackageOrder;
+};
 type Certificate = { id: string; courseId: string; serial: string; studentName: string; courseTitle: string; kindName: string; gradeName?: string; lessons: number; completedAt: string };
 type Syllabus = { id: string; gradeLevel: number; academicYear: string; subjectId?: string; title: string; content?: string; fileName?: string; fileSize?: number; createdAt: string; gradeName: string; subjectName?: string; hasFile: boolean };
 type PlayLink = { videoId: string; source: string; url: string; expiresAt?: string; mimeType?: string; positionSeconds: number };
@@ -69,6 +81,11 @@ const PRO_STATUS: Record<string, [string, string]> = {
   AWAITING_PAYMENT: ["Fee to pay", "warn"], PAYMENT_SUBMITTED: ["Paid, waiting for approval", "warn"], APPROVED: ["Approved", "good"],
   REJECTED: ["Not approved", "bad"], REVOKED: ["Withdrawn", "bad"],
 };
+const ORDER_STATUS: Record<string, [string, string]> = {
+  AWAITING_PAYMENT: ["To pay", "warn"], PAYMENT_SUBMITTED: ["Paid, waiting for approval", "warn"], APPROVED: ["Approved", "good"],
+  REJECTED: ["Not approved", "bad"], CANCELLED: ["Cancelled", ""],
+};
+const yearsLabel = (n: number) => (n === 1 ? "1 year" : `${n} years`);
 /** A UPI transaction reference (UTR): 6 to 40 letters, digits or dashes. */
 const REF_PATTERN = "[A-Za-z0-9\\- ]{6,48}";
 const GRADES = ENUMS["*.gradeLevel"];
@@ -135,7 +152,7 @@ function PackageNote() {
   const p = pkg.data;
   return p.active
     ? <Note tone="good">Premium package: every student watches Vidhya's premium courses free until {day(p.until)}.</Note>
-    : <Note>No Premium package{p.until ? ` (it ended on ${day(p.until)})` : ""}. With it, every student watches Vidhya's premium courses free; ask Vidhya to switch it on.</Note>;
+    : <Note>No Premium package{p.until ? ` (it ended on ${day(p.until)})` : ""}. With it, every student watches Vidhya's premium courses free: order it under the Premium package tab.</Note>;
 }
 
 function Catalogue({ platform, onOpen }: { platform: boolean; onOpen: (id: string) => void }) {
@@ -409,7 +426,7 @@ function CourseDetail({ id, platform, onBack }: { id: string; platform: boolean;
 /** Pay a Premium Pro fee: the amount, the company's UPI ID (and a link that
  * opens a UPI app), then the UPI transaction reference. Vidhya checks it
  * and approves. With the demo gateway a test payment needs no reference. */
-function PaymentBox({ enrolmentId, payment, title, onDone }: { enrolmentId: string; payment: ProPayment; title: string; onDone: () => void }) {
+function PaymentBox({ enrolmentId, payUrl, payment, title, what = "course", onDone }: { enrolmentId?: string; payUrl?: string; payment: ProPayment; title: string; what?: "course" | "package"; onDone: () => void }) {
   const toast = useToast();
   const [ref, setRef] = useState("");
   const [busy, setBusy] = useState(false);
@@ -417,14 +434,15 @@ function PaymentBox({ enrolmentId, payment, title, onDone }: { enrolmentId: stri
   const send = async (reference: string) => {
     setBusy(true); setErr(null);
     try {
-      await api("POST", proPath("/enrolments/{enrolment_id}/payment", { enrolment_id: enrolmentId }), { body: { reference: reference || undefined }, idempotencyKey: newIdempotencyKey() });
-      toast("Thank you. Vidhya checks the payment and opens the course.");
+      const url = payUrl ?? proPath("/enrolments/{enrolment_id}/payment", { enrolment_id: enrolmentId ?? "" });
+      await api("POST", url, { body: { reference: reference || undefined }, idempotencyKey: newIdempotencyKey() });
+      toast(what === "package" ? "Thank you. Vidhya checks the payment and switches the package on." : "Thank you. Vidhya checks the payment and opens the course.");
       onDone();
     } catch (x) { setErr(x); } finally { setBusy(false); }
   };
   const submit = (e: FormEvent) => { e.preventDefault(); void send(ref.trim()); };
   const copy = () => { if (payment.upiId) void navigator.clipboard?.writeText(payment.upiId).then(() => toast("UPI ID copied.")); };
-  if (!payment.ready) return <Note tone="warn">Payments for Premium Pro courses are not set up yet. Please try again later.</Note>;
+  if (!payment.ready) return <Note tone="warn">Payments for {what === "package" ? "the Premium package" : "Premium Pro courses"} are not set up yet. Please try again later.</Note>;
   return (
     <div className="pay-box" aria-label={`Pay for ${title}`}>
       <h3 className="section-title"><IndianRupee size={16} aria-hidden /> Pay {rupees(payment.amountPaise)} to Vidhya</h3>
@@ -434,7 +452,7 @@ function PaymentBox({ enrolmentId, payment, title, onDone }: { enrolmentId: stri
             <Button size="sm" kind="link" icon={Copy} onClick={copy} aria-label="Copy the UPI ID">Copy</Button>
             {payment.link && <> or <a href={payment.link} className="btn link sm">open a UPI app</a></>}</li>
           <li>Type the 12-digit UPI transaction reference (UTR) from your UPI app below.</li>
-          <li>Vidhya checks the payment and opens the course. You are told in the app.</li>
+          <li>Vidhya checks the payment and {what === "package" ? "switches the package on for every student" : "opens the course"}. You are told in the app.</li>
         </ol>
       )}
       {payment.upiId && (
@@ -749,31 +767,296 @@ function ProDecideForm({ e, action, onClose, onDone }: { e: ProEnrolment; action
   );
 }
 
-/** Each school's Premium package: the admin switches it on until a day
- * (it ends by itself after it) or off. */
+/** Each school's Premium package: the admin sets the price list for every
+ * school, gives a school its own prices (a concession, with a reason only
+ * the admin sees), and switches a package on until a day or off by hand.
+ * Orders the schools place are approved under Package orders. */
 export function PremiumPackagesView() {
   const list = useLoad<Package[]>("GET /v1/learning/premium-packages");
   const [editing, setEditing] = useState<Package | null>(null);
+  const [pricing, setPricing] = useState<Package | null>(null);
   const toast = useToast();
+  const done = (msg: string) => { toast(msg); setEditing(null); setPricing(null); list.reload(); };
   return (
-    <Card title="Premium package by school" icon={Sparkles}>
-      <p className="caption" style={{ marginTop: -6 }}>While a school has the package, all its students (and staff) watch the Premium courses free. It ends by itself after its last day.</p>
+    <>
+      <PriceListCard onSaved={() => list.reload()} />
+      <Card title="Premium package by school" icon={Sparkles}>
+        <p className="caption" style={{ marginTop: -6 }}>While a school has the package, all its students (and staff) watch the Premium courses free. It ends by itself after its last day. A school without its own prices pays the price list.</p>
+        <ErrorNote error={list.error} />
+        {list.data && (list.data.length === 0 ? <Empty>No school yet.</Empty> : (
+          <div className="table-wrap"><table>
+            <thead><tr><th>School</th><th>Package</th><th>Price: 1 / 2 / 3 years</th><th>Note</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>{list.data.map((p) => (
+              <tr key={p.schoolId}>
+                <td>{p.schoolName}</td>
+                <td>{p.active ? <span className="chip good">On until {day(p.until)}</span> : <span className="chip">{p.until ? `Ended ${day(p.until)}` : "Off"}</span>}</td>
+                <td>{(p.plans ?? []).map((x) => rupees(x.pricePaise)).join(" / ")}
+                  {p.ownPrices && <div className="caption"><span className="chip info">Own prices</span> {p.priceReason}</div>}</td>
+                <td className="caption">{p.note}</td>
+                <td className="row-actions">
+                  <Button size="sm" onClick={() => setPricing(p)}>Prices</Button>
+                  <Button size="sm" kind="ghost" onClick={() => setEditing(p)}>{p.active ? "Change" : "Switch on"}</Button>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        ))}
+        {editing && <PackageForm p={editing} onClose={() => setEditing(null)} onDone={done} />}
+        {pricing && <SchoolPriceForm p={pricing} onClose={() => setPricing(null)} onDone={done} />}
+      </Card>
+    </>
+  );
+}
+
+const toPaise = (rupee: string) => Math.round(Number(rupee) * 100);
+const toRupee = (paise?: number) => (paise === undefined ? "" : String(paise / 100));
+
+/** The price list: what every school pays for 1, 2 and 3 years unless it
+ * has its own prices. The admin only. */
+function PriceListCard({ onSaved }: { onSaved: () => void }) {
+  const toast = useToast();
+  const list = useLoad<{ plans: Plan[] }>("GET /v1/learning/premium-package-prices");
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState<string[]>(["", "", ""]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const open = () => { setV((list.data?.plans ?? []).map((x) => toRupee(x.pricePaise))); setEdit(true); };
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      await api("PUT", "/v1/learning/premium-package-prices", { body: { price1yPaise: toPaise(v[0]), price2yPaise: toPaise(v[1]), price3yPaise: toPaise(v[2]) } });
+      toast("Price list saved. Orders already placed keep their amount."); setEdit(false); list.reload(); onSaved();
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="Price list" icon={IndianRupee} actions={list.data ? <Button size="sm" onClick={open}>Change prices</Button> : undefined}>
       <ErrorNote error={list.error} />
-      {list.data && (list.data.length === 0 ? <Empty>No school yet.</Empty> : (
+      {list.data && (
+        <div className="plan-grid">{list.data.plans.map((x) => (
+          <div key={x.years} className="plan"><div className="caption">{yearsLabel(x.years)}</div><strong>{rupees(x.pricePaise)}</strong></div>
+        ))}</div>
+      )}
+      {edit && (
+        <Modal title="Premium package price list" subtitle="For every school without its own prices" onClose={() => setEdit(false)}>
+          <form className="form" onSubmit={save}>
+            {[0, 1, 2].map((i) => (
+              <label key={i} className="field"><span>{yearsLabel(i + 1)} (₹)<span className="req">*</span></span>
+                <input aria-label={`Price for ${yearsLabel(i + 1)}`} type="number" min={1} step="1" required value={v[i]} onChange={(e) => setV(v.map((x, j) => (j === i ? e.target.value : x)))} /></label>
+            ))}
+            {err ? <div className="field wide"><ErrorNote error={err} /></div> : null}
+            <div className="form-actions"><Button kind="ghost" onClick={() => setEdit(false)}>Cancel</Button><Button kind="primary" type="submit" disabled={busy}>Save</Button></div>
+          </form>
+        </Modal>
+      )}
+    </Card>
+  );
+}
+
+/** A school's own prices (a concession): an empty price is the price
+ * list's; all empty removes them. The reason is the admin's alone. */
+function SchoolPriceForm({ p, onClose, onDone }: { p: Package; onClose: () => void; onDone: (msg: string) => void }) {
+  const plans = p.plans ?? [];
+  const [v, setV] = useState<string[]>(plans.map((x) => (p.ownPrices && x.pricePaise !== x.listPricePaise ? toRupee(x.pricePaise) : "")));
+  const [reason, setReason] = useState(p.priceReason ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const put = async (clear: boolean) => {
+    setBusy(true); setErr(null);
+    const price = (i: number) => (clear || v[i].trim() === "" ? undefined : toPaise(v[i]));
+    try {
+      await api("PUT", fillPath(expand("~/premium-package/prices"), { school_id: p.schoolId }), {
+        body: { price1yPaise: price(0), price2yPaise: price(1), price3yPaise: price(2), reason: clear ? undefined : reason.trim() || undefined } });
+      onDone(clear || v.every((x) => x.trim() === "") ? `${p.schoolName} pays the price list again.` : `Own prices saved for ${p.schoolName}.`);
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  const any = v.some((x) => x.trim() !== "");
+  return (
+    <Modal title="Prices for this school" subtitle={p.schoolName} onClose={onClose}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); void put(false); }}>
+        <div className="field wide"><Note>Leave a price empty to keep the price list's. The principal sees the price and the list price, not the reason. Orders already placed keep their amount.</Note></div>
+        {plans.map((x, i) => (
+          <label key={x.years} className="field"><span>{yearsLabel(x.years)} (₹, list {rupees(x.listPricePaise)})</span>
+            <input aria-label={`Price for ${yearsLabel(x.years)}`} type="number" min={1} step="1" value={v[i]} placeholder={toRupee(x.listPricePaise)} onChange={(e) => setV(v.map((y, j) => (j === i ? e.target.value : y)))} /></label>
+        ))}
+        <label className="field wide"><span>Reason{any && <span className="req">*</span>}</span>
+          <input aria-label="Reason" value={reason} maxLength={400} required={any} onChange={(e) => setReason(e.target.value)} placeholder="Government school" /></label>
+        {err ? <div className="field wide"><ErrorNote error={err} /></div> : null}
+        <div className="form-actions">
+          {p.ownPrices && <Button kind="danger" disabled={busy} onClick={() => void put(true)}>Use the price list</Button>}
+          <Button kind="ghost" onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy}>Save</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+const ORDER_FILTERS: [string, string][] = [["PAYMENT_SUBMITTED", "To check"], ["AWAITING_PAYMENT", "Not paid yet"], ["APPROVED", "Approved"], ["REJECTED", "Not approved"], ["CANCELLED", "Cancelled"], ["", "All"]];
+
+/** The schools' orders for the Premium package: the admin checks each
+ * payment reference and approves (the package is extended) or refuses. */
+export function PackageOrdersView() {
+  const toast = useToast();
+  const [status, setStatus] = useState("PAYMENT_SUBMITTED");
+  const list = useLoad<PackageOrder[]>("GET /v1/learning/premium-package-orders", { status: status || undefined });
+  const [deciding, setDeciding] = useState<{ o: PackageOrder; action: "approve" | "reject" } | null>(null);
+  return (
+    <Card title="Premium package orders" icon={Sparkles}>
+      <Segmented label="Show" value={status} onChange={setStatus} options={ORDER_FILTERS} />
+      <ErrorNote error={list.error} />
+      {list.data && (list.data.length === 0 ? <Empty>{status === "PAYMENT_SUBMITTED" ? "No payment is waiting to be checked." : "None."}</Empty> : (
         <div className="table-wrap"><table>
-          <thead><tr><th>School</th><th>Package</th><th>Note</th><th><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>{list.data.map((p) => (
-            <tr key={p.schoolId}>
-              <td>{p.schoolName}</td>
-              <td>{p.active ? <span className="chip good">On until {day(p.until)}</span> : <span className="chip">{p.until ? `Ended ${day(p.until)}` : "Off"}</span>}</td>
-              <td className="caption">{p.note}</td>
-              <td className="row-actions"><Button size="sm" onClick={() => setEditing(p)}>{p.active ? "Change" : "Switch on"}</Button></td>
+          <thead><tr><th>School</th><th>Plan</th><th>Amount</th><th>Payment</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>{list.data.map((o) => (
+            <tr key={o.id}>
+              <td>{o.schoolName}{o.orderedByName && <div className="caption">by {o.orderedByName}, {day(o.createdAt)}</div>}</td>
+              <td>{yearsLabel(o.years)}{o.note && <div className="caption">{o.note}</div>}</td>
+              <td>{rupees(o.amountPaise)}{o.amountPaise < o.listPricePaise && <div className="caption">list {rupees(o.listPricePaise)}</div>}</td>
+              <td>{o.paymentRef ? <><code>{o.paymentRef}</code><div className="caption">{[o.paymentMode === "DEMO" ? "Test payment" : o.paymentMode, day(o.paymentSubmittedAt)].filter(Boolean).join(" · ")}</div></> : <span className="caption">Not paid yet</span>}</td>
+              <td><OrderStatus status={o.status} />{o.endsOn && <div className="caption">until {day(o.endsOn)}</div>}{o.reason && <div className="caption">{o.reason}</div>}{o.decidedByName && <div className="caption">by {o.decidedByName}</div>}</td>
+              <td className="row-actions">
+                {o.status === "PAYMENT_SUBMITTED" && <Button size="sm" kind="primary" onClick={() => setDeciding({ o, action: "approve" })}>Approve</Button>}
+                {(o.status === "PAYMENT_SUBMITTED" || o.status === "AWAITING_PAYMENT") && <Button size="sm" onClick={() => setDeciding({ o, action: "reject" })}>Refuse</Button>}
+              </td>
             </tr>
           ))}</tbody>
         </table></div>
       ))}
-      {editing && <PackageForm p={editing} onClose={() => setEditing(null)} onDone={(msg) => { toast(msg); setEditing(null); list.reload(); }} />}
+      {deciding && <OrderDecideForm {...deciding} onClose={() => setDeciding(null)} onDone={(msg) => { toast(msg); setDeciding(null); list.reload(); }} />}
     </Card>
+  );
+}
+
+function OrderStatus({ status }: { status: string }) {
+  const [label, tone] = ORDER_STATUS[status] ?? [status, ""];
+  return <span className={`chip ${tone}`}>{label}</span>;
+}
+
+function OrderDecideForm({ o, action, onClose, onDone }: { o: PackageOrder; action: "approve" | "reject"; onClose: () => void; onDone: (msg: string) => void }) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const send = async (ev: FormEvent) => {
+    ev.preventDefault(); setBusy(true); setErr(null);
+    try {
+      const r = await api<PackageOrder>("POST", fillPath(`/v1/learning/premium-package-orders/{order_id}/${action}`, { order_id: o.id }), { body: { reason: reason.trim() || undefined } });
+      onDone(action === "approve" ? `Approved: ${o.schoolName} has the Premium package until ${day(r?.endsOn)}.` : "Order refused.");
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={action === "approve" ? "Approve order" : "Refuse order"} subtitle={`${o.schoolName} · ${yearsLabel(o.years)} · ${rupees(o.amountPaise)}`} onClose={onClose}>
+      <form className="form" onSubmit={send}>
+        {action === "approve"
+          ? <div className="field wide"><Note tone="warn">First check that {rupees(o.amountPaise)} with reference <code>{o.paymentRef}</code> reached the company's account. The package runs {yearsLabel(o.years)} from today, or after its current end.</Note></div>
+          : <label className="field wide"><span>Reason (shown to the principal)<span className="req">*</span></span><textarea aria-label="Reason" rows={3} maxLength={400} required value={reason} onChange={(x) => setReason(x.target.value)} placeholder="Payment not received." /></label>}
+        {err ? <div className="field wide"><ErrorNote error={err} /></div> : null}
+        <div className="form-actions"><Button kind="ghost" onClick={onClose}>Cancel</Button><Button kind={action === "approve" ? "primary" : "danger"} type="submit" disabled={busy}>{action === "approve" ? "Yes, approve" : "Refuse"}</Button></div>
+      </form>
+    </Modal>
+  );
+}
+
+// ----------------------------------------- the principal buys the package ---
+
+/** The principal orders the Premium package for 1, 2 or 3 years at the
+ * school's price, pays Vidhya by UPI with the reference, and Vidhya
+ * approves. Every student then watches the premium courses until the last
+ * day; after it the package ends by itself. */
+export function PackageBuyView() {
+  const toast = useToast();
+  const pkg = useLoad<Package>("GET ~/premium-package");
+  const orders = useLoad<PackageOrder[]>("GET ~/premium-package/orders");
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const reload = () => { pkg.reload(); orders.reload(); };
+  const p = pkg.data;
+  const sid = p?.schoolId;
+  const open = p?.openOrder;
+  const cancel = async (o: PackageOrder) => {
+    setBusy(true); setErr(null);
+    try {
+      await api("POST", fillPath(expand("~/premium-package/orders/{order_id}/cancel"), { school_id: sid, order_id: o.id }));
+      toast("Order cancelled."); reload();
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Card title="Premium package" icon={Sparkles}>
+        <ErrorNote error={pkg.error ?? err} />
+        {p && (p.active
+          ? <Note tone="good">Every student watches Vidhya's premium courses free until {day(p.until)}. You can order more years now; they start after that day.</Note>
+          : <Note>{p.until ? `The package ended on ${day(p.until)}. ` : ""}With the Premium package every student of the school watches Vidhya's premium courses free.</Note>)}
+        {p && open && (
+          <div className="pro-enrolment">
+            <div className="syllabus-head">
+              <div><strong>Your order: {yearsLabel(open.years)}, {rupees(open.amountPaise)}</strong>
+                <div className="caption">{[open.orderedByName && `by ${open.orderedByName}`, day(open.createdAt)].filter(Boolean).join(", ")}</div></div>
+              <OrderStatus status={open.status} />
+            </div>
+            {open.status === "PAYMENT_SUBMITTED" && <p className="caption">Paid {day(open.paymentSubmittedAt)}, reference {open.paymentRef}. Vidhya checks it and switches the package on.</p>}
+            {open.status === "AWAITING_PAYMENT" && open.payment && (
+              <PaymentBox what="package" payUrl={fillPath(expand("~/premium-package/orders/{order_id}/payment"), { school_id: sid, order_id: open.id })} payment={open.payment} title="the Premium package" onDone={reload} />
+            )}
+            {open.status === "AWAITING_PAYMENT" && <div className="form-actions"><Button kind="ghost" disabled={busy} onClick={() => void cancel(open)}>Cancel this order</Button></div>}
+          </div>
+        )}
+        {p && !open && (
+          <>
+            <h3 className="section-title">Choose a plan</h3>
+            <div className="plan-grid">{(p.plans ?? []).map((x) => (
+              <div key={x.years} className={`plan${x.discounted ? " discounted" : ""}`}>
+                <div className="caption">{yearsLabel(x.years)}</div>
+                <strong>{rupees(x.pricePaise)}</strong>
+                {x.discounted && <div className="caption"><s>{rupees(x.listPricePaise)}</s> special price for your school</div>}
+                {x.years > 1 && <div className="caption">{`${rupees(Math.round(x.pricePaise / x.years))} a year`}</div>}
+                <Button kind="primary" size="sm" onClick={() => setPlan(x)}>Order {yearsLabel(x.years)}</Button>
+              </div>
+            ))}</div>
+          </>
+        )}
+      </Card>
+      <Card title="Orders" icon={FileText}>
+        <ErrorNote error={orders.error} />
+        {orders.data && (orders.data.length === 0 ? <Empty>No order yet.</Empty> : (
+          <div className="table-wrap"><table>
+            <thead><tr><th>Ordered</th><th>Plan</th><th>Amount</th><th>Payment</th><th>Status</th></tr></thead>
+            <tbody>{orders.data.map((o) => (
+              <tr key={o.id}>
+                <td>{day(o.createdAt)}{o.orderedByName && <div className="caption">by {o.orderedByName}</div>}</td>
+                <td>{yearsLabel(o.years)}</td>
+                <td>{rupees(o.amountPaise)}</td>
+                <td>{o.paymentRef ? <code>{o.paymentRef}</code> : <span className="caption">Not paid</span>}</td>
+                <td><OrderStatus status={o.status} />{o.endsOn && <div className="caption">{day(o.startsOn)} to {day(o.endsOn)}</div>}{o.reason && <div className="caption">Reason: {o.reason}</div>}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        ))}
+      </Card>
+      {plan && sid && <OrderForm schoolId={sid} plan={plan} onClose={() => setPlan(null)} onDone={() => { setPlan(null); toast("Order placed. Pay now to switch the package on."); reload(); }} />}
+    </>
+  );
+}
+
+function OrderForm({ schoolId, plan, onClose, onDone }: { schoolId: string; plan: Plan; onClose: () => void; onDone: () => void }) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const send = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      await api("POST", fillPath(expand("~/premium-package/orders"), { school_id: schoolId }), { body: { years: plan.years, note: note.trim() || undefined }, idempotencyKey: newIdempotencyKey() });
+      onDone();
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`Order ${yearsLabel(plan.years)} of Premium`} subtitle={`${rupees(plan.pricePaise)} to pay to Vidhya`} onClose={onClose}>
+      <form className="form" onSubmit={send}>
+        <div className="field wide"><Note>After ordering you pay {rupees(plan.pricePaise)} by UPI and give the reference. Vidhya checks it and switches the package on for every student.</Note></div>
+        <label className="field wide"><span>Note for Vidhya (optional)</span><input aria-label="Note" value={note} maxLength={400} onChange={(e) => setNote(e.target.value)} /></label>
+        {err ? <div className="field wide"><ErrorNote error={err} /></div> : null}
+        <div className="form-actions"><Button kind="ghost" onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy}>Place order</Button></div>
+      </form>
+    </Modal>
   );
 }
 

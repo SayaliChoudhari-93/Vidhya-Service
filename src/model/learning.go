@@ -157,6 +157,82 @@ func (p *PremiumPackage) ActiveOn(today time.Time) bool {
 	return p != nil && p.Until != nil && !p.Until.Before(today)
 }
 
+// Statuses of a Premium package order.
+const (
+	OrderAwaitingPayment  = "AWAITING_PAYMENT"
+	OrderPaymentSubmitted = "PAYMENT_SUBMITTED"
+	OrderApproved         = "APPROVED"
+	OrderRejected         = "REJECTED"
+	OrderCancelled        = "CANCELLED"
+)
+
+// PackageOrder is a school's order for the Premium package: the principal
+// orders 1 to 3 years at the school's price (fixed at ordering),
+// pays the company and gives the reference; the platform admin approves,
+// which extends the school's package to EndsOn.
+type PackageOrder struct {
+	ID                 string     `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID           string     `json:"schoolId" gorm:"column:school_id"`
+	Years              int        `json:"years" gorm:"column:years"`
+	AmountPaise        int        `json:"amountPaise" gorm:"column:amount_paise"`
+	ListPricePaise     int        `json:"listPricePaise" gorm:"column:list_price_paise"`
+	Status             string     `json:"status" gorm:"column:status"`
+	Note               string     `json:"note" gorm:"column:note"`
+	OrderedBy          *string    `json:"orderedBy,omitempty" gorm:"column:ordered_by"`
+	PaymentMode        *string    `json:"paymentMode,omitempty" gorm:"column:payment_mode"`
+	PaymentRef         *string    `json:"paymentRef,omitempty" gorm:"column:payment_ref;uniqueIndex:uq_package_order_ref"`
+	PaymentSubmittedAt *time.Time `json:"paymentSubmittedAt,omitempty" gorm:"column:payment_submitted_at"`
+	PaymentSubmittedBy *string    `json:"paymentSubmittedBy,omitempty" gorm:"column:payment_submitted_by"`
+	DecidedBy          *string    `json:"decidedBy,omitempty" gorm:"column:decided_by"`
+	DecidedAt          *time.Time `json:"decidedAt,omitempty" gorm:"column:decided_at"`
+	Reason             string     `json:"reason" gorm:"column:reason"`
+	StartsOn           *time.Time `json:"-" gorm:"column:starts_on"`
+	EndsOn             *time.Time `json:"-" gorm:"column:ends_on"`
+	CreatedAt          time.Time  `json:"createdAt" gorm:"column:created_at"`
+	UpdatedAt          time.Time  `json:"updatedAt" gorm:"column:updated_at"`
+}
+
+// TableName pins the table.
+func (PackageOrder) TableName() string { return "premium_package_orders" }
+
+// Open reports whether the order still waits for payment or approval.
+func (o *PackageOrder) Open() bool {
+	return o.Status == OrderAwaitingPayment || o.Status == OrderPaymentSubmitted
+}
+
+// PackagePriceList is the platform's price list of the Premium package
+// (one row, id "platform"), in paise for 1, 2 and 3 years.
+type PackagePriceList struct {
+	ID        string    `gorm:"column:id;primaryKey"`
+	Price1Y   int       `gorm:"column:price_1y_paise"`
+	Price2Y   int       `gorm:"column:price_2y_paise"`
+	Price3Y   int       `gorm:"column:price_3y_paise"`
+	UpdatedBy *string   `gorm:"column:updated_by"`
+	UpdatedAt time.Time `gorm:"column:updated_at"`
+}
+
+// TableName pins the table.
+func (PackagePriceList) TableName() string { return "premium_package_price_list" }
+
+// DefaultPackagePrices is the price list before the admin changes it:
+// Rs. 20,000, 40,000 and 50,000 for 1, 2 and 3 years.
+var DefaultPackagePrices = [3]int{2000000, 4000000, 5000000}
+
+// SchoolPackagePrice is a school's own prices (a concession), set by the
+// platform admin. A nil price: the price list's.
+type SchoolPackagePrice struct {
+	SchoolID  string    `gorm:"column:school_id;primaryKey"`
+	Price1Y   *int      `gorm:"column:price_1y_paise"`
+	Price2Y   *int      `gorm:"column:price_2y_paise"`
+	Price3Y   *int      `gorm:"column:price_3y_paise"`
+	Reason    string    `gorm:"column:reason"`
+	UpdatedBy *string   `gorm:"column:updated_by"`
+	UpdatedAt time.Time `gorm:"column:updated_at"`
+}
+
+// TableName pins the table.
+func (SchoolPackagePrice) TableName() string { return "school_package_prices" }
+
 // Payment modes of a premium course fee.
 var LearningPaymentModes = []string{"CASH", "UPI", "CARD", "CHEQUE", "BANK_TRANSFER", "ONLINE", "DEMO"}
 

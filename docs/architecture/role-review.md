@@ -46,7 +46,12 @@ until a reviewer updates it.
 - legal duties: privacy notice, consents, data requests, breach incidents,
   child-protection concerns, police verification and the admission register;
 - free learning courses (For everyone and Syllabus), and whether the school
-  has the Premium package.
+  has the Premium package;
+- ordering the Premium package for 1, 2 or 3 years at the school's price,
+  paying it by UPI with the reference, cancelling before paying, and the
+  school's orders. The principal never sets a price (only the platform admin
+  sets the price list and a school's own prices) and never approves an
+  order; the admin's reason for a concession is not shown to the school.
 
 **Never sees Premium Pro.** Premium Pro is the company's paid business with
 the family: the principal (and every other school role: teachers, the

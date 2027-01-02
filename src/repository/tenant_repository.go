@@ -47,6 +47,8 @@ const (
 	ResLearningCertificate Resource = "learning_certificate"
 	// ResFamilyConcern is a parent-school thread about a child.
 	ResFamilyConcern Resource = "family_concern"
+	// ResPackageOrder is a school's order for the Premium package.
+	ResPackageOrder Resource = "premium_package_order"
 )
 
 // TenantRepository answers "does record X belong to school S?" - the check
@@ -113,6 +115,8 @@ func (r *TenantRepository) BelongsToSchool(ctx context.Context, res Resource, id
 		err = q.Model(&model.Emergency{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResComplaint:
 		err = q.Model(&model.Complaint{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
+	case ResPackageOrder:
+		err = q.Model(&model.PackageOrder{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	case ResNotification:
 		err = q.Model(&model.UserNotification{}).Where("id = ? AND school_id = ?", id, schoolID).Count(&count).Error
 	default:
