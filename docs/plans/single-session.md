@@ -3,6 +3,13 @@
 **Status: waiting.** The owner asked to do this as the last task, after the
 other demo work. Nothing is built yet.
 
+**Decided by the owner (2 Jan 2027): it applies to everyone.** Every role:
+platform admin, principal, accountant, every teacher (class teachers and
+heads of department included), custom staff roles, every student of every
+class, and every parent. One account, one device at a time. It also stops a
+student who paid for a Premium Pro course from sharing the account with a
+brother, sister or friend.
+
 ## The problem
 
 A principal signed in on two laptops in different places, and both worked
@@ -28,14 +35,18 @@ after sign-in, or on "sign out everywhere" or a password change.
 3. **An email on every new sign-in**, with the device and the time.
 4. **Tabs of one browser stay one session.**
 5. **Which roles are limited is a setting**: `AUTH_SINGLE_SESSION_ROLES`,
-   default ADMIN, PRINCIPAL and ACCOUNTANT (to be confirmed by the owner:
-   these three, or the principal only).
+   default **every role** (the owner's decision); the setting exists only so
+   an operator can narrow it in an emergency, never by default.
+6. **Play links end with the session.** A video play link made before the
+   new sign-in stops at once (the link carries the session version and the
+   stream checks it), so the old device cannot keep watching a Premium Pro
+   video for up to two hours after being signed out.
 
 ## Files
 
 **Backend**
 
-- `sql/changelogs/047-single-session.sql` (new): on `users`, why the last
+- `sql/changelogs/051-single-session.sql` (new, the next free number): on `users`, why the last
   sessions ended, when, and on which device.
 - `src/model/user.go`: those fields.
 - `src/repository/user_repository.go`: `ReplaceSessions`. In one
@@ -65,8 +76,10 @@ after sign-in, or on "sign out everywhere" or a password change.
   - a second sign-in ends the first;
   - a refresh does not;
   - a wrong password or a missing code does not;
-  - a teacher keeps two devices;
-  - another school is unaffected.
+  - every role is limited: admin, principal, accountant, teacher, custom
+    staff, student, parent;
+  - a play link from the old session stops streaming;
+  - another school's users are unaffected.
 - `src/web/backend_gaps_http_test.go`: it expects two devices side by side,
   so it needs updating.
 - `web/src/test/session-refresh.test.ts`.
@@ -81,5 +94,8 @@ after sign-in, or on "sign out everywhere" or a password change.
   `setup.sh`). Production requires it for principals. Two-factor stops a
   stolen password, not a laptop left open; this change covers the laptop.
 - Last sign-in wins: someone with a stolen password would sign the
-  principal out, who then sees the message and gets the email.
+  person out, who then sees the message and gets the email.
+- Students and parents: the "new sign-in" notice also goes in the app (a
+  young student may have no email of their own; a parent then gets the
+  student's notice too).
 - Optional: a shorter idle sign-out for principals (for example 15 minutes).
