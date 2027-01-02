@@ -555,9 +555,7 @@ func (s *Service) proViews(ctx context.Context, rows []model.ProEnrolment, withS
 		c := courses[e.CourseID]
 		view := ProEnrolmentView{ProEnrolment: e, StudentName: names[e.StudentID], CourseTitle: c.Title,
 			Amount: Rupees(e.AmountPaise), SchoolName: schools[e.SchoolID]}
-		if c.GradeLevel != nil {
-			view.GradeName = GradeName(*c.GradeLevel)
-		}
+		view.GradeName = GradesName(CourseGrades(c))
 		if e.DecidedBy != nil {
 			view.DecidedByName = names[*e.DecidedBy]
 		}

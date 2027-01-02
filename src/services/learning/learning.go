@@ -34,6 +34,8 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -218,9 +220,14 @@ func (a *audience) reachesGrade(g int) bool {
 
 // CourseRequest creates or changes a course. On update, nil leaves a field.
 type CourseRequest struct {
-	Kind       string  `json:"kind"`
-	GradeLevel *int    `json:"gradeLevel,omitempty"`
-	SubjectID  *string `json:"subjectId,omitempty"`
+	Kind string `json:"kind"`
+	// GradeLevels are the course's standards (one or more); a student of
+	// the lowest of them or any higher standard sees it. [] (premium and
+	// for-everyone courses): every standard. GradeLevel is the older
+	// one-standard form; give one or the other.
+	GradeLevels *[]int  `json:"gradeLevels,omitempty"`
+	GradeLevel  *int    `json:"gradeLevel,omitempty"`
+	SubjectID   *string `json:"subjectId,omitempty"`
 	// SubjectName is a platform course's subject (English, Mathematics…);
 	// "" clears it. A school's course uses subjectId.
 	SubjectName *string `json:"subjectName,omitempty"`
@@ -242,6 +249,7 @@ type Progress struct {
 type Course struct {
 	model.LearningCourse
 	Platform      bool   `json:"platform"`
+	GradeLevels   []int  `json:"gradeLevels,omitempty"`
 	GradeName     string `json:"gradeName,omitempty"`
 	SubjectName   string `json:"subjectName,omitempty"`
 	CreatedByName string `json:"createdByName,omitempty"`
@@ -303,9 +311,145 @@ func (s *Service) canManage(ctx context.Context, schoolID string, c *model.Learn
 		if err != nil {
 			return false, err
 		}
-		return contains(grades, *c.GradeLevel), nil
+		return allIn(CourseGrades(c), grades), nil
 	}
 	return false, nil
+}
+
+// MaxCourseGrades caps how many standards one course is tagged with.
+const MaxCourseGrades = 16
+
+// CourseGrades returns a course's standards, lowest first; nil: every
+// standard.
+func CourseGrades(c *model.LearningCourse) []int {
+	if c.GradeTags == nil {
+		if c.GradeLevel != nil {
+			return []int{*c.GradeLevel}
+		}
+		return nil
+	}
+	var out []int
+	for _, p := range strings.Split(strings.Trim(*c.GradeTags, ","), ",") {
+		if g, err := strconv.Atoi(p); err == nil {
+			out = append(out, g)
+		}
+	}
+	sort.Ints(out)
+	return out
+}
+
+// setGrades stores a course's standards: the tags, and the lowest as
+// GradeLevel. nil or empty: every standard.
+func setGrades(c *model.LearningCourse, gs []int) {
+	if len(gs) == 0 {
+		c.GradeLevel, c.GradeTags = nil, nil
+		return
+	}
+	var b strings.Builder
+	b.WriteString(",")
+	for _, g := range gs {
+		b.WriteString(strconv.Itoa(g) + ",")
+	}
+	low, tags := gs[0], b.String()
+	c.GradeLevel, c.GradeTags = &low, &tags
+}
+
+// applyGrades checks and sets the standards a request gives a course.
+func applyGrades(c *model.LearningCourse, req CourseRequest, create bool) error {
+	if req.GradeLevels != nil && req.GradeLevel != nil {
+		return bad("give gradeLevels or gradeLevel, not both")
+	}
+	var gs []int
+	switch {
+	case req.GradeLevels != nil:
+		gs = append(gs, *req.GradeLevels...)
+	case req.GradeLevel != nil:
+		gs = []int{*req.GradeLevel}
+	case create:
+	default:
+		return nil // unchanged
+	}
+	if len(gs) > MaxCourseGrades {
+		return bad("a course has at most 16 standards")
+	}
+	seen := map[int]bool{}
+	clean := gs[:0]
+	for _, g := range gs {
+		if !ValidGrade(g) {
+			return bad("each standard must be -3 (Nursery), -2 (LKG), -1 (UKG) or 1 to 12")
+		}
+		if !seen[g] {
+			seen[g] = true
+			clean = append(clean, g)
+		}
+	}
+	sort.Ints(clean)
+	switch c.Kind {
+	case model.CourseGeneral:
+		if len(clean) > 0 {
+			return bad("a course for everyone has no standard")
+		}
+	case model.CourseSyllabus:
+		if len(clean) == 0 {
+			return bad("a syllabus course needs at least one standard (gradeLevels)")
+		}
+	}
+	setGrades(c, clean)
+	return nil
+}
+
+// GradesName is how a course's standards read: "Class 5 to 7",
+// "Class 5, 7", "Nursery to Class 2"; "" for every standard.
+func GradesName(gs []int) string {
+	if len(gs) == 0 {
+		return ""
+	}
+	if len(gs) == 1 {
+		return GradeName(gs[0])
+	}
+	run := true
+	for i := 1; i < len(gs); i++ {
+		next := gs[i-1] + 1
+		if next == 0 {
+			next = 1
+		}
+		if gs[i] != next {
+			run = false
+			break
+		}
+	}
+	short := func(g int) string {
+		if g >= 1 {
+			return strconv.Itoa(g)
+		}
+		return GradeName(g)
+	}
+	if run {
+		if gs[0] >= 1 {
+			return "Class " + short(gs[0]) + " to " + short(gs[len(gs)-1])
+		}
+		return GradeName(gs[0]) + " to " + GradeName(gs[len(gs)-1])
+	}
+	parts := make([]string, len(gs))
+	for i, g := range gs {
+		parts[i] = short(g)
+	}
+	if gs[0] >= 1 {
+		return "Class " + strings.Join(parts, ", ")
+	}
+	return strings.Join(parts, ", ")
+}
+
+func allIn(xs, in []int) bool {
+	if len(xs) == 0 {
+		return false
+	}
+	for _, x := range xs {
+		if !contains(in, x) {
+			return false
+		}
+	}
+	return true
 }
 
 func contains(xs []int, x int) bool {
@@ -437,8 +581,8 @@ func (s *Service) CreateCourse(ctx context.Context, schoolID string, v Viewer, r
 			if err != nil {
 				return nil, err
 			}
-			if !contains(grades, *c.GradeLevel) {
-				return nil, apperrors.WithMessage(apperrors.ErrForbidden, "a class teacher makes courses only for the standard of their own division")
+			if !allIn(CourseGrades(&c), grades) {
+				return nil, apperrors.WithMessage(apperrors.ErrForbidden, "a class teacher makes courses only for the standards of their own divisions")
 			}
 		default:
 			return nil, apperrors.ErrForbidden
@@ -489,22 +633,8 @@ func (s *Service) applyCourse(ctx context.Context, schoolID string, c *model.Lea
 	} else if create && c.Kind == model.CoursePremiumPro {
 		return bad("give the Premium Pro course's price (pricePaise, for example 10000 for ₹100)")
 	}
-	if create {
-		if c.Kind == model.CourseGeneral {
-			if req.GradeLevel != nil {
-				return bad("a course for everyone has no standard")
-			}
-		} else if c.Kind != model.CourseSyllabus && req.GradeLevel == nil {
-			// A premium course may be for every standard.
-		} else {
-			if req.GradeLevel == nil || !ValidGrade(*req.GradeLevel) {
-				return bad("gradeLevel must be a standard: -3 (Nursery), -2 (LKG), -1 (UKG) or 1 to 12")
-			}
-			g := *req.GradeLevel
-			c.GradeLevel = &g
-		}
-	} else if req.GradeLevel != nil {
-		return bad("the standard of a course cannot change; make a new course")
+	if err := applyGrades(c, req, create); err != nil {
+		return err
 	}
 	if req.SubjectName != nil {
 		if c.SchoolID != nil {
@@ -586,6 +716,16 @@ func (s *Service) UpdateCourse(ctx context.Context, schoolID, id string, v Viewe
 	}
 	if err := s.applyCourse(ctx, schoolID, c, req, false); err != nil {
 		return nil, err
+	}
+	if c.SchoolID != nil && v.Role == model.RoleTeacher {
+		// New standards too must be of the class teacher's own divisions.
+		grades, err := s.repo.ClassTeacherGrades(ctx, schoolID, v.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if !allIn(CourseGrades(c), grades) {
+			return nil, apperrors.WithMessage(apperrors.ErrForbidden, "a class teacher makes courses only for the standards of their own divisions")
+		}
 	}
 	c.UpdatedAt = s.now().UTC()
 	if err := s.repo.SaveCourse(ctx, c); err != nil {
@@ -727,9 +867,8 @@ func (s *Service) views(ctx context.Context, schoolID string, v Viewer, a *audie
 	for i := range rows {
 		c := rows[i]
 		view := Course{LearningCourse: c, Platform: c.SchoolID == nil, CreatedByName: names[c.CreatedBy]}
-		if c.GradeLevel != nil {
-			view.GradeName = GradeName(*c.GradeLevel)
-		}
+		view.GradeLevels = CourseGrades(&c)
+		view.GradeName = GradesName(view.GradeLevels)
 		if c.SubjectID != nil {
 			view.SubjectName = subj[*c.SubjectID]
 		} else if c.PlatformSubject != nil {
@@ -1070,16 +1209,16 @@ func (s *Service) mayPlay(ctx context.Context, schoolID string, c *model.Learnin
 // A Premium Pro video plays only through PlayPro (the /v1/learning/pro
 // route, kept out of the school's audit trail); the school route answers
 // "not found" for it, and PlayPro for any other video.
-func (s *Service) Play(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string) (*Play, error) {
-	return s.play(ctx, schoolID, id, v, streamPath, false)
+func (s *Service) Play(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string, bind string) (*Play, error) {
+	return s.play(ctx, schoolID, id, v, streamPath, bind, false)
 }
 
 // PlayPro plays a Premium Pro video for the student who may watch it.
-func (s *Service) PlayPro(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string) (*Play, error) {
-	return s.play(ctx, schoolID, id, v, streamPath, true)
+func (s *Service) PlayPro(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string, bind string) (*Play, error) {
+	return s.play(ctx, schoolID, id, v, streamPath, bind, true)
 }
 
-func (s *Service) play(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string, pro bool) (*Play, error) {
+func (s *Service) play(ctx context.Context, schoolID, id string, v Viewer, streamPath func(token string) string, bind string, pro bool) (*Play, error) {
 	vd, c, a, err := s.loadVideo(ctx, schoolID, id, v)
 	if err != nil {
 		return nil, err
@@ -1113,7 +1252,7 @@ func (s *Service) play(ctx context.Context, schoolID, id string, v Viewer, strea
 		return p, nil
 	}
 	exp := s.now().Add(PlayLinkTTL).UTC()
-	p.URL = streamPath(s.signer.Sign(media.Claims{VideoID: vd.ID, UserID: v.UserID, SchoolID: schoolID, Expires: exp.Unix()}))
+	p.URL = streamPath(s.signer.Sign(media.Claims{VideoID: vd.ID, UserID: v.UserID, SchoolID: schoolID, Expires: exp.Unix(), Bind: bind}))
 	p.ExpiresAt = &exp
 	if vd.MimeType != nil {
 		p.MimeType = *vd.MimeType
@@ -1131,9 +1270,13 @@ type Stream struct {
 // OpenStream checks a play link and that its user may still watch the
 // video (an account deactivated or an enrolment revoked stops playback at
 // once), then returns the file to serve.
-func (s *Service) OpenStream(ctx context.Context, token string) (*Stream, error) {
+//
+// bindCookie is the browser's play cookie: the link streams only with the
+// cookie it was made for, so a link copied to another browser, device or
+// person is "not found" even while it has not expired.
+func (s *Service) OpenStream(ctx context.Context, token, bindCookie string) (*Stream, error) {
 	cl, err := s.signer.Verify(token, s.now())
-	if err != nil {
+	if err != nil || !media.BindMatches(cl, bindCookie) {
 		return nil, notFound("video")
 	}
 	role, ok, err := s.repo.ActiveUser(ctx, cl.SchoolID, cl.UserID)

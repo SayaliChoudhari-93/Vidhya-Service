@@ -124,6 +124,44 @@ describe("learning", () => {
     expect(screen.queryByRole("heading", { name: "For everyone" })).toBeNull();
   });
 
+  it("tags a course with several standards and lists it under each", async () => {
+    fakeApi(base("STUDENT", {
+      [`GET ${S}/learning/courses`]: [
+        course("p", "PREMIUM_PRO", { gradeLevel: 5, gradeLevels: [5, 6, 7], gradeName: "Class 5 to 7", title: "Robotics" }),
+        course("s7", "SYLLABUS", { gradeLevel: 7, gradeLevels: [7], gradeName: "Class 7", title: "Class 7 Science" })],
+    }));
+    renderAt("/learning/courses/courses");
+    await screen.findByText("Robotics");
+    const std = screen.getByLabelText("Standard") as HTMLSelectElement;
+    expect(Array.from(std.options).map((o) => o.text)).toEqual(["All my standards", "Class 5", "Class 6", "Class 7"]);
+    fireEvent.change(std, { target: { value: "6" } });
+    expect(screen.getByText("Robotics")).toBeInTheDocument();
+    expect(screen.queryByText("Class 7 Science")).toBeNull();
+    fireEvent.change(std, { target: { value: "7" } });
+    expect(screen.getByText("Robotics")).toBeInTheDocument();
+    expect(screen.getByText("Class 7 Science")).toBeInTheDocument();
+  });
+
+  it("lets the admin tick several standards for a platform course", async () => {
+    const fake = fakeApi(base("ADMIN", {
+      "GET /v1/learning/courses": [],
+      "POST /v1/learning/courses": (b: unknown) => ({ ...course("n2", "PREMIUM_PRO", { platform: true, status: "DRAFT", canEdit: true, readyVideos: 0 }), ...(b as object) }),
+      "GET /v1/learning/courses/n2": { ...course("n2", "PREMIUM_PRO", { platform: true, status: "DRAFT", canEdit: true, readyVideos: 0 }), lessons: [] },
+    }));
+    renderAt("/learning/all-schools/courses");
+    fireEvent.click(await screen.findByRole("button", { name: "New course" }));
+    const dlg = await screen.findByRole("dialog");
+    fireEvent.click(within(dlg).getByLabelText("Premium Pro", { exact: false }));
+    fireEvent.click(within(dlg).getByLabelText("Class 7"));
+    fireEvent.click(within(dlg).getByLabelText("Class 5"));
+    fireEvent.click(within(dlg).getByLabelText("Class 6"));
+    expect(within(dlg).getByText("Students of Class 5 and every higher standard see it.")).toBeInTheDocument();
+    fireEvent.change(within(dlg).getByLabelText("Title"), { target: { value: "Robotics" } });
+    fireEvent.change(within(dlg).getByLabelText("Fee in rupees"), { target: { value: "100" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Make course" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.method === "POST" && c.path === "/v1/learning/courses")?.body).toMatchObject({ kind: "PREMIUM_PRO", gradeLevels: [5, 6, 7], pricePaise: 10000 }));
+  });
+
   it("lets a student filter by standard (own and below), then subject, across every kind", async () => {
     fakeApi(base("STUDENT", {
       [`GET ${S}/learning/courses`]: [
@@ -160,10 +198,10 @@ describe("learning", () => {
     const dlg = await screen.findByRole("dialog");
     // A teacher is not offered the school-wide "For everyone" kind.
     expect(within(dlg).queryByText("For everyone")).toBeNull();
-    fireEvent.change(within(dlg).getByLabelText("Standard"), { target: { value: "7" } });
+    fireEvent.click(within(dlg).getByLabelText("Class 7"));
     fireEvent.change(within(dlg).getByLabelText("Title"), { target: { value: "Class 7 Science" } });
     fireEvent.click(within(dlg).getByRole("button", { name: "Make course" }));
-    await waitFor(() => expect(fake.calls.find((c) => c.method === "POST" && c.path === `${S}/learning/courses`)?.body).toMatchObject({ kind: "SYLLABUS", gradeLevel: 7, title: "Class 7 Science" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.method === "POST" && c.path === `${S}/learning/courses`)?.body).toMatchObject({ kind: "SYLLABUS", gradeLevels: [7], title: "Class 7 Science" }));
     // Publishing needs a lesson first.
     expect(await screen.findByRole("button", { name: "Publish" })).toBeDisabled();
   });
@@ -238,7 +276,7 @@ describe("learning", () => {
     fireEvent.change(within(dlg).getByLabelText("Fee in rupees"), { target: { value: "100" } });
     fireEvent.change(within(dlg).getByLabelText("Title"), { target: { value: "AI and robotics" } });
     fireEvent.click(within(dlg).getByRole("button", { name: "Make course" }));
-    await waitFor(() => expect(fake.calls.find((c) => c.method === "POST" && c.path === "/v1/learning/courses")?.body).toEqual({ kind: "PREMIUM_PRO", title: "AI and robotics", description: "", pricePaise: 10000 }));
+    await waitFor(() => expect(fake.calls.find((c) => c.method === "POST" && c.path === "/v1/learning/courses")?.body).toEqual({ kind: "PREMIUM_PRO", title: "AI and robotics", description: "", pricePaise: 10000, gradeLevels: [] }));
   });
 
   it("an enrolled student pays by UPI with the reference, then waits for Vidhya", async () => {

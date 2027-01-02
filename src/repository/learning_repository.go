@@ -281,8 +281,9 @@ func (r *LearningRepository) ListCourses(ctx context.Context, f CourseFilter) ([
 	if f.Kind != "" {
 		q = q.Where("kind = ?", f.Kind)
 	}
-	if f.GradeLevel != nil {
-		q = q.Where("grade_level = ?", *f.GradeLevel)
+	if f.GradeLevel != nil { // the courses tagged with this standard
+		g := *f.GradeLevel
+		q = q.Where(r.db.Where("grade_tags LIKE ?", fmt.Sprintf("%%,%d,%%", g)).Or("grade_tags IS NULL AND grade_level = ?", g))
 	}
 	var out []model.LearningCourse
 	if err := q.Order("kind, grade_level, title, id").Limit(500).Find(&out).Error; err != nil {

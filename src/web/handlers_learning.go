@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"strconv"
@@ -435,6 +437,40 @@ func handleUploadVideo(a *app.App) http.HandlerFunc {
 	}
 }
 
+// playCookieName is the httpOnly cookie that binds play links to the
+// browser that asked for them (see playBinding).
+const playCookieName = "vidhya_play"
+
+// playBinding returns the BindHash to put in a play link, setting the
+// browser's play cookie first when it has none. The cookie is httpOnly (no
+// script reads it), SameSite=Strict, Secure in production and sent only to
+// the stream path; so a copied link plays nowhere but in this browser.
+func playBinding(w http.ResponseWriter, r *http.Request, a *app.App) string {
+	if c, err := r.Cookie(playCookieName); err == nil && validPlayCookie(c.Value) {
+		return media.BindHash(c.Value)
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "" // a link bound to nothing never plays
+	}
+	v := base64.RawURLEncoding.EncodeToString(raw)
+	http.SetCookie(w, &http.Cookie{
+		Name:     playCookieName,
+		Value:    v,
+		Path:     a.Config.Server.URLPrefix + "/v1/media/videos/",
+		MaxAge:   int((learning.PlayLinkTTL + time.Hour).Seconds()),
+		HttpOnly: true,
+		Secure:   a.Config.IsProduction(),
+		SameSite: http.SameSiteStrictMode,
+	})
+	return media.BindHash(v)
+}
+
+func validPlayCookie(v string) bool {
+	b, err := base64.RawURLEncoding.DecodeString(v)
+	return err == nil && len(b) == 32
+}
+
 func streamPath(a *app.App) func(string) string {
 	return func(tok string) string { return a.Config.Server.URLPrefix + "/v1/media/videos/" + tok }
 }
@@ -448,7 +484,7 @@ func handlePlayVideo(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		out, err := a.LearningService.Play(r.Context(), schoolID, mux.Vars(r)["video_id"], learningViewer(r), streamPath(a))
+		out, err := a.LearningService.Play(r.Context(), schoolID, mux.Vars(r)["video_id"], learningViewer(r), streamPath(a), playBinding(w, r, a))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -483,11 +519,16 @@ func handleVideoProgress(a *app.App) http.HandlerFunc {
 
 // handleStreamVideo handles GET /v1/media/videos/{token}: the video bytes
 // (with ranges, for seeking). No bearer token: a <video> element cannot
-// send one. The signed link names one user and one video and expires; the
-// user's right to watch is checked again on every request.
+// send one. The signed link names one user and one video, expires, and is
+// bound to the browser's play cookie; the user's right to watch (an
+// approved enrolment, for Premium Pro) is checked again on every request.
 func handleStreamVideo(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		st, err := a.LearningService.OpenStream(r.Context(), mux.Vars(r)["token"])
+		cookie := ""
+		if c, err := r.Cookie(playCookieName); err == nil {
+			cookie = c.Value
+		}
+		st, err := a.LearningService.OpenStream(r.Context(), mux.Vars(r)["token"], cookie)
 		if err != nil {
 			util.WriteError(w, r, err)
 			return
@@ -696,7 +737,7 @@ func handleUploadPlatformVideo(a *app.App) http.HandlerFunc {
 // (the admin previews a platform video).
 func handlePlayPlatformVideo(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		out, err := a.LearningService.Play(r.Context(), "", mux.Vars(r)["video_id"], learningViewer(r), streamPath(a))
+		out, err := a.LearningService.Play(r.Context(), "", mux.Vars(r)["video_id"], learningViewer(r), streamPath(a), playBinding(w, r, a))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return

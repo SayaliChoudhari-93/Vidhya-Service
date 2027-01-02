@@ -202,6 +202,26 @@ type Claims struct {
 	UserID   string `json:"u"`
 	SchoolID string `json:"s"`
 	Expires  int64  `json:"e"`
+	// Bind is BindHash of the play cookie set in the browser that asked
+	// for the link: the link streams only with that cookie, so a copied
+	// link does not play in another browser or device.
+	Bind string `json:"b"`
+}
+
+// BindHash is what a link carries of its browser's play cookie (never the
+// cookie itself, so the link alone does not reveal it).
+func BindHash(cookie string) string {
+	h := sha256.Sum256([]byte("vidhya-play-bind:" + cookie))
+	return b64.EncodeToString(h[:])
+}
+
+// BindMatches reports, in constant time, whether cookie is the one a link
+// was bound to. A link with no binding never matches.
+func BindMatches(c Claims, cookie string) bool {
+	if c.Bind == "" || cookie == "" {
+		return false
+	}
+	return hmac.Equal([]byte(c.Bind), []byte(BindHash(cookie)))
 }
 
 // Signer signs and checks play links (HMAC-SHA256).

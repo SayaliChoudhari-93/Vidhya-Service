@@ -31,7 +31,7 @@ type Lesson = {
 /** How to pay a Premium Pro fee: the company's UPI ID and a upi:// link. */
 type ProPayment = { amountPaise: number; amount: string; upiId?: string; payee?: string; link?: string; demo?: boolean; ready: boolean };
 type Course = {
-  id: string; kind: string; gradeLevel?: number; subjectId?: string; title: string; description?: string; status: string; createdAt: string;
+  id: string; kind: string; gradeLevel?: number; gradeLevels?: number[]; subjectId?: string; title: string; description?: string; status: string; createdAt: string;
   platform: boolean; gradeName?: string; subjectName?: string; createdByName?: string; videos: number; readyVideos: number; totalSeconds: number;
   access: string; enrolment?: { id: string; status: string; reason?: string; decidedAt?: string; amountPaise?: number; paymentRef?: string; paymentSubmittedAt?: string };
   progress?: { done: number; total: number }; canEdit: boolean; lessons?: Lesson[]; pricePaise?: number; payment?: ProPayment; certificateId?: string;
@@ -171,9 +171,14 @@ function Catalogue({ platform, onOpen }: { platform: boolean; onOpen: (id: strin
   const [making, setMaking] = useState(false);
   const mayMake = can(key("POST", "/courses"));
   const all = list.data ?? [];
-  const learnerGrades = [...new Set(all.map((c) => c.gradeLevel).filter((g): g is number => g != null))].sort((a, b) => a - b);
+  // A course for several standards counts under each of them. The list
+  // stops at the highest standard a course starts at, which is never above
+  // the learner's own (the server shows nothing that starts higher).
+  const top = Math.max(-Infinity, ...all.map((c) => c.gradeLevel).filter((g): g is number => g != null));
+  const tagsOf = (c: Course) => c.gradeLevels ?? (c.gradeLevel != null ? [c.gradeLevel] : []);
+  const learnerGrades = [...new Set(all.flatMap(tagsOf))].filter((g) => g <= top).sort((a, b) => a - b);
   const gradeShown = learner && grade && !learnerGrades.includes(Number(grade)) ? "" : grade;
-  const loaded = learner && gradeShown ? all.filter((c) => c.gradeLevel === Number(gradeShown)) : all;
+  const loaded = learner && gradeShown ? all.filter((c) => tagsOf(c).includes(Number(gradeShown))) : all;
   // The subject filter works by subject name, so a school's English and
   // the platform's English courses sit together; it offers only subjects
   // that have courses in what the standard (and kind) filter left.
@@ -288,7 +293,7 @@ function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean;
   const principal = s.user?.role === "PRINCIPAL";
   const kinds = platform ? ["GENERAL", "PREMIUM", PRO] : principal ? ["GENERAL", "SYLLABUS"] : ["SYLLABUS"];
   const [kind, setKind] = useState(course?.kind ?? kinds[0]);
-  const [grade, setGrade] = useState(course?.gradeLevel !== undefined ? String(course.gradeLevel) : "");
+  const [grades, setGrades] = useState<number[]>(course?.gradeLevels ?? (course?.gradeLevel !== undefined ? [course.gradeLevel] : []));
   const [subject, setSubject] = useState(course?.subjectId ?? "");
   const [subjectName, setSubjectName] = useState(platform ? course?.subjectName ?? "" : "");
   const [title, setTitle] = useState(course?.title ?? "");
@@ -306,9 +311,10 @@ function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean;
       if (!platform && k === "SYLLABUS") body.subjectId = subject || undefined;
       if (platform && (subjectName.trim() || course?.subjectName)) body.subjectName = subjectName.trim();
       if (mayPrice) body.pricePaise = Math.round(Number(price) * 100);
+      if (course && k !== "GENERAL") body.gradeLevels = grades;
       const c = course
         ? await api<Course>("PUT", path("/courses/{course_id}", { course_id: course.id }), { body })
-        : await api<Course>("POST", path("/courses"), { body: { ...body, kind, gradeLevel: kind === "GENERAL" || grade === "" ? undefined : Number(grade) }, idempotencyKey: newIdempotencyKey() });
+        : await api<Course>("POST", path("/courses"), { body: { ...body, kind, gradeLevels: kind === "GENERAL" ? undefined : grades }, idempotencyKey: newIdempotencyKey() });
       toast(course ? "Course saved." : "Course made. Add its lessons next.");
       onSaved(c);
     } catch (x) { setErr(x); } finally { setBusy(false); }
@@ -322,11 +328,15 @@ function CourseForm({ platform, course, onClose, onSaved }: { platform: boolean;
               {kinds.map((x) => <label key={x} className="tick"><input type="radio" name="kind" checked={kind === x} onChange={() => setKind(x)} /> <b>{KIND_NAME[x]}</b> <span className="caption">{KIND_HINT[x]}</span></label>)}
             </div></div>
         )}
-        {!course && kind !== "GENERAL" && (
-          <label className="field"><span>Standard{kind === "SYLLABUS" && <span className="req">*</span>}</span>
-            <select aria-label="Standard" value={grade} onChange={(e) => setGrade(e.target.value)} required={kind === "SYLLABUS"}>
-              <option value="">{kind === "SYLLABUS" ? "Choose…" : "Every standard"}</option>{GRADES.map((g) => <option key={g} value={g}>{gradeName(g)}</option>)}
-            </select></label>
+        {k !== "GENERAL" && (
+          <div className="field wide"><span>Standards{k === "SYLLABUS" && <span className="req">*</span>}</span>
+            <div className="ticks" role="group" aria-label="Standards">
+              {GRADES.map((g) => <label key={g} className="tick"><input type="checkbox" aria-label={gradeName(g)} checked={grades.includes(Number(g))}
+                onChange={(e) => setGrades((xs) => e.target.checked ? [...xs, Number(g)].sort((a, b) => a - b) : xs.filter((x) => x !== Number(g)))} /> {gradeName(g)}</label>)}
+            </div>
+            <span className="caption">{grades.length === 0
+              ? (k === "SYLLABUS" ? "Tick one or more standards." : "None ticked: every standard sees it.")
+              : `Students of ${gradeName(Math.min(...grades))} and every higher standard see it.`}</span></div>
         )}
         {!platform && k === "SYLLABUS" && <IdPicker param="subject_id" label="Subject (optional)" value={subject} onChange={(id) => setSubject(id)} />}
         {platform && (

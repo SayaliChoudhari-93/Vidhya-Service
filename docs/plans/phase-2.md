@@ -15,6 +15,14 @@ comes first. Each item needs the owner's go-ahead before work starts.
   outside it).
 - **Bundle price for a school group** (one trust with many branches).
 
+## Protecting paid videos further
+
+- A visible watermark with the student's name and time on Premium Pro
+  videos (discourages screen recording).
+- Streaming in short encrypted chunks (HLS with keys per student) instead of
+  one file; with S3, CloudFront signed cookies in place of 5-minute S3
+  addresses.
+
 ## Premium features to offer schools
 
 - **AI for teachers**: question papers and worksheets from the syllabus,

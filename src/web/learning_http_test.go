@@ -131,6 +131,19 @@ func (e *testEnv) course(base, tok string, body map[string]interface{}) (string,
 
 func playURL(r resp) string { return strings.TrimPrefix(r.m()["url"].(string), prefix) }
 
+// playCookie is the "Cookie" header a browser sends with the stream of a
+// link from play response r: the play cookie r set.
+func playCookie(t *testing.T, r resp) string {
+	t.Helper()
+	for _, c := range r.Result().Cookies() {
+		if c.Name == "vidhya_play" {
+			return c.Name + "=" + c.Value
+		}
+	}
+	t.Fatalf("no play cookie set")
+	return ""
+}
+
 // The four kinds of course: who sees and plays each, the school's Premium
 // package switching the platform's PREMIUM courses on and off, and signed
 // play links. (Premium Pro: learning_pro_http_test.go.)
@@ -238,7 +251,7 @@ func TestLearning_FourKindsOfCourse(t *testing.T) {
 	for _, vid := range []string{pvid, gvid, svid, prvid} {
 		p := play(vid, w.Student1Tok)
 		require.Equal(t, 200, p.Code, p.Body.String())
-		s := e.req("GET", playURL(p), "", nil)
+		s := e.req("GET", playURL(p), "", nil, "Cookie", playCookie(t, p))
 		require.Equal(t, 200, s.Code)
 		require.Equal(t, "video/mp4", s.Header().Get("Content-Type"))
 		require.Equal(t, 4096, s.Body.Len())
@@ -252,25 +265,25 @@ func TestLearning_FourKindsOfCourse(t *testing.T) {
 	require.Equal(t, 404, e.req("POST", "/v1/schools/"+other.SchoolID+"/learning/videos/"+prvid+"/play", other.Student1Tok, map[string]string{}).Code, "no package there")
 	// Seeking: a range request gets 206.
 	p := play(svid, w.Student1Tok)
-	rg := e.req("GET", playURL(p), "", nil, "Range", "bytes=100-199")
+	rg := e.req("GET", playURL(p), "", nil, "Range", "bytes=100-199", "Cookie", playCookie(t, p))
 	require.Equal(t, http.StatusPartialContent, rg.Code)
 	require.Equal(t, 100, rg.Body.Len())
 
 	// A link is for its own user only, and expires.
 	ok := play(prvid, w.Student1Tok)
-	link := playURL(ok)
+	link, ck := playURL(ok), playCookie(t, ok)
 	tok := strings.TrimPrefix(link, "/v1/media/videos/")
 	body, sig, _ := strings.Cut(tok, ".")
-	require.Equal(t, 404, e.req("GET", "/v1/media/videos/"+body+"x."+sig, "", nil).Code, "altered link")
+	require.Equal(t, 404, e.req("GET", "/v1/media/videos/"+body+"x."+sig, "", nil, "Cookie", ck).Code, "altered link")
 	require.Equal(t, 404, e.req("GET", "/v1/media/videos/garbage", "", nil).Code)
 	e.a.LearningService.SetClock(func() time.Time { return time.Now().Add(3 * time.Hour) })
-	require.Equal(t, 404, e.req("GET", link, "", nil).Code, "expired")
+	require.Equal(t, 404, e.req("GET", link, "", nil, "Cookie", ck).Code, "expired")
 	e.a.LearningService.SetClock(time.Now)
 
 	// The package switched off: the same link stops at once.
-	require.Equal(t, 200, e.req("GET", link, "", nil).Code)
+	require.Equal(t, 200, e.req("GET", link, "", nil, "Cookie", ck).Code)
 	require.Equal(t, false, e.must(200, "PUT", pkgURL, e.admin, map[string]interface{}{"until": nil}).m()["active"])
-	require.Equal(t, 404, e.req("GET", link, "", nil).Code)
+	require.Equal(t, 404, e.req("GET", link, "", nil, "Cookie", ck).Code)
 	require.Equal(t, 404, play(prvid, w.Student1Tok).Code)
 	// It ends by itself after its last day.
 	e.must(200, "PUT", pkgURL, e.admin, map[string]string{"until": until})
@@ -326,10 +339,10 @@ func TestLearning_DeactivatedAccountStopsPlayback(t *testing.T) {
 	base := "/v1/schools/" + w.SchoolID
 	_, vid := e.course(base, w.PrincipalTok, map[string]interface{}{"kind": "GENERAL", "title": "Road safety"})
 	p := e.must(200, "POST", base+"/learning/videos/"+vid+"/play", w.Student1Tok, map[string]string{})
-	link := playURL(p)
-	require.Equal(t, 200, e.req("GET", link, "", nil).Code)
+	link, ck := playURL(p), playCookie(t, p)
+	require.Equal(t, 200, e.req("GET", link, "", nil, "Cookie", ck).Code)
 	require.NoError(t, e.a.DB.Model(&model.User{}).Where("id = ?", w.Student1).Update("is_active", false).Error)
-	require.Equal(t, 404, e.req("GET", link, "", nil).Code)
+	require.Equal(t, 404, e.req("GET", link, "", nil, "Cookie", ck).Code)
 }
 
 // Videos follow the standard, for every kind of course: a student sees

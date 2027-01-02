@@ -235,7 +235,7 @@ func handleProPlay(a *app.App) http.HandlerFunc {
 			util.WriteError(w, r, err)
 			return
 		}
-		out, err := a.LearningService.PlayPro(r.Context(), schoolID, mux.Vars(r)["video_id"], learningViewer(r), streamPath(a))
+		out, err := a.LearningService.PlayPro(r.Context(), schoolID, mux.Vars(r)["video_id"], learningViewer(r), streamPath(a), playBinding(w, r, a))
 		if err != nil {
 			util.WriteError(w, r, err)
 			return

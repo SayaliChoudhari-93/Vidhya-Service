@@ -33,6 +33,16 @@ the brief left a choice. Open questions are at the end.
   are "not found", in the list, when opened and when played. A parent sees
   what their children see. Courses with no standard (For everyone, or a
   premium course for every standard) reach every student.
+- **A course for several standards.** A course is tagged with one or more
+  standards (for example Premium Pro "Robotics" for Class 5, 6 and 7), or
+  none (every standard). The lowest tag decides who sees it: that standard
+  and every higher one (Class 5 to 7: Class 5, 6, 7, 8…). The standard filter
+  shows a course under each of its tags. The admin tags platform courses,
+  the principal the school's, a class teacher only with the standards of
+  their own divisions. Tags can be changed later.
+- **Seeing a Premium Pro course is not watching it.** The videos play only
+  for the student whose enrolment the platform admin approved after the
+  payment; see "Play links cannot be shared" below.
 - **The syllabus and its PDF are open** to everyone in the school who reads
   syllabi: every student and parent reads every standard's syllabus, like a
   published standard text. Another school's: never.
@@ -240,6 +250,27 @@ the reference; the platform admin checks it against the company's account.
   *Prices* for its own prices with a reason, and on until a day or off) and
   *Package orders* (to check, not paid yet, approved, refused, cancelled;
   Approve and Refuse).
+
+## Play links cannot be shared
+
+A video plays through a link made for one student, one video and two
+hours, signed by the server (HMAC) so it cannot be altered or forged. On top
+of that, the link is **bound to the browser** that asked for it: pressing
+play sets a secret httpOnly cookie in that browser (scripts cannot read it,
+it goes only to the video path, SameSite=Strict), and the link carries a hash
+of it. Every request for the video bytes checks, in this order: the
+signature and expiry, the cookie, that the account is still active, that the
+student may still see the course, and for Premium Pro that the enrolment is
+still approved. A copied link opened by a brother, a friend or on another
+device has no cookie (or a different one) and gets "not found". A withdrawn
+enrolment or a deactivated account stops even the payer's own link at once.
+
+What this cannot stop: someone recording the screen, or a student handing
+over their password (the planned single sign-in rule, a new sign-in ends the
+old device's session, limits that). With files in S3, after all the checks
+the browser is sent to an S3 address valid 5 minutes. That address cannot be
+bound to the cookie. Phase 2 ideas: a visible watermark with the student's
+name, and streaming in short encrypted chunks (HLS).
 
 ## Security rules (all tested)
 

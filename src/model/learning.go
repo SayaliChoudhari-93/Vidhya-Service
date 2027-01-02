@@ -83,11 +83,16 @@ func (Syllabus) TableName() string { return "syllabi" }
 
 // LearningCourse is a titled set of videos in order.
 type LearningCourse struct {
-	ID         string  `json:"id" gorm:"column:id;primaryKey"`
-	SchoolID   *string `json:"-" gorm:"column:school_id"`
-	Kind       string  `json:"kind" gorm:"column:kind"`
-	GradeLevel *int    `json:"gradeLevel,omitempty" gorm:"column:grade_level"`
-	SubjectID  *string `json:"subjectId,omitempty" gorm:"column:subject_id"`
+	ID       string  `json:"id" gorm:"column:id;primaryKey"`
+	SchoolID *string `json:"-" gorm:"column:school_id"`
+	Kind     string  `json:"kind" gorm:"column:kind"`
+	// GradeLevel is the lowest of the course's standards (GradeTags); it
+	// decides who sees it: that standard and every higher one.
+	GradeLevel *int `json:"gradeLevel,omitempty" gorm:"column:grade_level"`
+	// GradeTags lists the course's standards as ",5,6,7,"; nil: every
+	// standard.
+	GradeTags *string `json:"-" gorm:"column:grade_tags"`
+	SubjectID *string `json:"subjectId,omitempty" gorm:"column:subject_id"`
 	// PlatformSubject is a platform course's subject name (a school's
 	// course has SubjectID instead).
 	PlatformSubject *string `json:"-" gorm:"column:subject_name"`

@@ -56,9 +56,7 @@ func (s *Service) enrolmentViews(ctx context.Context, schoolID string, rows []mo
 		c := courses[e.CourseID]
 		view := Enrolment{LearningEnrolment: e, StudentName: names[e.StudentID], CourseTitle: c.Title}
 		view.PaymentDue = e.Status == model.EnrolmentApproved && !e.Paid()
-		if c.GradeLevel != nil {
-			view.GradeName = GradeName(*c.GradeLevel)
-		}
+		view.GradeName = GradesName(CourseGrades(c))
 		if e.DecidedBy != nil {
 			view.DecidedByName = names[*e.DecidedBy]
 		}

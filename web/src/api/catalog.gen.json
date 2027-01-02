@@ -6404,7 +6404,7 @@
    "path": "/v1/learning/courses",
    "tag": "Learning",
    "summary": "Make a course for every school",
-   "description": "Admin only. GENERAL, PREMIUM or PREMIUM_PRO (never SYLLABUS); `subjectName` (2 to 60 characters, e.g. English) for the subject filter, no `subjectId` (a school's subjects are its own); a standard (gradeLevel) is optional for PREMIUM and PREMIUM_PRO. Only PREMIUM_PRO has a price: `pricePaise` required, at least 100 (₹1).",
+   "description": "Admin only. GENERAL, PREMIUM or PREMIUM_PRO (never SYLLABUS); `gradeLevels`: one or more standards (none: every standard; never on GENERAL), the lowest deciding who sees it; `subjectName` (2 to 60 characters, e.g. English) for the subject filter, no `subjectId` (a school's subjects are its own); a standard (gradeLevel) is optional for PREMIUM and PREMIUM_PRO. Only PREMIUM_PRO has a price: `pricePaise` required, at least 100 (₹1).",
    "roles": [
     "ADMIN"
    ],
@@ -6953,7 +6953,7 @@
    "path": "/v1/media/videos/{token}",
    "tag": "Learning",
    "summary": "Video bytes behind a play link",
-   "description": "No bearer token (a <video> element cannot send one): the link from .../play names one user and one video, expires in two hours, and the right to watch is checked again on every request. Supports Range for seeking. 404 for an expired, altered or revoked link.",
+   "description": "No bearer token (a <video> element cannot send one): the link from .../play names one user and one video, expires in two hours, and is bound to the browser that asked for it: .../play sets the httpOnly, SameSite=Strict `vidhya_play` cookie (sent only to this path) and the link carries a hash of it, so a link copied to another browser, device or person is 404. The right to watch (for Premium Pro: an approved enrolment) is checked again on every request. Supports Range for seeking. 404 for an expired, altered, revoked or copied link.",
    "roles": [],
    "staffPermission": null,
    "public": true,
@@ -7012,7 +7012,7 @@
    "path": "/v1/schools/{school_id}/learning/courses",
    "tag": "Learning",
    "summary": "Courses",
-   "description": "What the caller may see: GENERAL courses of the school and of the platform (every school); courses with a standard (SYLLABUS, PREMIUM, PREMIUM_PRO) only of the student's own standard and every standard below it, never a higher one (a Class 5 student: Nursery to Class 5; a parent: what their children see); the platform's PREMIUM courses while the school's Premium package lasts (for its staff too); the platform's PREMIUM_PRO courses for students and parents only (never the school's staff). Teachers see every published course of the school and their own drafts; the principal everything of the school. `access` says how the caller reaches each course (OPEN, ENROL, AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a Premium Pro course's fee (₹100 = 10000); while the fee is due, `payment` says how to pay it.",
+   "description": "What the caller may see: GENERAL courses of the school and of the platform (every school); courses with standards (SYLLABUS, PREMIUM, PREMIUM_PRO; `gradeLevels`, one or more) only when the lowest of them is the student's own standard or below, never higher (a course for Class 5 to 7 reaches Class 5 and up; a Class 5 student sees Nursery to Class 5; a parent: what their children see); `gradeLevel` filters to the courses tagged with that standard; the platform's PREMIUM courses while the school's Premium package lasts (for its staff too); the platform's PREMIUM_PRO courses for students and parents only (never the school's staff). Teachers see every published course of the school and their own drafts; the principal everything of the school. `access` says how the caller reaches each course (OPEN, ENROL, AWAITING_PAYMENT, PAYMENT_SUBMITTED, APPROVED, REJECTED, REVOKED, VIEW, STAFF); a student also gets `progress` and, once completed, `certificateId`. `pricePaise` is a Premium Pro course's fee (₹100 = 10000); while the fee is due, `payment` says how to pay it.",
    "roles": [
     "ADMIN",
     "PARENT",
@@ -14418,6 +14418,10 @@
     "gradeLevel": {
      "type": "integer"
     },
+    "gradeLevels": {
+     "type": "array",
+     "items": "integer"
+    },
     "gradeName": {
      "type": "string"
     },
@@ -14480,6 +14484,10 @@
     },
     "gradeLevel": {
      "type": "integer"
+    },
+    "gradeLevels": {
+     "type": "array",
+     "items": "integer"
     },
     "kind": {
      "type": "string"
