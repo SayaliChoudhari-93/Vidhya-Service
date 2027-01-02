@@ -331,9 +331,9 @@ not learn who bought what.
 
 Tested by `learning_pro_http_test.go`, which also reads the principal's audit
 log and notifications and checks that no enrolment ID, course title,
-reference or Premium Pro action appears. Open: payment records are deleted
-with the student's data after the retention period (see
-`docs/product/learning.md`, open question 2).
+reference or Premium Pro action appears. By the owner's decision, payment
+records are deleted with the student's data after the retention period,
+and no parent consent is needed to enrol.
 
 ## Remaining recommendations (not yet done)
 

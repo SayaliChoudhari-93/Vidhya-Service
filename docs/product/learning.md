@@ -212,17 +212,16 @@ the reference; the platform admin checks it against the company's account.
 
 ## Open questions for the owner
 
-1. **Online payment gateway (phase 2).** Built: UPI with a reference that
-   the admin checks, plus a test gateway. A real gateway (Razorpay, PayU…)
-   needs the company's merchant account and its webhook; it would mark the
-   payment itself and could approve at once.
-2. **Keeping payment records.** A Premium Pro enrolment (with its fee and
-   reference) is deleted with the student when their data is purged a year
-   after leaving. The company may need to keep payment records longer for
-   its accounts (GST): confirm with the accountant and we can keep a
-   separate, minimal payment ledger.
-3. **Parent consent.** Should a parent agree before a child enrols in a paid
-   course? Today a parent sees it and may pay; the student enrols alone.
+1. **Online payment gateway: phase 2 (decided).** Phase 1 is what is built:
+   the student enrols, pays by UPI and gives the reference, the admin
+   approves and the course opens. The payment screens are ready; a real
+   gateway (the company's merchant UPI account, Razorpay, PayU…) and its
+   webhook come in phase 2.
+2. **Keeping payment records (decided: no).** A Premium Pro enrolment,
+   with its fee and reference, is deleted with the student's data when it
+   is purged a year after they leave. Nothing is kept longer.
+3. **Parent consent (decided: not needed).** Premium Pro courses are
+   educational, so the student enrols alone; a parent sees it and may pay.
 4. **Refunds.** The admin withdraws with a reason; the money goes back
    outside the app. A refund record is not built.
 5. **Subject teachers uploading.** Today only the principal and class
